@@ -2,6 +2,10 @@
 
 [English](README.md)
 
+![Claude Code がカフェ風の曲を作り、GarageBand で開いてミックスし、再生する様子](docs/demo.ja.gif)
+
+<sub>実際の操作を収録したものです。ターミナルは実行ログから描き直し、待ち時間は省いています。GIF に音はありません。</sub>
+
 AI エージェントが曲を作って GarageBand で開き、ミックス・保存・書き出しをしたり、Mac に入っている Apple Loops を検索したりするための MCP サーバです。
 
 非公式のプロジェクトで、Apple とは無関係です。

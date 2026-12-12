@@ -2,6 +2,10 @@
 
 [日本語](README.ja.md)
 
+![Claude Code composes a cafe track, opens it in GarageBand, mixes it and plays it](docs/demo.gif)
+
+<sub>A recorded session. The terminal is redrawn from its log and waiting time is cut. The GIF has no sound.</sub>
+
 An MCP server that lets an AI agent compose music, open it in GarageBand, mix, save and export it,
 and search the Apple Loops installed on your Mac.
 
