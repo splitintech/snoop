@@ -21,13 +21,19 @@ AI エージェントが曲を作って GarageBand で開き、ミックス・�
 ## セットアップ
 
 ```sh
+claude mcp add --transport stdio --scope user garageband -- npx -y garageband-mcp
+```
+
+ソースから入れる場合:
+
+```sh
 git clone https://github.com/yuta-ron/garageband-mcp.git
 cd garageband-mcp
 npm install   # ビルドも実行される
 claude mcp add --transport stdio --scope user garageband -- node "$PWD/dist/src/index.js"
 ```
 
-他の MCP クライアントでも同じコマンドを stdio で起動できる想定です（Claude Code 以外は未確認）。
+他の MCP クライアントでも `npx -y garageband-mcp` を stdio で起動できる想定です（Claude Code 以外は未確認）。
 
 ### 権限
 

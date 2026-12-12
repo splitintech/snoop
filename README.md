@@ -22,13 +22,19 @@ Tested only with GarageBand 10.4.15 on macOS 15.6.1. Reports from other versions
 ## Setup
 
 ```sh
+claude mcp add --transport stdio --scope user garageband -- npx -y garageband-mcp
+```
+
+From source:
+
+```sh
 git clone https://github.com/yuta-ron/garageband-mcp.git
 cd garageband-mcp
 npm install   # also builds
 claude mcp add --transport stdio --scope user garageband -- node "$PWD/dist/src/index.js"
 ```
 
-Other MCP clients can start the same `node .../dist/src/index.js` command over stdio (only Claude Code has been considered so far).
+Other MCP clients can start `npx -y garageband-mcp` over stdio (only Claude Code has been considered so far).
 
 ### Permissions
 
