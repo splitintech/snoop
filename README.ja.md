@@ -1,0 +1,76 @@
+# garageband-mcp
+
+[English](README.md)
+
+AI エージェントが曲を作って GarageBand で開き、ミックス・保存・書き出しをしたり、Mac に入っている Apple Loops を検索したりするための MCP サーバです。
+
+非公式のプロジェクトで、Apple とは無関係です。
+
+## 動作要件
+
+- macOS と GarageBand（一度起動して、初回のダイアログを閉じておく）
+- Node.js 22.13 以降
+- GarageBand の表示が **英語か日本語**（画面の部品を名前で探すため）
+
+確認したのは macOS 15.6.1 の GarageBand 10.4.15 だけです。他の環境での結果を歓迎します。
+
+## セットアップ
+
+```sh
+git clone https://github.com/yuta-ron/garageband-mcp.git
+cd garageband-mcp
+npm install   # ビルドも実行される
+claude mcp add --transport stdio --scope user garageband -- node "$PWD/dist/src/index.js"
+```
+
+他の MCP クライアントでも同じコマンドを stdio で起動できる想定です（Claude Code 以外は未確認）。
+
+### 権限
+
+「システム設定 > プライバシーとセキュリティ」で、サーバを動かすアプリ（通常はターミナル）を許可します。
+
+- **アクセシビリティ**: 再生、ミックス、保存、書き出し
+- **オートメーション**（System Events と GarageBand）: 初回に確認される
+
+保存と書き出しの間は GarageBand が前面に出ます。終わるまでキー入力を控えてください。
+
+## ツール
+
+| ツール | 内容 | GarageBand |
+|---|---|---|
+| `create_bgm` | コード進行とドラムパターンから 4/4 の伴奏を MIDI にする | 不要 |
+| `create_midi` | ノート指定で MIDI ファイルを作る | 不要 |
+| `open_in_garageband` | MIDI を新規プロジェクトとして開く。別のプロジェクトが開いていると実行しない | 必要 |
+| `garageband_status` | 起動状態と開いているプロジェクトを返す | 不要 |
+| `play` / `stop` | 最初から再生 / 停止 | 必要 |
+| `set_mix` | トラックの音量と左右の位置 | 必要 |
+| `save_project` | `~/Music/GarageBand/` に保存（初回は名前が必要） | 必要 |
+| `close_project` | 保存して閉じる。一度も保存していないものは閉じない | 必要 |
+| `export_song` | wav / m4a / mp3 / aiff に書き出す | 必要 |
+| `list_loop_categories` / `search_loops` | Apple Loops と効果音の検索 | 不要 |
+| `export_loops` | ループを 48kHz WAV と `assets.json` で書き出す | 不要 |
+
+MIDI と音声は `~/Music/garageband-mcp/` に保存します（`GARAGEBAND_MCP_DIR` で変更可）。ループのデータベースの場所は `GARAGEBAND_LOOP_DB` で指定できます。
+
+GarageBand はウィンドウもプロジェクトも 1 つです。操作するツールは排他制御をしているので、2 つ目のエージェントにはエラーが返ります。ループの検索と書き出しはいつでも実行できます。
+
+## Apple Loops のライセンス
+
+Apple Loops は自分の音楽・映像・音声作品の中で使う分にはロイヤリティフリーです。ループ単体の配布と、サンプル・効果音・BGM 素材としての再パッケージは禁止です（[Apple サポート](https://support.apple.com/en-us/102034)）。書き出した素材はリポジトリにコミットしないでください。本プロジェクトの MIT ライセンスはコードだけが対象で、Apple のコンテンツには及びません。
+
+## GarageBand の挙動についてのメモ
+
+- AppleScript の辞書は標準コマンドだけなので、再生・保存・書き出しはアクセシビリティ経由で操作する
+- `.mid` を開くとトラック、テンポ、GM 楽器が反映されるが、音量（CC7）と左右の位置（CC10）は無視される
+- ベースは取り込み後に「+12 semitones」と表示されるが、音の高さは指定どおり
+- 名前を付けていないプロジェクトは未変更と報告されるのに、閉じると中身が削除される。このサーバは保存済みとして扱わない
+
+## 開発
+
+```sh
+npm test   # 単体テスト。GarageBand は不要
+```
+
+## ライセンス
+
+[MIT](LICENSE)
