@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.yuta-ron/garageband-mcp",
-  "description": "Compose in GarageBand, mix, save and export, and search installed Apple Loops (macOS).",
+  "description": "Compose in GarageBand, edit tracks, sounds and tempo, export, and search Apple Loops (macOS).",
   "repository": {
     "url": "https://github.com/yuta-ron/garageband-mcp",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "garageband-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       },

@@ -22,6 +22,22 @@ export const UI = {
   exportDialog: ["Export Song to Disk", "曲をディスクに書き出す"],
   exportButton: ["Export", "書き出す"],
   exportCyclePrefix: ["Export cycle area", "サイクル範囲"],
+  tempo: ["Tempo", "テンポ"],
+  masterVolume: ["Master Volume", "マスターボリューム"],
+  timeSignature: ["Time Signature", "拍子"],
+  record: ["Record", "録音"],
+  cycle: ["Cycle", "サイクル"],
+  countIn: ["Count In", "カウントイン"],
+  library: ["Library", "ライブラリ"],
+  trackMenu: ["Track", "トラック"],
+  newTrack: ["New Tracks…", "新規トラック…"],
+  deleteTrack: ["Delete Track", "トラックを削除"],
+  softwareInstrument: ["Software Instrument", "ソフトウェア音源"],
+  create: ["Create", "作成"],
+  delete: ["Delete", "削除"],
+  cancel: ["Cancel", "キャンセル"],
+  categoryHelp: ["Patch category", "パッチのカテゴリ"],
+  downloadablePrefix: ["downloadable ", "ダウンロード可能 ", "ダウンロード可能"],
 } as const;
 
 /** Names GarageBand gives a project the user has not named yet. */

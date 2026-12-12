@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod/v4";
 import { BASS_STYLES, buildBgm, CHORD_STYLES, DRUM_PRESETS } from "./bgm.js";
+import { addTrack, deleteTrack, listSounds, setSong, setSound } from "./edit.js";
 import { EXPORT_FORMATS, type ExportFormat, exportSong } from "./export.js";
 import { saveMidi } from "./files.js";
 import { getStatus, openMidi } from "./garageband.js";
@@ -34,10 +35,22 @@ const track = z.object({
 const program = z.number().int().min(0).max(127).optional().describe("General MIDI program, 0-based");
 const steps = z.string().optional().describe('16 steps per bar: "X" accent, "x" hit, "o" ghost, "." rest');
 
+const trackNumber = z.number().int().min(1).describe("Track number from the top, starting at 1 (see set_mix)");
+const soundPath = z
+  .array(z.string())
+  .min(1)
+  .describe('Library path from list_sounds, ending with a sound, e.g. ["Mallet", "Vibraphone"]');
+
+const INSTRUCTIONS =
+  "To change a song that is open in GarageBand, edit it in place with set_song, set_mix, set_sound, add_track " +
+  "and delete_track. Do not make a new MIDI file and reopen it for that. " +
+  "For a request about character, such as a sparkling or a soft sound, browse list_sounds, choose a sound that fits, " +
+  "apply it with set_sound, and tell the user which one you chose.";
+
 const reply = (text: string) => ({ content: [{ type: "text" as const, text }] });
 
 function createServer(): McpServer {
-  const server = new McpServer({ name: "garageband", version: "0.1.0" });
+  const server = new McpServer({ name: "garageband", version: "0.2.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool(
     "create_midi",
@@ -144,7 +157,8 @@ function createServer(): McpServer {
     "open_in_garageband",
     {
       description:
-        "Open a MIDI file in GarageBand, creating a new project. Refuses while another project is open.",
+        "Open a MIDI file in GarageBand, creating a new project. Refuses while another project is open. " +
+        "Only for starting a new song: change an open one with add_track, delete_track, set_sound and set_song.",
       inputSchema: z.object({ path: z.string().describe("Absolute path to a .mid file") }),
     },
     async ({ path }) => {
@@ -183,6 +197,69 @@ function createServer(): McpServer {
       }),
     },
     async ({ tracks }) => reply(JSON.stringify(await withLock(() => setMix(tracks)))),
+  );
+
+  server.registerTool(
+    "set_song",
+    {
+      description:
+        "Set the tempo and master volume of the open project, and return both. Pass nothing to only read. " +
+        "Works while GarageBand is in the background.",
+      inputSchema: z.object({
+        tempo: z.number().int().min(40).max(240).optional(),
+        masterVolume: z.number().int().min(0).max(127).optional(),
+      }),
+    },
+    async (settings) => reply(JSON.stringify(await withLock(() => setSong(settings)))),
+  );
+
+  server.registerTool(
+    "list_sounds",
+    {
+      description:
+        "List GarageBand's Library for a track of the open project: the categories, or what is inside one. " +
+        "Entries marked category can be opened by adding them to path; the rest are sounds. " +
+        "Sounds marked needsDownload are not installed. Selects the track.",
+      inputSchema: z.object({
+        track: trackNumber,
+        path: z.array(z.string()).optional().describe('e.g. ["Synthesizer", "Pad"]. Omit for the top level'),
+      }),
+    },
+    async ({ track, path }) => reply(JSON.stringify(await withLock(() => listSounds(track, path ?? [])))),
+  );
+
+  server.registerTool(
+    "set_sound",
+    {
+      description: "Change the sound of a track in the open project. The notes are kept.",
+      inputSchema: z.object({ track: trackNumber, path: soundPath }),
+    },
+    async ({ track, path }) => reply(JSON.stringify(await withLock(() => setSound(track, path)))),
+  );
+
+  server.registerTool(
+    "add_track",
+    {
+      description:
+        "Add a software instrument track to the open project, optionally with a sound and notes. " +
+        "For drums, choose a sound under Drum Kit and use GM drum pitches. " +
+        "Notes are recorded in real time from the start of the song through a virtual MIDI keyboard, so this takes " +
+        "as long as they last and their timing is approximate. Ask the user not to play a MIDI keyboard meanwhile.",
+      inputSchema: z.object({ sound: soundPath.optional(), notes: z.array(note).min(1).optional() }),
+    },
+    async ({ sound, notes }) => reply(JSON.stringify(await withLock(() => addTrack(sound, notes)))),
+  );
+
+  server.registerTool(
+    "delete_track",
+    {
+      description: "Delete a track of the open project together with its notes. Only when the user asked for it.",
+      inputSchema: z.object({
+        track: trackNumber,
+        name: z.string().describe("The track's current name, to make sure the right one is deleted"),
+      }),
+    },
+    async ({ track, name }) => reply(JSON.stringify(await withLock(() => deleteTrack(track, name)))),
   );
 
   server.registerTool(

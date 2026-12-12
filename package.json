@@ -1,6 +1,6 @@
 {
   "name": "garageband-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "mcpName": "io.github.yuta-ron/garageband-mcp",
   "description": "MCP server for composing in GarageBand and using its Apple Loops (macOS)",
   "license": "MIT",
@@ -29,6 +29,7 @@
   },
   "files": [
     "dist/src",
+    "native",
     "examples",
     "README.ja.md"
   ],
