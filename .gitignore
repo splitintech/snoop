@@ -1,0 +1,29 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+coverage/
+target/
+
+# Local state, songs, renders and secrets
+.env
+.env.*
+!.env.example
+data/
+songs/
+renders/
+*.sqlite
+*.sqlite3
+*.db
+*.log
+
+# macOS
+.DS_Store
+
+# Desktop build output
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/binaries/
+
+# Spiderman tarballs are fetched and verified by scripts/pack-spiderman.mjs
+vendor/spiderman/*.tgz
