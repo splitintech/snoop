@@ -1,0 +1,169 @@
+import tonejs from "@tonejs/midi";
+import { writeMidi, type MidiEvent } from "midi-file";
+import { parseSong, SONG_SCHEMA, type Key, type MidiPart, type Note, type Song } from "@snoop/song";
+
+const { Midi } = tonejs;
+
+// Key signatures as MIDI stores them: sharps (positive) or flats (negative), plus major or minor.
+const MAJOR_BY_SHARPS: Record<number, Key["tonic"]> = {
+  [-7]: "B", [-6]: "Gb", [-5]: "Db", [-4]: "Ab", [-3]: "Eb", [-2]: "Bb", [-1]: "F",
+  0: "C", 1: "G", 2: "D", 3: "A", 4: "E", 5: "B", 6: "F#", 7: "C#",
+};
+const MINOR_BY_SHARPS: Record<number, Key["tonic"]> = {
+  [-7]: "Ab", [-6]: "Eb", [-5]: "Bb", [-4]: "F", [-3]: "C", [-2]: "G", [-1]: "D",
+  0: "A", 1: "E", 2: "B", 3: "F#", 4: "C#", 5: "G#", 6: "D#", 7: "A#",
+};
+const MAJOR_SHARPS: Record<Key["tonic"], number> = {
+  C: 0, "C#": 7, Db: -5, D: 2, "D#": -3, Eb: -3, E: 4, F: -1, "F#": 6, Gb: -6, G: 1, "G#": -4, Ab: -4, A: 3, "A#": -2, Bb: -2, B: 5,
+};
+const MINOR_SHARPS: Record<Key["tonic"], number> = {
+  C: -3, "C#": 4, Db: 4, D: -1, "D#": 6, Eb: -6, E: 1, F: -4, "F#": 3, Gb: 3, G: -2, "G#": 5, Ab: -7, A: 0, "A#": 7, Bb: -5, B: 2,
+};
+/** @tonejs/midi names a key signature by its major key, whatever the mode. */
+const TONEJS_KEYS = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
+
+type Placed = { tick: number; order: number; event: Omit<MidiEvent, "deltaTime"> };
+
+function toTrack(placed: Placed[], endTick: number): MidiEvent[] {
+  const sorted = [...placed].sort((a, b) => a.tick - b.tick || a.order - b.order);
+  const events: MidiEvent[] = [];
+  let last = 0;
+  for (const { tick, event } of sorted) {
+    events.push({ ...event, deltaTime: tick - last } as MidiEvent);
+    last = tick;
+  }
+  events.push({ type: "endOfTrack", meta: true, deltaTime: Math.max(0, endTick - last) } as MidiEvent);
+  return events;
+}
+
+/**
+ * A format 1 Standard MIDI File: track 0 holds tempo, meter and key; each MIDI part gets
+ * its own named track with its channel and GM program. Audio parts are left out.
+ */
+export function songToMidi(song: Song, partIds?: string[]): Uint8Array {
+  const conductor: Placed[] = [{ tick: 0, order: 0, event: { type: "trackName", meta: true, text: song.title } as never }];
+  for (const t of song.tempos) {
+    conductor.push({ tick: t.tick, order: 1, event: { type: "setTempo", meta: true, microsecondsPerBeat: Math.round(60_000_000 / t.bpm) } as never });
+  }
+  for (const m of song.meters) {
+    conductor.push({ tick: m.tick, order: 2, event: { type: "timeSignature", meta: true, numerator: m.numerator, denominator: m.denominator, metronome: 24, thirtyseconds: 8 } as never });
+  }
+  for (const k of song.keys) {
+    const key = k.mode === "major" ? MAJOR_SHARPS[k.tonic] : MINOR_SHARPS[k.tonic];
+    conductor.push({ tick: k.tick, order: 3, event: { type: "keySignature", meta: true, key, scale: k.mode === "major" ? 0 : 1 } as never });
+  }
+
+  const parts = song.parts.filter((p): p is MidiPart => p.kind === "midi" && (!partIds || partIds.includes(p.id)));
+  const tracks = [toTrack(conductor, song.lengthTicks)];
+  for (const part of parts) {
+    const placed: Placed[] = [{ tick: 0, order: 0, event: { type: "trackName", meta: true, text: part.name } as never }];
+    if (part.instrument.gmProgram !== undefined) {
+      placed.push({ tick: 0, order: 1, event: { type: "programChange", channel: part.channel, programNumber: part.instrument.gmProgram } as never });
+    }
+    let end = song.lengthTicks;
+    for (const note of part.notes) {
+      placed.push({ tick: note.tick, order: 3, event: { type: "noteOn", channel: part.channel, noteNumber: note.pitch, velocity: note.velocity } as never });
+      placed.push({ tick: note.tick + note.duration, order: 2, event: { type: "noteOff", channel: part.channel, noteNumber: note.pitch, velocity: 0 } as never });
+      end = Math.max(end, note.tick + note.duration);
+    }
+    tracks.push(toTrack(placed, end));
+  }
+  return Uint8Array.from(writeMidi({ header: { format: 1, numTracks: tracks.length, ticksPerBeat: song.ppq }, tracks }));
+}
+
+function slugify(name: string, fallback: string, taken: Set<string>): string {
+  let base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
+  if (!base || !/^[a-z0-9]/.test(base)) base = fallback;
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
+  taken.add(id);
+  return id;
+}
+
+export interface ImportOptions {
+  id: string;
+  title?: string;
+}
+
+/**
+ * Reads a Standard MIDI File into a Snoop song: notes, tempo map, meters, keys, track names,
+ * channels and programs. Controllers, pitch bend and sysex are not kept. A file without a
+ * tempo gets 120 BPM and without a meter gets 4/4, as the MIDI standard assumes.
+ */
+export function midiToSong(bytes: Uint8Array, options: ImportOptions): Song {
+  const midi = new Midi(bytes);
+  const header = midi.header;
+  const ppq = header.ppq;
+
+  const tempos = header.tempos.map((t) => ({ tick: t.ticks, bpm: Math.round(t.bpm * 1000) / 1000 }));
+  if (tempos[0]?.tick !== 0) tempos.unshift({ tick: 0, bpm: 120 });
+  const meters = header.timeSignatures.map((m) => ({
+    tick: m.ticks,
+    numerator: m.timeSignature[0] ?? 4,
+    denominator: (m.timeSignature[1] ?? 4) as 1 | 2 | 4 | 8 | 16 | 32,
+  }));
+  if (meters[0]?.tick !== 0) meters.unshift({ tick: 0, numerator: 4, denominator: 4 });
+  const keys: Key[] = [];
+  for (const k of header.keySignatures) {
+    const sharps = TONEJS_KEYS.indexOf(k.key) - 7;
+    const minor = k.scale === "minor";
+    const tonic = (minor ? MINOR_BY_SHARPS : MAJOR_BY_SHARPS)[sharps];
+    if (tonic && keys.at(-1)?.tick !== k.ticks) keys.push({ tick: k.ticks, tonic, mode: minor ? "minor" : "major" });
+  }
+
+  const taken = new Set<string>();
+  const parts: MidiPart[] = [];
+  let end = 0;
+  midi.tracks.forEach((track, i) => {
+    if (track.notes.length === 0) return;
+    const notes: Note[] = track.notes.map((n) => ({
+      tick: n.ticks,
+      duration: Math.max(1, n.durationTicks),
+      pitch: n.midi,
+      velocity: Math.min(127, Math.max(1, Math.round(n.velocity * 127))),
+    }));
+    for (const n of notes) end = Math.max(end, n.tick + n.duration);
+    const drums = track.channel === 9;
+    parts.push({
+      id: slugify(track.name, `track-${i + 1}`, taken),
+      name: track.name || `Track ${i + 1}`,
+      kind: "midi",
+      channel: track.channel,
+      instrument: drums ? { drums: true, gmProgram: track.instrument.number } : { gmProgram: track.instrument.number },
+      notes,
+    });
+  });
+
+  const lastMeter = meters.at(-1)!;
+  const barTicks = (lastMeter.numerator * ppq * 4) / lastMeter.denominator;
+  const lengthTicks = Math.max(barTicks, Math.ceil(end / barTicks) * barTicks);
+
+  return parseSong({
+    schema: SONG_SCHEMA,
+    id: options.id,
+    title: options.title ?? (header.name || options.id),
+    ppq,
+    tempos,
+    meters,
+    keys,
+    lengthTicks,
+    parts,
+  });
+}
+
+export interface QuantizeOptions {
+  /** Grid size in ticks, for example ppq / 4 for sixteenths. */
+  grid: number;
+  /** 1 snaps to the grid, 0 leaves notes alone. Default 1. */
+  strength?: number;
+}
+
+/** Moves note starts toward the nearest grid line. Durations are kept. Returns new notes. */
+export function quantize(notes: Note[], { grid, strength = 1 }: QuantizeOptions): Note[] {
+  if (!Number.isInteger(grid) || grid < 1) throw new RangeError("grid must be a positive whole number of ticks");
+  const amount = Math.min(1, Math.max(0, strength));
+  return notes.map((note) => {
+    const target = Math.round(note.tick / grid) * grid;
+    return { ...note, tick: Math.max(0, Math.round(note.tick + (target - note.tick) * amount)) };
+  });
+}

@@ -13,12 +13,23 @@
     "node": ">=24.13.0 <25"
   },
   "scripts": {
+    "build": "tsc -b",
+    "build:helper": "node scripts/build-helper.mjs",
     "check": "npm run check:parity && npm run check:catalogue && npm run check:vendor && npm test",
     "check:parity": "node scripts/check-parity.mjs",
     "check:catalogue": "node scripts/generate-catalogue.mjs --check",
     "check:vendor": "node scripts/pack-spiderman.mjs --verify",
-    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test": "npm run build && node --test \"tests/**/*.test.mjs\" \"packages/{song,midi,ax}/dist/test/**/*.test.js\"",
     "generate:catalogue": "node scripts/generate-catalogue.mjs",
     "pack:spiderman": "node scripts/pack-spiderman.mjs"
+  },
+  "workspaces": [
+    "packages/song",
+    "packages/midi",
+    "packages/ax"
+  ],
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2"
   }
 }
