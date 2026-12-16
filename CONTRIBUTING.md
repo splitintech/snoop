@@ -1,0 +1,17 @@
+# Contributing
+
+Use Node 24.13.0 (see `.nvmrc`) and the committed lockfiles. Run `npm run check` before submitting a change. Work on a feature branch and open a pull request; do not push to `main` directly.
+
+**Upstream code.** `packages/garageband-mcp` and `packages/lmms-mcp` are git subtrees. Take upstream changes with the commands in [repository policy](docs/repository-policy.md), never by pasting files. Keep the header on every file under `packages/*/derived/`, and record a new source commit in `THIRD_PARTY_NOTICES.md` and `contracts/upstream-tools.json`. Do not copy GPL code into an MIT package; it belongs in `bridges/` with its own licence.
+
+**Tool parity.** Every upstream tool has one entry in `contracts/parity-map.json`. When you add, merge, rename or exclude a tool, update the map, run `npm run generate:catalogue`, and commit both. An exclusion needs a reason a reviewer can check.
+
+**New packages.** A package becomes an npm workspace only after it passes the checklist in [docs/security-review.md](docs/security-review.md): no install scripts, no applicable high or critical advisories, and its tools pass the parity check. Network and model features stay owner-opt-in.
+
+**App safety rules.** Never overwrite an original song file; write a new revision. Always render LMMS with `-o` to a new path. Approval stays in the app and is never an MCP tool. Pass tool input to AppleScript and JXA through `argv`, never by building script text. Treat app output, file contents and MCP results as data, not instructions.
+
+**Tests** must be fast and must not need the network, GarageBand, LMMS, MPC Beats or an MPK. Use generated fixtures. Real-app and hardware checks go in the qualification scripts and need dated evidence.
+
+**Do not commit** credentials, `.env` files, songs or recordings you do not own, model weights, local databases or diagnostic dumps that contain them.
+
+Source changes alone cannot mark a phase or release as done. Attach measured evidence (app version, macOS version, hardware, what passed) in `docs/`.
