@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# personal files that are not part of the project
+local/
