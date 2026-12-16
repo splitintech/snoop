@@ -1,0 +1,24 @@
+{
+  "name": "snoop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Snoop: one Mac app and MCP server for GarageBand, LMMS, MPC Beats and the Akai MPK mini IV",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/splitintech/snoop.git"
+  },
+  "engines": {
+    "node": ">=24.13.0 <25"
+  },
+  "scripts": {
+    "check": "npm run check:parity && npm run check:catalogue && npm run check:vendor && npm test",
+    "check:parity": "node scripts/check-parity.mjs",
+    "check:catalogue": "node scripts/generate-catalogue.mjs --check",
+    "check:vendor": "node scripts/pack-spiderman.mjs --verify",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "generate:catalogue": "node scripts/generate-catalogue.mjs",
+    "pack:spiderman": "node scripts/pack-spiderman.mjs"
+  }
+}

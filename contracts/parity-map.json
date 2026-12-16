@@ -1,0 +1,2773 @@
+{
+  "$comment": "Where each upstream tool lands in Snoop. Every upstream tool needs exactly one entry: a canonical tool (or one per command for grouped tools) and a toolset, or status 'excluded' with a reason. Checked by scripts/check-parity.mjs.",
+  "schemaVersion": 1,
+  "availability": {
+    "core": "Listed by default.",
+    "toolset": "Listed after snoop_enable_toolset; always callable through snoop_call_tool.",
+    "owner-opt-in": "Hidden until the owner turns it on in Snoop settings or .env. Network services and downloaded models."
+  },
+  "toolsets": {
+    "gb.core": {
+      "server": "snoop-garageband-mcp",
+      "availability": "core",
+      "description": "Status, permissions, launch, dialogs, projects, project settings, track list, transport, export and panic."
+    },
+    "gb.tracks": {
+      "server": "snoop-garageband-mcp",
+      "availability": "toolset",
+      "description": "Add, delete and select tracks; list regions."
+    },
+    "gb.mixing": {
+      "server": "snoop-garageband-mcp",
+      "availability": "toolset",
+      "description": "Track volume, pan, mute and solo; master volume; read the mix."
+    },
+    "gb.sounds": {
+      "server": "snoop-garageband-mcp",
+      "availability": "toolset",
+      "description": "Patches, plugins, samples, the sound library and Smart Controls."
+    },
+    "gb.loops": {
+      "server": "snoop-garageband-mcp",
+      "availability": "toolset",
+      "description": "Apple Loops: categories, search, add and export."
+    },
+    "gb.play": {
+      "server": "snoop-garageband-mcp",
+      "availability": "toolset",
+      "description": "Play notes, chords, sequences, CC and pitch bend live; record them into a track."
+    },
+    "gb.compose": {
+      "server": "snoop-garageband-mcp",
+      "availability": "toolset",
+      "description": "Make and inspect MIDI, scores, tabs, .band files and audio without driving the app."
+    },
+    "gb.ui": {
+      "server": "snoop-garageband-mcp",
+      "availability": "toolset",
+      "description": "Escape hatch for anything visible: menus, accessibility tree, clicks, keys, windows, screenshots, plans."
+    },
+    "gb.network": {
+      "server": "snoop-garageband-mcp",
+      "availability": "owner-opt-in",
+      "description": "Freesound search and download. Uses the network and an API key."
+    },
+    "gb.models": {
+      "server": "snoop-garageband-mcp",
+      "availability": "owner-opt-in",
+      "description": "Downloaded audio models: generation, stem separation, infill, transcription, lyric checks."
+    },
+    "lmms.core": {
+      "server": "snoop-lmms-mcp",
+      "availability": "core",
+      "description": "Environment, projects, patterns, edits, MIDI in and out, render mix and stems, open in LMMS."
+    },
+    "lmms.compose": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Composer profiles, sketches, pieces, blueprints, melody, accompaniment, solos, motifs, phrases and theory."
+    },
+    "lmms.tracks": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Instrument tracks, instruments, presets, plugins, envelopes, filters, arpeggios, soundfonts and SFZ."
+    },
+    "lmms.notes": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Notes and chords, groove, humanize, ghost notes and fills."
+    },
+    "lmms.drums": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Beat tracks, drum kits, drum synthesis, layering, tuning and the groovebox."
+    },
+    "lmms.arrangement": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Patterns, sections, arrangement plans, energy curves, lint and quality reports."
+    },
+    "lmms.samples": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Samples and clips, the sound catalogue, previews, tags, one-shots, stretching, chopping, loops and vocals."
+    },
+    "lmms.mixing": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Mixer channels, effects, automation, LFOs, DJ effects and the pedal chain."
+    },
+    "lmms.render": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Mastering, game audio, Fathom and theremin renders, configured VST3 stems."
+    },
+    "lmms.atelier": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Atelier instruments: list, describe, render and process."
+    },
+    "lmms.review": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Audio analysis, auto balance, reference comparison, audition pages, taste and ranking."
+    },
+    "lmms.live": {
+      "server": "snoop-lmms-mcp",
+      "availability": "toolset",
+      "description": "Edit the project open in LMMS. Needs the snoop-lmms-bridge plugin (GPL, bridges/lmms-bridge)."
+    },
+    "lmms.network": {
+      "server": "snoop-lmms-mcp",
+      "availability": "owner-opt-in",
+      "description": "Download drum kits; publish to and list Cloudflare R2. Uses the network and credentials."
+    },
+    "akai.core": {
+      "server": "snoop-akai-mcp",
+      "availability": "core",
+      "description": "MIDI ports and panic."
+    },
+    "akai.capture": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "Record from a MIDI input such as the MPK mini IV."
+    },
+    "akai.output": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "Send notes, CC, program changes and transport; play and stop phrases."
+    },
+    "akai.files": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "Read and write standard MIDI files."
+    },
+    "akai.mpc": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "MPC sequences, projects and drum and keygroup programs."
+    },
+    "akai.droplets": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "Drive the Droplets live-play plugin. Needs Droplets running in a host."
+    }
+  },
+  "tools": [
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "create_midi",
+      "canonical": "gb_create_midi",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "create_bgm",
+      "canonical": "gb_create_bgm",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "list_loop_categories",
+      "canonical": "gb_list_loop_categories",
+      "toolset": "gb.loops",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "search_loops",
+      "canonical": "gb_search_loops",
+      "toolset": "gb.loops",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "export_loops",
+      "canonical": "gb_export_loops",
+      "toolset": "gb.loops",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "open_in_garageband",
+      "canonical": "gb_open_midi_as_new_project",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "play",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "stop",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "set_mix",
+      "canonical": "gb_set_track",
+      "toolset": "gb.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "set_song",
+      "canonical": "gb_set_project_settings",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "list_sounds",
+      "canonical": "gb_list_sounds",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "set_sound",
+      "canonical": "gb_set_sound",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "add_track",
+      "canonical": "gb_add_track",
+      "toolset": "gb.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "delete_track",
+      "canonical": "gb_delete_track",
+      "toolset": "gb.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "export_song",
+      "canonical": "gb_export_song",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "save_project",
+      "canonical": "gb_save_project",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "close_project",
+      "canonical": "gb_close_project",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "yuta-ron/garageband-mcp",
+      "tool": "garageband_status",
+      "canonical": "gb_status",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_play_note",
+      "canonical": "gb_play_notes",
+      "toolset": "gb.play",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_play_chord",
+      "canonical": "gb_play_chord",
+      "toolset": "gb.play",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_play_sequence",
+      "canonical": "gb_play_sequence",
+      "toolset": "gb.play",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_play_song",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_record_sequence",
+      "canonical": "gb_record_notes_to_new_track",
+      "toolset": "gb.play",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_send_cc",
+      "canonical": "gb_send_cc",
+      "toolset": "gb.play",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_pitch_bend",
+      "canonical": "gb_pitch_bend",
+      "toolset": "gb.play",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_all_notes_off",
+      "canonical": "gb_all_notes_off",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_export_song",
+      "canonical": "gb_export_song",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_import_midi",
+      "canonical": "gb_open_midi_as_new_project",
+      "toolset": "gb.core",
+      "status": "planned",
+      "note": "GarageBand opens a .mid as a new project and ignores CC7 and CC10."
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_imported_events",
+      "canonical": "gb_midi_info",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_play_imported",
+      "canonical": "gb_play_midi_file",
+      "toolset": "gb.play",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_record_imported",
+      "canonical": "gb_record_notes_to_new_track",
+      "toolset": "gb.play",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_search_freesound",
+      "canonical": "gb_search_freesound",
+      "toolset": "gb.network",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_download_sample",
+      "canonical": "gb_download_sample",
+      "toolset": "gb.network",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_check_permissions",
+      "canonical": "gb_check_permissions",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_ui_state",
+      "canonical": "gb_ui_snapshot",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_screenshot",
+      "canonical": "gb_screenshot",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_search_loops",
+      "canonical": "gb_search_loops",
+      "toolset": "gb.loops",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_add_loop",
+      "canonical": "gb_add_loop",
+      "toolset": "gb.loops",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_set_track_volume",
+      "canonical": "gb_set_track",
+      "toolset": "gb.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_set_track_pan",
+      "canonical": "gb_set_track",
+      "toolset": "gb.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_set_master_volume",
+      "canonical": "gb_set_master_volume",
+      "toolset": "gb.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_toggle_smart_controls",
+      "canonical": "gb_show_smart_controls",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_list_smart_controls",
+      "canonical": "gb_list_smart_controls",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_set_smart_control",
+      "canonical": "gb_set_smart_control",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_launch",
+      "canonical": "gb_launch",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_new_project",
+      "canonical": "gb_new_project",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_open_project",
+      "canonical": "gb_open_project",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_save_project",
+      "canonical": "gb_save_project",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_close_project",
+      "canonical": "gb_close_project",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_list_projects",
+      "canonical": "gb_list_projects",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_get_tempo",
+      "canonical": "gb_get_project_settings",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_set_tempo",
+      "canonical": "gb_set_project_settings",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_add_software_instrument_track",
+      "canonical": "gb_add_track",
+      "toolset": "gb.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_add_track",
+      "canonical": "gb_add_track",
+      "toolset": "gb.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_delete_selected_track",
+      "canonical": "gb_delete_track",
+      "toolset": "gb.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_list_tracks",
+      "canonical": "gb_list_tracks",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_select_track",
+      "canonical": "gb_select_track",
+      "toolset": "gb.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_set_track_instrument",
+      "canonical": "gb_set_sound",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_mute_selected_track",
+      "canonical": "gb_set_track",
+      "toolset": "gb.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_solo_selected_track",
+      "canonical": "gb_set_track",
+      "toolset": "gb.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_go_to_beginning",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_set_playhead",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_status",
+      "canonical": "gb_status",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_capabilities",
+      "canonical": "gb_capabilities",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_self_test",
+      "canonical": "gb_self_test",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_recipes",
+      "canonical": "gb_recipes",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_run_plan",
+      "canonical": "gb_run_plan",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_launch",
+      "canonical": "gb_launch",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_open",
+      "canonical": "gb_open_project",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_render_preview",
+      "canonical": "gb_render_preview",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_dismiss_save_prompt",
+      "canonical": "gb_dismiss_dialog",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_list_menus",
+      "canonical": "gb_list_menus",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_menu_map",
+      "canonical": "gb_menu_map",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_find_menu_items",
+      "canonical": "gb_menu_map",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_click_menu",
+      "canonical": "gb_click_menu",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_click_menu_search",
+      "canonical": "gb_click_menu",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_snapshot",
+      "canonical": "gb_ui_snapshot",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_find_ui_elements",
+      "canonical": "gb_ui_find",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_controls_summary",
+      "canonical": "gb_ui_snapshot",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_wait_ui",
+      "canonical": "gb_ui_wait",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_click_ui",
+      "canonical": "gb_ui_click",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_click_ui_search",
+      "canonical": "gb_ui_click",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_search_info",
+      "canonical": "gb_ui_find",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_search_details",
+      "canonical": "gb_ui_find",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_search_set",
+      "canonical": "gb_ui_set_value",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_search_action",
+      "canonical": "gb_ui_action",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_info_path",
+      "canonical": "gb_ui_find",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_details_path",
+      "canonical": "gb_ui_find",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_click_ui_path",
+      "canonical": "gb_ui_click",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_set_ui_value",
+      "canonical": "gb_ui_set_value",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_ui_action_path",
+      "canonical": "gb_ui_action",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_project_settings",
+      "canonical": "gb_get_project_settings",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_project_setting_options",
+      "canonical": "gb_get_project_settings",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_set_project_settings",
+      "canonical": "gb_set_project_settings",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_list_tracks",
+      "canonical": "gb_list_tracks",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_select_track",
+      "canonical": "gb_select_track",
+      "toolset": "gb.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_set_track",
+      "canonical": "gb_set_track",
+      "toolset": "gb.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_list_regions",
+      "canonical": "gb_list_regions",
+      "toolset": "gb.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_smart_controls",
+      "canonical": "gb_list_smart_controls",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_set_smart_control",
+      "canonical": "gb_set_smart_control",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_library_search",
+      "canonical": "gb_library_search",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_library_select",
+      "canonical": "gb_set_sound",
+      "toolset": "gb.sounds",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_loop_search",
+      "canonical": "gb_search_loops",
+      "toolset": "gb.loops",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_loop_select",
+      "canonical": "gb_add_loop",
+      "toolset": "gb.loops",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_loop_drag",
+      "canonical": "gb_add_loop",
+      "toolset": "gb.loops",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_screenshot",
+      "canonical": "gb_screenshot",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_annotated_screenshot",
+      "canonical": "gb_annotated_screenshot",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_window_rect",
+      "canonical": "gb_window_rect",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_window_click",
+      "canonical": "gb_window_click",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_window_drag",
+      "canonical": "gb_window_drag",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_type_text",
+      "canonical": "gb_type_text",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_shortcut",
+      "canonical": "gb_shortcut",
+      "toolset": "gb.ui",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_transport",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_export_dialog",
+      "canonical": "gb_export_song",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_export_song",
+      "canonical": "gb_export_song",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_audio_info",
+      "canonical": "gb_audio_info",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_midi_info",
+      "canonical": "gb_midi_info",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_tab_to_midi",
+      "canonical": "gb_tab_to_midi",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_arrange_tab_to_midi",
+      "canonical": "gb_tab_to_midi",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_image_to_tab",
+      "canonical": "gb_image_to_tab",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_image_to_midi",
+      "canonical": "gb_image_to_midi",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_arrange_image_to_midi",
+      "canonical": "gb_image_to_midi",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_score_to_midi",
+      "canonical": "gb_score_to_midi",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_score_spec_schema",
+      "canonical": "gb_score_spec_schema",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_validate_score_spec",
+      "canonical": "gb_validate_score_spec",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_score_spec_to_midi",
+      "canonical": "gb_score_spec_to_midi",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_make_music",
+      "canonical": "gb_make_music",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_make_from_score",
+      "canonical": "gb_make_music",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_make_from_score_spec",
+      "canonical": "gb_make_music",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_make_from_tab",
+      "canonical": "gb_make_music",
+      "toolset": "gb.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "extao15/garageband-llm-bridge",
+      "tool": "garageband_permissions",
+      "canonical": "gb_check_permissions",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_project",
+      "actions": {
+        "status": {
+          "canonical": "gb_status",
+          "toolset": "gb.core"
+        },
+        "open_midi": {
+          "canonical": "gb_open_midi_as_new_project",
+          "toolset": "gb.core"
+        },
+        "open_band": {
+          "canonical": "gb_open_project",
+          "toolset": "gb.core"
+        },
+        "save_copy": {
+          "canonical": "gb_save_copy",
+          "toolset": "gb.core"
+        },
+        "from_audio": {
+          "canonical": "gb_new_project_from_audio",
+          "toolset": "gb.core"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_export",
+      "actions": {
+        "song": {
+          "canonical": "gb_export_song",
+          "toolset": "gb.core"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_tracks",
+      "actions": {
+        "list": {
+          "canonical": "gb_list_tracks",
+          "toolset": "gb.core"
+        },
+        "select": {
+          "canonical": "gb_select_track",
+          "toolset": "gb.tracks"
+        },
+        "mute": {
+          "canonical": "gb_set_track",
+          "toolset": "gb.mixing"
+        },
+        "solo": {
+          "canonical": "gb_set_track",
+          "toolset": "gb.mixing"
+        },
+        "set_instrument": {
+          "canonical": "gb_set_sound",
+          "toolset": "gb.sounds"
+        },
+        "add_audio": {
+          "canonical": "gb_add_track",
+          "toolset": "gb.tracks"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_transport",
+      "actions": {
+        "state": {
+          "canonical": "gb_transport",
+          "toolset": "gb.core"
+        },
+        "play": {
+          "canonical": "gb_transport",
+          "toolset": "gb.core"
+        },
+        "stop": {
+          "canonical": "gb_transport",
+          "toolset": "gb.core"
+        },
+        "rewind": {
+          "canonical": "gb_transport",
+          "toolset": "gb.core"
+        },
+        "set_tempo": {
+          "canonical": "gb_set_project_settings",
+          "toolset": "gb.core"
+        },
+        "set_metronome": {
+          "canonical": "gb_set_metronome",
+          "toolset": "gb.core"
+        },
+        "set_count_in": {
+          "canonical": "gb_set_count_in",
+          "toolset": "gb.core"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_mix",
+      "actions": {
+        "get": {
+          "canonical": "gb_get_mix",
+          "toolset": "gb.mixing"
+        },
+        "set_pan": {
+          "canonical": "gb_set_track",
+          "toolset": "gb.mixing"
+        },
+        "set_volume": {
+          "canonical": "gb_set_track",
+          "toolset": "gb.mixing"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_sound",
+      "actions": {
+        "patches": {
+          "canonical": "gb_list_sounds",
+          "toolset": "gb.sounds"
+        },
+        "plugins": {
+          "canonical": "gb_list_plugins",
+          "toolset": "gb.sounds"
+        },
+        "loops": {
+          "canonical": "gb_search_loops",
+          "toolset": "gb.loops"
+        },
+        "samples": {
+          "canonical": "gb_list_samples",
+          "toolset": "gb.sounds"
+        },
+        "palette": {
+          "canonical": "gb_sound_palette",
+          "toolset": "gb.sounds"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_system",
+      "actions": {
+        "doctor": {
+          "canonical": "gb_self_test",
+          "toolset": "gb.core"
+        },
+        "describe": {
+          "canonical": "gb_capabilities",
+          "toolset": "gb.core"
+        },
+        "ui_snapshot": {
+          "canonical": "gb_ui_snapshot",
+          "toolset": "gb.ui"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_song",
+      "actions": {
+        "validate": {
+          "canonical": "gb_validate_score_spec",
+          "toolset": "gb.compose"
+        },
+        "preview": {
+          "canonical": "gb_score_preview",
+          "toolset": "gb.compose"
+        },
+        "render_midi": {
+          "canonical": "gb_score_spec_to_midi",
+          "toolset": "gb.compose"
+        },
+        "render_draft": {
+          "canonical": "gb_render_draft",
+          "toolset": "gb.compose"
+        },
+        "band_plan": {
+          "canonical": "gb_band_plan",
+          "toolset": "gb.compose"
+        },
+        "template": {
+          "canonical": "gb_score_spec_schema",
+          "toolset": "gb.compose"
+        },
+        "infill": {
+          "canonical": "gb_infill",
+          "toolset": "gb.models"
+        },
+        "transcribe": {
+          "canonical": "gb_transcribe_audio",
+          "toolset": "gb.models"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_band",
+      "actions": {
+        "inspect": {
+          "canonical": "gb_inspect_band_file",
+          "toolset": "gb.compose"
+        },
+        "build": {
+          "canonical": "gb_build_band_file",
+          "toolset": "gb.compose"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_stem",
+      "actions": {
+        "inspect": {
+          "canonical": "gb_inspect_stem",
+          "toolset": "gb.compose"
+        },
+        "prepare": {
+          "canonical": "gb_prepare_stem",
+          "toolset": "gb.compose"
+        },
+        "separate": {
+          "canonical": "gb_separate_stems",
+          "toolset": "gb.models"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_generate",
+      "actions": {
+        "start": {
+          "canonical": "gb_generate_audio",
+          "toolset": "gb.models"
+        },
+        "status": {
+          "canonical": "gb_generate_audio_status",
+          "toolset": "gb.models"
+        },
+        "list": {
+          "canonical": "gb_generate_audio_status",
+          "toolset": "gb.models"
+        },
+        "examples": {
+          "canonical": "gb_generate_audio_examples",
+          "toolset": "gb.models"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "svedki/gb-mcp",
+      "tool": "gb_analyze",
+      "actions": {
+        "audio": {
+          "canonical": "gb_analyze_audio",
+          "toolset": "gb.compose"
+        },
+        "against_song": {
+          "canonical": "gb_analyze_audio",
+          "toolset": "gb.compose"
+        },
+        "compare": {
+          "canonical": "gb_compare_audio",
+          "toolset": "gb.compose"
+        },
+        "master": {
+          "canonical": "gb_analyze_audio",
+          "toolset": "gb.compose"
+        },
+        "takes": {
+          "canonical": "gb_compare_audio",
+          "toolset": "gb.compose"
+        },
+        "map": {
+          "canonical": "gb_analyze_audio",
+          "toolset": "gb.compose"
+        },
+        "lyrics": {
+          "canonical": "gb_check_lyrics",
+          "toolset": "gb.models"
+        }
+      },
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_external_tools",
+      "canonical": "lmms_list_external_tools",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_vst3_stems",
+      "canonical": "lmms_render_vst3_stems",
+      "toolset": "lmms.render",
+      "status": "planned",
+      "note": "Upstream tests this on Linux with configured VST3 instruments; qualify on macOS before listing it."
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "get_started",
+      "canonical": "lmms_get_started",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_composer_profiles",
+      "canonical": "lmms_list_composer_profiles",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "create_composer_sketch",
+      "canonical": "lmms_create_composer_sketch",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "create_project",
+      "canonical": "lmms_create_project",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "inspect_project",
+      "canonical": "lmms_inspect_project",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "read_pattern",
+      "canonical": "lmms_read_pattern",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_fathom_track",
+      "canonical": "lmms_render_fathom_track",
+      "toolset": "lmms.render",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "save_project_copy",
+      "canonical": "lmms_save_project_copy",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_presets",
+      "canonical": "lmms_list_presets",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_mix",
+      "canonical": "lmms_render_mix",
+      "toolset": "lmms.core",
+      "status": "planned",
+      "note": "Always passes -o with a new path: the LMMS 1.3 command line overwrites the project otherwise."
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_stems",
+      "canonical": "lmms_render_stems",
+      "toolset": "lmms.core",
+      "status": "planned",
+      "note": "Always passes -o with a new path: the LMMS 1.3 command line overwrites the project otherwise."
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "analyze_audio",
+      "canonical": "lmms_analyze_audio",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_samples",
+      "canonical": "lmms_list_samples",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_drum_kits",
+      "canonical": "lmms_list_drum_kits",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "create_drum_kit",
+      "canonical": "lmms_create_drum_kit",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "search_sounds",
+      "canonical": "lmms_search_sounds",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "build_sound_catalogue",
+      "canonical": "lmms_build_sound_catalogue",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "preview_sound",
+      "canonical": "lmms_preview_sound",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_instruments",
+      "canonical": "lmms_list_instruments",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_effects",
+      "canonical": "lmms_list_effects",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "inspect_effects",
+      "canonical": "lmms_inspect_effects",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "inspect_arrangement",
+      "canonical": "lmms_inspect_arrangement",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "export_one_shots",
+      "canonical": "lmms_export_one_shots",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "apply_edits",
+      "canonical": "lmms_apply_edits",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "resolve_chords",
+      "canonical": "lmms_resolve_chords",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "export_game_audio",
+      "canonical": "lmms_export_game_audio",
+      "toolset": "lmms.render",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "export_midi",
+      "canonical": "lmms_export_midi",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_transport",
+      "canonical": "lmms_live_transport",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_inspect",
+      "canonical": "lmms_live_inspect",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_update_track",
+      "canonical": "lmms_live_update_track",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_update_clip",
+      "canonical": "lmms_live_update_clip",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_replace_notes",
+      "canonical": "lmms_live_replace_notes",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_update_effect",
+      "canonical": "lmms_live_update_effect",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_parameters",
+      "canonical": "lmms_live_parameters",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_set_parameters",
+      "canonical": "lmms_live_set_parameters",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_create_track",
+      "canonical": "lmms_live_create_track",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_load_instrument_file",
+      "canonical": "lmms_live_load_instrument_file",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_add_automation",
+      "canonical": "lmms_live_add_automation",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_read_automation",
+      "canonical": "lmms_live_read_automation",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "live_edit_automation",
+      "canonical": "lmms_live_edit_automation",
+      "toolset": "lmms.live",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "arrangement_plan",
+      "canonical": "lmms_arrangement_plan",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "energy_curve",
+      "canonical": "lmms_energy_curve",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "lint_arrangement",
+      "canonical": "lmms_lint_arrangement",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "quality_report",
+      "canonical": "lmms_quality_report",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "groovebox_pattern",
+      "canonical": "lmms_groovebox_pattern",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "load_pad_kit",
+      "canonical": "lmms_load_pad_kit",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_groovebox",
+      "canonical": "lmms_render_groovebox",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_atelier",
+      "canonical": "lmms_render_atelier",
+      "toolset": "lmms.atelier",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_theremin",
+      "canonical": "lmms_render_theremin",
+      "toolset": "lmms.render",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_pedal_chain",
+      "canonical": "lmms_render_pedal_chain",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "atelier_list_instruments",
+      "canonical": "lmms_atelier_list_instruments",
+      "toolset": "lmms.atelier",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "atelier_describe_instrument",
+      "canonical": "lmms_atelier_describe_instrument",
+      "toolset": "lmms.atelier",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "atelier_render",
+      "canonical": "lmms_atelier_render",
+      "toolset": "lmms.atelier",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "atelier_process",
+      "canonical": "lmms_atelier_process",
+      "toolset": "lmms.atelier",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "atelier_notes",
+      "canonical": "lmms_atelier_notes",
+      "toolset": "lmms.atelier",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "build_audition_page",
+      "canonical": "lmms_build_audition_page",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "read_feedback",
+      "canonical": "lmms_read_feedback",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "remember_taste",
+      "canonical": "lmms_remember_taste",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "get_taste",
+      "canonical": "lmms_get_taste",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "auto_balance",
+      "canonical": "lmms_auto_balance",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "compare_to_reference",
+      "canonical": "lmms_compare_to_reference",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_blueprints",
+      "canonical": "lmms_list_blueprints",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "create_from_blueprint",
+      "canonical": "lmms_create_from_blueprint",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "time_stretch",
+      "canonical": "lmms_time_stretch",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "chop_break",
+      "canonical": "lmms_chop_break",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "compose_piece",
+      "canonical": "lmms_compose_piece",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "compose_batch",
+      "canonical": "lmms_compose_batch",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_dj_effects",
+      "canonical": "lmms_list_dj_effects",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "dj_effects",
+      "canonical": "lmms_dj_effects",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "rearrange_audio",
+      "canonical": "lmms_rearrange_audio",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "synth_drums",
+      "canonical": "lmms_synth_drums",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "fetch_kit",
+      "canonical": "lmms_fetch_kit",
+      "toolset": "lmms.network",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "build_kit",
+      "canonical": "lmms_build_kit",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "layer_drum",
+      "canonical": "lmms_layer_drum",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "tune_drum",
+      "canonical": "lmms_tune_drum",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "fatten",
+      "canonical": "lmms_fatten",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "layer_sounds",
+      "canonical": "lmms_layer_sounds",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_generations",
+      "canonical": "lmms_list_generations",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "show_generation",
+      "canonical": "lmms_show_generation",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "rate_generation",
+      "canonical": "lmms_rate_generation",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "backfill_catalog",
+      "canonical": "lmms_backfill_catalog",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "apply_groove",
+      "canonical": "lmms_apply_groove",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "humanize",
+      "canonical": "lmms_humanize",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "add_ghost_notes",
+      "canonical": "lmms_add_ghost_notes",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "add_fills",
+      "canonical": "lmms_add_fills",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "layer_drums",
+      "canonical": "lmms_layer_drums",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "build_library_page",
+      "canonical": "lmms_build_library_page",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "build_library_previews",
+      "canonical": "lmms_build_library_previews",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "write_loop_points",
+      "canonical": "lmms_write_loop_points",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "find_loop_points",
+      "canonical": "lmms_find_loop_points",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "prepare_loop",
+      "canonical": "lmms_prepare_loop",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "write_melody",
+      "canonical": "lmms_write_melody",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "write_accompaniment",
+      "canonical": "lmms_write_accompaniment",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "import_midi",
+      "canonical": "lmms_import_midi",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "master_audio",
+      "canonical": "lmms_master_audio",
+      "toolset": "lmms.render",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "develop_motif",
+      "canonical": "lmms_develop_motif",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_personas",
+      "canonical": "lmms_list_personas",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "describe_persona",
+      "canonical": "lmms_describe_persona",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_phrases",
+      "canonical": "lmms_list_phrases",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "get_phrase",
+      "canonical": "lmms_get_phrase",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "create_from_phrases",
+      "canonical": "lmms_create_from_phrases",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "save_phrase",
+      "canonical": "lmms_save_phrase",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "rate_phrase",
+      "canonical": "lmms_rate_phrase",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "publish_to_r2",
+      "canonical": "lmms_publish_to_r2",
+      "toolset": "lmms.network",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_r2_assets",
+      "canonical": "lmms_list_r2_assets",
+      "toolset": "lmms.network",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "convert_sfz",
+      "canonical": "lmms_convert_sfz",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "write_solo",
+      "canonical": "lmms_write_solo",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "tag_sound",
+      "canonical": "lmms_tag_sound",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_tagged",
+      "canonical": "lmms_list_tagged",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "list_soundfonts",
+      "canonical": "lmms_list_soundfonts",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_soundfont",
+      "canonical": "lmms_render_soundfont",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "rank_candidates",
+      "canonical": "lmms_rank_candidates",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "learn_from_scores",
+      "canonical": "lmms_learn_from_scores",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "build_timeline_page",
+      "canonical": "lmms_build_timeline_page",
+      "toolset": "lmms.review",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "render_vocal_syllable",
+      "canonical": "lmms_render_vocal_syllable",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "chop_vocal",
+      "canonical": "lmms_chop_vocal",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "new_project",
+      "canonical": "lmms_create_project",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "open_project",
+      "canonical": "lmms_inspect_project",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "save_project",
+      "canonical": "lmms_save_project_copy",
+      "toolset": "lmms.core",
+      "status": "planned",
+      "note": "Snoop saves a new revision and never overwrites the opened project."
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "get_project",
+      "canonical": "lmms_inspect_project",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "set_song",
+      "canonical": "lmms_set_song",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "undo",
+      "canonical": "lmms_undo",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "validate_project",
+      "canonical": "lmms_validate_project",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_instrument_track",
+      "canonical": "lmms_add_instrument_track",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "set_instrument",
+      "canonical": "lmms_set_instrument",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "update_track",
+      "canonical": "lmms_update_track",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "remove_track",
+      "canonical": "lmms_remove_track",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "duplicate_track",
+      "canonical": "lmms_duplicate_track",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "move_track",
+      "canonical": "lmms_move_track",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "get_track",
+      "canonical": "lmms_get_track",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "set_envelope",
+      "canonical": "lmms_set_envelope",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "set_filter",
+      "canonical": "lmms_set_filter",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "set_arpeggiator",
+      "canonical": "lmms_set_arpeggiator",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "set_chord_stacking",
+      "canonical": "lmms_set_chord_stacking",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_notes",
+      "canonical": "lmms_add_notes",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_chords",
+      "canonical": "lmms_add_chords",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "get_notes",
+      "canonical": "lmms_get_notes",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "remove_notes",
+      "canonical": "lmms_remove_notes",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "transpose_notes",
+      "canonical": "lmms_transpose_notes",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_drum_kit",
+      "canonical": "lmms_add_drum_kit",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_beat_instrument",
+      "canonical": "lmms_add_beat_instrument",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "set_beat",
+      "canonical": "lmms_set_beat",
+      "toolset": "lmms.drums",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "arrange_pattern",
+      "canonical": "lmms_arrange_pattern",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "duplicate_pattern",
+      "canonical": "lmms_duplicate_pattern",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "copy_section",
+      "canonical": "lmms_copy_section",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "clear_section",
+      "canonical": "lmms_clear_section",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_sample_track",
+      "canonical": "lmms_add_sample_track",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_sample_clip",
+      "canonical": "lmms_add_sample_clip",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_mixer_channel",
+      "canonical": "lmms_add_mixer_channel",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "update_mixer_channel",
+      "canonical": "lmms_update_mixer_channel",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_effect",
+      "canonical": "lmms_add_effect",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "update_effect",
+      "canonical": "lmms_update_effect",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_automation",
+      "canonical": "lmms_add_automation",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "add_lfo",
+      "canonical": "lmms_add_lfo",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "list_instruments",
+      "canonical": "lmms_list_instruments",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "list_effects",
+      "canonical": "lmms_list_effects",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "describe_plugin",
+      "canonical": "lmms_describe_plugin",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "list_presets",
+      "canonical": "lmms_list_presets",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "list_samples",
+      "canonical": "lmms_list_samples",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "music_theory",
+      "canonical": "lmms_music_theory",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "get_environment",
+      "canonical": "lmms_environment",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "render_project",
+      "canonical": "lmms_render_mix",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "open_in_lmms",
+      "canonical": "lmms_open_in_lmms",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "ZipseLu/lmms-mcp",
+      "tool": "import_midi",
+      "canonical": "lmms_import_midi",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "midi_ports",
+      "canonical": "akai_midi_ports",
+      "toolset": "akai.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "play_notes",
+      "canonical": "akai_play_notes",
+      "toolset": "akai.output",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "stop_playback",
+      "canonical": "akai_stop_playback",
+      "toolset": "akai.output",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "send_note",
+      "canonical": "akai_send_note",
+      "toolset": "akai.output",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "send_control",
+      "canonical": "akai_send_control",
+      "toolset": "akai.output",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "send_program_change",
+      "canonical": "akai_send_program_change",
+      "toolset": "akai.output",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "transport",
+      "canonical": "akai_transport",
+      "toolset": "akai.output",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "midi_panic",
+      "canonical": "akai_midi_panic",
+      "toolset": "akai.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "start_recording",
+      "canonical": "akai_start_recording",
+      "toolset": "akai.capture",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "stop_recording",
+      "canonical": "akai_stop_recording",
+      "toolset": "akai.capture",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "write_midi_file",
+      "canonical": "akai_write_midi_file",
+      "toolset": "akai.files",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "read_midi_file",
+      "canonical": "akai_read_midi_file",
+      "toolset": "akai.files",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "read_mpc_sequence",
+      "canonical": "akai_read_mpc_sequence",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "scan_mpc_folder",
+      "canonical": "akai_scan_mpc_folder",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "inspect_project",
+      "canonical": "akai_inspect_mpc_project",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "check_project_for_standalone",
+      "canonical": "akai_check_mpc_project",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "summarize_program",
+      "canonical": "akai_summarize_program",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "read_drum_pads",
+      "canonical": "akai_read_drum_pads",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "build_drum_program",
+      "canonical": "akai_build_drum_program",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "read_keygroup_zones",
+      "canonical": "akai_read_keygroup_zones",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "jeffwoods/mpc-mcp",
+      "tool": "build_keygroup_program",
+      "canonical": "akai_build_keygroup_program",
+      "toolset": "akai.mpc",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "list_instances",
+      "canonical": "akai_droplets_list_instances",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "set_instance_name",
+      "canonical": "akai_droplets_set_instance_name",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "list_slots",
+      "canonical": "akai_droplets_list_slots",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "queue_fugue",
+      "canonical": "akai_droplets_queue_fugue",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "list_fugues",
+      "canonical": "akai_droplets_list_fugues",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "get_fugue",
+      "canonical": "akai_droplets_get_fugue",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "import_fugue",
+      "canonical": "akai_droplets_import_fugue",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "cancel_fugue",
+      "canonical": "akai_droplets_cancel_fugue",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "cancel_fugues_by_tag",
+      "canonical": "akai_droplets_cancel_fugues_by_tag",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "clear_fugues",
+      "canonical": "akai_droplets_clear_fugues",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "get_transport",
+      "canonical": "akai_droplets_get_transport",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    },
+    {
+      "upstream": "simply-audio/droplets",
+      "tool": "get_project_state",
+      "canonical": "akai_droplets_get_project_state",
+      "toolset": "akai.droplets",
+      "status": "planned"
+    }
+  ]
+}
