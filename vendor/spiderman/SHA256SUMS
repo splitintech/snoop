@@ -1,0 +1,7 @@
+# Spiderman e1aba2b728db3d1321365f793fdce272d4b00e8e (https://github.com/splitintech/spiderman.git), built with Node 24.13.0
+# Regenerate: node scripts/pack-spiderman.mjs   Verify: node scripts/pack-spiderman.mjs --verify
+ca5b4ab61b51f73769bbc7b1f58b67017993dd8667394792cc522febbebee5fe  splitin-spiderman-contracts-0.1.0-alpha.1.tgz
+ace096ac429ce46c9f7c3cdfcf1bcb65a5f82816c65af29802dfbc35aa58176f  splitin-spiderman-core-0.1.0-alpha.1.tgz
+9d11112a9d51a35b0efaeb9f2b34db227edeb049d6be6cd8f9e15e66ae498a59  splitin-spiderman-provider-kit-0.1.0-alpha.1.tgz
+ca2eaafc32759b90a43553a84ccc7ee2e960792abbee79bd875bc3750ccfd048  splitin-spiderman-store-sqlite-0.1.0-alpha.1.tgz
+17326debcd8eef4d2a3ffc4a2cbb2703a319de43ab7f74f1b1788f48781e5c07  splitin-spiderman-vault-0.1.0-alpha.1.tgz
