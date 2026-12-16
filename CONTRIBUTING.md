@@ -1,6 +1,6 @@
 # Contributing
 
-Use Node 24.13.0 (see `.nvmrc`) and the committed lockfiles. Run `npm run check` before submitting a change. Work on a feature branch and open a pull request; do not push to `main` directly.
+Use Node 24.13.0 (see `.nvmrc`), the committed lockfiles and Xcode Command Line Tools. Run `npm run build:helper` once, then `npm run check`, before submitting a change. The repository's `.npmrc` turns off dependency install scripts; a dependency that needs a native binary must ship it prebuilt. Work on a feature branch and open a pull request; do not push to `main` directly.
 
 **Upstream code.** `packages/garageband-mcp` and `packages/lmms-mcp` are git subtrees. Take upstream changes with the commands in [repository policy](docs/repository-policy.md), never by pasting files. Keep the header on every file under `packages/*/derived/`, and record a new source commit in `THIRD_PARTY_NOTICES.md` and `contracts/upstream-tools.json`. Do not copy GPL code into an MIT package; it belongs in `bridges/` with its own licence.
 

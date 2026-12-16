@@ -39,6 +39,18 @@ These stay hidden until the owner enables them (see [`.env.example`](../.env.exa
 | `gb.models` | `gb_generate_audio*`, `gb_separate_stems`, `gb_infill`, `gb_transcribe_audio`, `gb_check_lyrics` | Downloaded models; licence limits |
 | `lmms.network` | `lmms_fetch_kit`, `lmms_publish_to_r2`, `lmms_list_r2_assets` | Network downloads and cloud upload with credentials |
 
+## Phase 1 workspaces (2026-12-15)
+
+`@snoop/song`, `@snoop/midi` and `@snoop/ax` are Snoop's own code and the first npm workspaces.
+
+- **Install scripts are off for the whole repository.** The root `.npmrc` sets `ignore-scripts=true`, and `tests/repo-policy.test.mjs` fails if that line or a workspace install script appears.
+- **Locked packages:** 34. Of these, only `@julusian/midi` declares an install script: `pkg-prebuilds-verify … || node-gyp rebuild`. It does not run. The package ships a prebuilt N-API binary for darwin-arm64, which loads directly; the CoreMIDI loopback test proves it.
+- **Licences:** MIT, Apache-2.0 (TypeScript) and 0BSD (tslib).
+- **Advisories:** `npm audit` reports 0 vulnerabilities, with and without dev dependencies.
+- **Swift helper.** `packages/ax/native/snoop-ax.swift` is compiled only by `scripts/build-helper.mjs`, at build time, and ad hoc signed. At run time `@snoop/ax` refuses to work without the binary and never compiles it.
+- **Input handling in the helper.** Requests arrive as one argv string. Actions carry the identity the caller saw, and the helper refuses with `stale` when the element at that path has changed. Mouse and key events can require the target app to be frontmost.
+- **AppleScript and JXA.** `runAppleScript` and `runJxa` pass inputs through `argv` only. A test sends a quote-and-`do shell script` payload and gets it back verbatim.
+
 ## Before a package becomes a workspace
 
 1. Re-run this review for its folder and record the date here.

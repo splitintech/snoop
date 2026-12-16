@@ -4,7 +4,7 @@
 
 Snoop is an MIT-licensed Mac app with an MCP backend. It drives **GarageBand**, **LMMS** and **MPC Beats**, and captures and plays through an **Akai MPK mini IV**. Use its built-in chat with any model, local or API, or connect Claude Code, LM Studio or another MCP client to the same tools. It is built from community MCP servers, imported with their history and credited, and on [Spiderman](https://github.com/splitintech/spiderman) for durable actions, risk levels and approvals.
 
-**Current status: engineering preview, Phase 0 of 9.** This repository holds the imported upstream code, the tool contract that maps all 342 upstream tools, the vendored Spiderman packages, a security review of the imported code, and the checks that guard them. **None of the MCP servers or the app runs yet.** Each section below says whether it works today or is planned. See [build status](#verification-and-release-status).
+**Current status: engineering preview, Phases 0 and 1 of 9 done.** This repository holds the imported upstream code, the tool contract that maps all 342 upstream tools, the vendored Spiderman packages, a security review, and the shared song, MIDI and Accessibility libraries the servers are built on. **None of the MCP servers or the app runs yet.** Each section below says whether it works today or is planned. See [build status](#verification-and-release-status).
 
 [Build status](#verification-and-release-status) · [Tools](#tools-and-toolsets) · [MPK mini IV](#set-up-the-mpk-mini-iv) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
@@ -53,12 +53,13 @@ These come from the apps and the hardware, and will still apply in v1.0:
 ```sh
 git clone https://github.com/splitintech/snoop.git
 cd snoop
-nvm use            # or install Node 24.13.0 another way
+nvm use              # or install Node 24.13.0 another way
 npm ci
+npm run build:helper # the Swift Accessibility helper; needs Xcode Command Line Tools
 npm run check
 ```
 
-`npm run check` confirms that every upstream tool is mapped, that the tool catalogue is current and that the vendored Spiderman tarballs match their hashes, then runs the tests. The root package has no dependencies yet, so `npm ci` installs nothing. Take a copy with `git clone` or a GitHub fork. See [repository policy](docs/repository-policy.md).
+`npm ci` installs the workspace dependencies with install scripts turned off (see `.npmrc`). `npm run check` confirms that every upstream tool is mapped, that the tool catalogue is current and that the vendored Spiderman tarballs match their hashes, then builds the TypeScript and runs the tests. Take a copy with `git clone` or a GitHub fork. See [repository policy](docs/repository-policy.md).
 
 ### 3. Start Snoop
 
@@ -157,11 +158,34 @@ What runs today:
 
 ```sh
 npm ci
-npm run check              # parity, catalogue, vendored Spiderman, tests
+npm run build:helper       # compile and ad hoc sign packages/ax/bin/snoop-ax
+npm run check              # parity, catalogue, vendored Spiderman, build, tests
+npm run build              # TypeScript project build (tsc -b), also the type check
 npm run check:parity       # upstream tools vs. contracts/
 npm run generate:catalogue # rewrite docs/tool-catalogue.md after editing contracts/parity-map.json
-npm test                   # node:test suites in tests/
+npm test                   # build, then node:test suites in tests/ and each package's test/
 ```
+
+On macOS the tests also use real system services:
+
+- **CoreMIDI.** A loopback test creates a virtual port and captures from it. Set `SNOOP_SKIP_LIVE_MIDI=1` where CoreMIDI is unavailable.
+- **Accessibility.** The Accessibility test reads Finder's menus when the app running the tests has the Accessibility permission. Without it, the test checks that the helper refuses cleanly.
+
+### Shared libraries
+
+These three packages work today. The MCP servers in later phases are built on them.
+
+- **`@snoop/song`.** The song schema: a tempo map, meters, keys, PPQ, MIDI parts with integer ticks, and audio parts with hashes. It also converts between ticks, seconds and bars, and keeps revision folders.
+  - A revision is written to a hidden folder, then renamed to the next free `rev-NNN` in one step. Its files are made read-only, and its manifest marks each part as editable MIDI, committed audio or missing.
+  - `verifyRevision` re-hashes everything.
+  - An original 8-bar demo at 124 BPM is included for tests.
+- **`@snoop/midi`.** Standard MIDI files in both directions, with tempo, meter, key, track names, channels and programs. It also handles quantizing, live CoreMIDI ports, the virtual `Snoop` port, timed playback, and capture.
+  - Capture keeps the raw timed take; quantizing is a separate step.
+  - Every stop, abort or close ends with a panic: note-offs for held notes, then sustain off, all sound off, all notes off and pitch-bend centre on all 16 channels.
+- **`@snoop/ax`.** A generic macOS Accessibility layer over one prebuilt Swift helper: snapshots of an app's accessibility tree, press, set value, actions, menu maps and menu clicks, windows, mouse, keys, screenshots, launch, quit and app versions.
+  - Every action can carry the role and names the caller saw, and the helper refuses with `stale` if the element has changed.
+  - A timed-out action is reported as uncertain rather than assumed done.
+  - AppleScript and JXA take inputs only through `argv`.
 
 **Spiderman** is vendored as npm tarballs built from one pinned commit. To rebuild them, or to confirm that a rebuild gives identical hashes:
 
@@ -179,7 +203,7 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 | Phase | Scope | State |
 | --- | --- | --- |
 | 0 | Repository, upstream imports, tool contract and parity check, vendored Spiderman, security review, docs, CI | **Done** (2026-12-15) |
-| 1 | `@snoop/song`, `@snoop/midi`, `@snoop/ax` shared libraries | Not started |
+| 1 | `@snoop/song`, `@snoop/midi`, `@snoop/ax` shared libraries, TypeScript build, Swift helper | **Done** (2026-12-15) |
 | 2 | `snoop-lmms-mcp` | Not started |
 | 3 | `snoop-garageband-mcp` | Not started |
 | 4 | `snoop-akai-mcp`: MPK mini IV and MPC Beats | Not started |
@@ -192,6 +216,7 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 | Evidence | Details |
 | --- | --- |
 | Phase 0 checks | `npm run check`: 342 upstream tools mapped to 287 Snoop tools, catalogue current, 5 Spiderman tarballs verified, 7 tests passing |
+| Phase 1 checks | 49 tests on macOS 27.2.1 (Apple Silicon), including a CoreMIDI loopback through a virtual port, an AppleScript argv injection test and the built helper answering. Live Accessibility actions are not yet exercised: the build Mac's test runner has no Accessibility permission. |
 | Reproducible Spiderman build | Two clean builds at `e1aba2b728db` produced identical tarball hashes |
 | Imported code | [Security review](docs/security-review.md), 2026-12-15 |
 | Design | [Architecture](docs/architecture.md) and [approved build plan](docs/approved-plan.md) |
@@ -207,22 +232,28 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 | `docs/tool-catalogue.md is stale` | Run `npm run generate:catalogue` and commit the result. |
 | `vendor/spiderman: … does not match SHA256SUMS` | A tarball changed. Run `npm run pack:spiderman -- --check` to compare a clean rebuild. If the pinned commit moved on purpose, run `npm run pack:spiderman` and review the diff. |
 | `Spiderman needs Node 24.13 or later 24.x` | Switch to the version in `.nvmrc`. |
+| `The Accessibility helper is missing at …` | Run `npm run build:helper` (needs Xcode Command Line Tools). Snoop never compiles it at run time. |
+| `macOS has not allowed Accessibility for the app running Snoop` | Turn on Accessibility for that app in System Settings › Privacy & Security › Accessibility. During development that app is your terminal or editor. |
+| The CoreMIDI loopback test fails on a machine without CoreMIDI | Set `SNOOP_SKIP_LIVE_MIDI=1`. |
 
 ## Repository layout
 
 ```text
+packages/song/             @snoop/song: song schema, time conversion, revisions and manifests
+packages/midi/             @snoop/midi: MIDI files, quantize, live ports, playback, capture
+packages/ax/               @snoop/ax: Accessibility API and the Swift helper source (native/)
 packages/garageband-mcp/   yuta-ron/garageband-mcp (subtree) + derived/{visualfart,svedki,extao15}
 packages/lmms-mcp/         SarutobiSasuke8/lmms-mcp (subtree) + derived/zipselu
 packages/akai-mcp/         derived/{jeffwoods,droplets}
 contracts/                 upstream-tools.json (342 tools) and parity-map.json
 vendor/spiderman/          Spiderman tarballs at a pinned commit, with SHA256SUMS
-scripts/                   check-parity, generate-catalogue, pack-spiderman
-tests/                     node:test suites for the scripts
+scripts/                   check-parity, generate-catalogue, pack-spiderman, build-helper
+tests/                     node:test suites for the scripts and repository policy
 docs/                      Architecture, approved plan, security review, tool catalogue, repository policy
 .github/workflows/         CI on macOS arm64
 ```
 
-Planned, not yet present: `apps/studio`, `apps/desktop`, `packages/{song,midi,ax,models,host,snoop-mcp}` and `bridges/lmms-bridge`. See [architecture](docs/architecture.md).
+Planned, not yet present: `apps/studio`, `apps/desktop`, `packages/{models,host,snoop-mcp}` and `bridges/lmms-bridge`. See [architecture](docs/architecture.md).
 
 ## Upstream projects and licences
 

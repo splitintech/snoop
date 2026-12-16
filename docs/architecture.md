@@ -1,6 +1,6 @@
 # Architecture
 
-*Status: design. Phase 0 is in place; everything else on this page is planned. See the build status in the [README](../README.md#verification-and-release-status).*
+*Status: design. Phase 0 and the shared libraries (`@snoop/song`, `@snoop/midi`, `@snoop/ax`) are built; everything else on this page is planned. See the build status in the [README](../README.md#verification-and-release-status).*
 
 ## Pieces
 
