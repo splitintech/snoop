@@ -1456,7 +1456,7 @@
       "canonical": "lmms_render_mix",
       "toolset": "lmms.core",
       "status": "implemented",
-      "note": "Always passes -o with a new path: the LMMS 1.3 command line overwrites the project otherwise."
+      "note": "Always passes -o with a new path: without it the LMMS 1.3 command line picks its own output path and replaces any file there."
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
@@ -1464,7 +1464,7 @@
       "canonical": "lmms_render_stems",
       "toolset": "lmms.core",
       "status": "implemented",
-      "note": "Always passes -o with a new path: the LMMS 1.3 command line overwrites the project otherwise."
+      "note": "Always passes -o with a new path: without it the LMMS 1.3 command line picks its own output path and replaces any file there."
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",

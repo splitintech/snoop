@@ -21,7 +21,8 @@
     "check:vendor": "node scripts/pack-spiderman.mjs --verify",
     "test": "npm run build && node --test \"tests/**/*.test.mjs\" \"packages/{song,midi,ax}/dist/test/**/*.test.js\" && npm test -w @snoop/lmms-mcp",
     "generate:catalogue": "node scripts/generate-catalogue.mjs",
-    "pack:spiderman": "node scripts/pack-spiderman.mjs"
+    "pack:spiderman": "node scripts/pack-spiderman.mjs",
+    "qualify:lmms": "node scripts/qualify-lmms.mjs"
   },
   "workspaces": [
     "packages/song",

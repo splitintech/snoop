@@ -848,7 +848,7 @@ async function renderDoc(doc, { loop = true, prepared = false } = {}) {
     if (remaining <= 0) throw new Error('Recipe time budget exceeded');
     const timeout = Math.min(seconds * 1000, remaining);
     try {
-      // lmms-cli always passes -o with a fresh path: LMMS 1.3 overwrites the project without it.
+      // lmms-cli always passes -o with a fresh path: without it LMMS 1.3 picks its own path and replaces any file there.
       await lmmsCli.render({ lmms, project, output: rendered, sampleRate: 48000, format: 'wav', loop, cwd: root, timeoutMs: timeout });
     } catch (error) {
       if (error.killed && timeout === remaining) throw new Error('Recipe time budget exceeded');
@@ -967,8 +967,13 @@ const ceilingTarget = z.number().min(-12).max(0).optional().describe('True-peak 
 async function renderMix(doc, { tail = 'cut', targetLufs, ceilingDb } = {}) {
   const info = songInfo(doc);
   const raw = await renderDoc(doc, { loop: tail === 'cut' });
-  if (tail === 'cut' && targetLufs === undefined && ceilingDb === undefined) return { wav: raw, audio: null, info };
   let audio = dsp.decodeWav(raw);
+  // LMMS renders a loop in whole audio buffers (256 frames by default), so it stops up to one buffer
+  // short of the arrangement. A cut mix is fitted to the arrangement's exact length, as render_stems
+  // fits each stem, so the mix and its stems line up sample for sample and a looped mix keeps its tempo.
+  // Snoop: found by npm run qualify:lmms.
+  if (tail === 'cut') audio = dsp.fitLength(audio, Math.round(info.lengthSeconds * audio.sampleRate));
+  if (tail === 'cut' && targetLufs === undefined && ceilingDb === undefined) return { wav: dsp.encodeWav(audio), audio, info };
   if (tail === 'wrap') audio = dsp.foldTail(audio, Math.max(1, audio.frames - barFrames(info, audio.sampleRate)));
   const mastering = masterAudio(audio, { targetLufs, ceilingDb, wrap: tail === 'wrap' });
   return { wav: dsp.encodeWav(audio), audio, info, mastering };

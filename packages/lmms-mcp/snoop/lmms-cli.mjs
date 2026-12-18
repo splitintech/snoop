@@ -1,7 +1,8 @@
 // Every LMMS command-line call goes through here.
 //
-// LMMS 1.3 `render` without -o overwrites the project it was given (see `lmms --help`).
-// So every render and upgrade writes to an explicit output path that must differ from the
+// Without -o, LMMS 1.3 `render` picks its own output path. `lmms --help` says it overwrites the input file;
+// 1.3.0-alpha.2 on macOS writes <project>.<format> beside the project and silently replaces any file
+// already there (checked by npm run qualify:lmms). So every render and upgrade writes to an explicit output path that must differ from the
 // input and must not exist yet. Nothing in Snoop calls LMMS any other way.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -18,7 +19,7 @@ export class LmmsCliError extends Error {
 }
 
 function checkPaths(input, output) {
-  if (!output) throw new LmmsCliError('no-output', 'LMMS must be given an output path (-o); without one it overwrites the project.');
+  if (!output) throw new LmmsCliError('no-output', 'LMMS must be given an output path (-o); without one it chooses its own path and replaces whatever is there.');
   const a = path.resolve(input), b = path.resolve(output);
   if (a === b) throw new LmmsCliError('same-path', 'The LMMS output path must differ from the project path.');
   if (existsSync(b)) throw new LmmsCliError('exists', `The LMMS output ${path.basename(b)} already exists; Snoop never overwrites files.`);
