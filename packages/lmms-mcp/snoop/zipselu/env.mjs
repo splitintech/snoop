@@ -81,6 +81,14 @@ export function resolveSample(reference, { samplesDirectory, root, factorySample
     if (!/\.(wav|ogg|flac)$/i.test(ref)) throw new ProjectError('Workspace samples must be WAV, OGG or FLAC files');
     return { stored: workspace, absolute: workspace };
   }
+  // As in ZipseLu: when the LMMS data folder cannot be found the factory library cannot be read, so a
+  // full factory name is kept and reported as unchecked instead of refused.
+  if (!factory.length) {
+    if (!/\.(wav|ogg|flac)$/i.test(ref)) {
+      throw new ProjectError(`Sample '${reference}' cannot be checked because the LMMS factory samples were not found. Give its full name, such as drums/kick01.ogg, or install LMMS (or set LMMS_SAMPLES).`);
+    }
+    return { stored: ref, absolute: null, warning: `Sample '${ref}' was not checked: the LMMS factory samples were not found. Install LMMS or set LMMS_SAMPLES.` };
+  }
   // Forgiving lookup: "kick01", "drums/kick01", and LMMS 1.3's "<name> - <tempo> BPM.ogg" loops.
   const stem = ref.toLowerCase().replace(/\.[a-z0-9]+$/, '');
   const base = file => file.toLowerCase().replace(/\.[a-z0-9]+$/, '');

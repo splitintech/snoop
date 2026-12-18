@@ -117,7 +117,8 @@ export function helpers(context) {
       info.preset = found.preset;
     }
     if (sample) {
-      const { stored } = resolveSample(sample, { samplesDirectory: context.samplesDirectory, root: context.root, factorySamples });
+      const { stored, warning } = resolveSample(sample, { samplesDirectory: context.samplesDirectory, root: context.root, factorySamples });
+      if (warning) warnings.push(warning);
       song.setInstrumentParams(track, { src: stored });
       info.sample = stored;
     }

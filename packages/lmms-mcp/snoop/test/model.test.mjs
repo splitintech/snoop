@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { Song, ProjectError, expandParamKeys, fmt, keyOffset } from '../zipselu/model.mjs';
 import { noteEvent, parseSequence, parseSteps, parseChord, pitchName } from '../zipselu/theory.mjs';
+import { resolveSample } from '../zipselu/env.mjs';
 
 const empty = (meter = [4, 4]) => new Song(new DOMParser().parseFromString(
   `<?xml version="1.0"?><lmms-project version="1.0" creator="LMMS" creatorversion="1.2.2" type="song"><head bpm="120" timesig_numerator="${meter[0]}" timesig_denominator="${meter[1]}" mastervol="100"/><song><trackcontainer type="song"/></song></lmms-project>`,
@@ -90,4 +91,21 @@ test('the theory port parses sequences, steps and chords', () => {
   assert.ok(steps[2] > steps[0] && steps[0] > steps[4] && steps[4] > 0);
   assert.deepEqual([steps[1], steps[3], steps[5]], [0, 0, 0]);
   assert.deepEqual(parseChord('Am7', 3).map(pitchName), ['A3', 'C4', 'E4', 'G4']);
+});
+
+test('samples resolve to factory or workspace files, and stay unchecked only when LMMS is missing', () => {
+  const root = '/workspace', samplesDirectory = '/lmms/samples';
+  const factory = () => ['drums/kick01.ogg', 'drums/snare01.ogg'];
+  assert.deepEqual(resolveSample('kick01', { samplesDirectory, root, factorySamples: factory }),
+    { stored: 'drums/kick01.ogg', absolute: '/lmms/samples/drums/kick01.ogg' });
+  assert.throws(() => resolveSample('drums/tom99.ogg', { samplesDirectory, root, factorySamples: factory }), /was not found/);
+  for (const bad of ['/etc/passwd', '../secret.wav']) {
+    assert.throws(() => resolveSample(bad, { samplesDirectory, root, factorySamples: () => [] }), /factory samples .* or files in the Snoop workspace/);
+  }
+  // Without the LMMS data folder, as on CI: a full factory name is kept with a warning, a short name is refused.
+  const unchecked = resolveSample('drums/kick01.ogg', { samplesDirectory, root, factorySamples: () => [] });
+  assert.equal(unchecked.stored, 'drums/kick01.ogg');
+  assert.equal(unchecked.absolute, null);
+  assert.match(unchecked.warning, /not checked/);
+  assert.throws(() => resolveSample('kick01', { samplesDirectory, root, factorySamples: () => [] }), /cannot be checked/);
 });

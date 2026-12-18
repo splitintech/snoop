@@ -36,7 +36,7 @@ The server lists 176 tools, or 179 with the network toolset on. Every tool is na
 - **Undo goes back by file.** Each save that starts from a workspace file appends a line with both files' SHA-256 to `<workspace>/.snoop/history.jsonl`. `lmms_undo` copies the file an edit started from to a new name, up to 40 steps back. It refuses if either file has changed since it was recorded.
 - **Bars count from 0.** ZipseLu counted from 1. Bars may be fractional (`2.5` is the middle of the third bar); note starts and lengths are in beats. Sarutobi's tools use ticks: 48 per beat, 192 per 4/4 bar.
 - **Tracks** are named by index, exact name, or a unique part of a name. Arguments are camelCase.
-- **Files stay in the workspace.** Names are simple (`song.mmp`, `stems/`). Samples come from the LMMS factory library or the workspace only; absolute paths and `..` are refused. SoundFonts must be workspace `.sf2` or `.sf3` files.
+- **Files stay in the workspace.** Names are simple (`song.mmp`, `stems/`). Samples come from the LMMS factory library or the workspace only; absolute paths and `..` are refused. SoundFonts must be workspace `.sf2` or `.sf3` files. When LMMS is not installed, a full factory sample name such as `drums/kick01.ogg` is kept with a warning that it was not checked, as ZipseLu did.
 - **Every LMMS call passes `-o` with a new path.** All renders and upgrades go through [snoop/lmms-cli.mjs](snoop/lmms-cli.mjs), which refuses a missing, identical or existing output. Without `-o`, LMMS 1.3.0-alpha.2 writes `<project>.wav` beside the project and replaces any file already there. Its help says it overwrites the input instead.
 
 ## LMMS 1.3 projects

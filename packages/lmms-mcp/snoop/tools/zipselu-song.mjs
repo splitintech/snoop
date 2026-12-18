@@ -50,13 +50,16 @@ export function register(context) {
     return context.lineage.undo({ project, output, steps });
   });
 
-  const sampleExists = src => existsSync(path.isAbsolute(src) ? src : path.join(context.samplesDirectory, src));
+  // Factory sample names can only be checked when the LMMS data folder is there; workspace files always are.
+  const factoryReadable = () => existsSync(context.samplesDirectory);
+  const sampleExists = src => path.isAbsolute(src) ? existsSync(src) : !factoryReadable() || existsSync(path.join(context.samplesDirectory, src));
   context.tool('validate_project', 'Check a project for problems: silent tracks, missing samples, unplaced patterns, missing mixer channels. With checkWithLmms, the installed LMMS also loads the file and saves a converted copy to a temporary folder, which proves it can read it.', {
     project: projectName, checkWithLmms: z.boolean().default(true),
   }, async ({ project, checkWithLmms }) => {
     const { Song } = await import('../zipselu/model.mjs');
     const issues = new Song(await context.project.load(project)).validate(sampleExists);
-    const result = { ok: !issues.length, issues };
+    const result = { ok: !issues.length, issues,
+      ...(factoryReadable() ? {} : { factorySamplesChecked: false, note: 'The LMMS factory samples were not found, so factory sample names were not checked.' }) };
     if (!checkWithLmms) return result;
     if (path.isAbsolute(context.lmms) && !existsSync(context.lmms)) return { ...result, lmms: { checked: false, reason: `LMMS was not found at ${context.lmms}` } };
     const folder = await mkdtemp(path.join(tmpdir(), 'snoop-validate-'));

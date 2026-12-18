@@ -129,14 +129,14 @@ export function register(context) {
   }, async (song, { track, file, bar, lengthBeats }) => {
     const target = song.findTrack(track);
     if (Song.trackType(target) !== 'sample') throw new ProjectError(`Track '${target.getAttribute('name')}' is not a sample track`);
-    const { stored, absolute } = h.sampleSource(file);
+    const { stored, absolute, warning } = h.sampleSource(file);
     let beats = lengthBeats;
     if (beats === undefined) {
-      const seconds = await audioDuration(absolute);
+      const seconds = absolute ? await audioDuration(absolute) : null;
       if (seconds === null) throw new ProjectError('The length of that file cannot be read: pass lengthBeats');
       beats = seconds * song.tempo / 60;
     }
     song.addSampleClip(target, stored, bar, Math.round(beats * TICKS_PER_BEAT));
-    return { track: target.getAttribute('name'), file: stored, bar, lengthBeats: Number(beats.toFixed(3)) };
+    return { track: target.getAttribute('name'), file: stored, bar, lengthBeats: Number(beats.toFixed(3)), ...(warning ? { warnings: [warning] } : {}) };
   });
 }
