@@ -98,13 +98,9 @@ function renameElements(root, version, toModern) {
     if (clipNames.has(element.nodeName) && element.parentNode?.nodeName !== 'track') continue;
     rename(element, target);
   }
+  // The beat editor's <trackcontainer type="bbtrackcontainer"> keeps its type: LMMS 1.3's upgrade
+  // leaves it (checked against `lmms upgrade` in snoop/test/dialect.test.mjs) and reads it as is.
   for (const element of walk(root)) {
-    if (element.nodeName === 'trackcontainer') {
-      const type = element.getAttribute('type');
-      if (version > STEP.CLIP_RENAME && (type === 'bbtrackcontainer' || type === 'patternstore')) {
-        element.setAttribute('type', toModern ? 'patternstore' : 'bbtrackcontainer');
-      }
-    }
     if ((element.nodeName === 'instrumenttrack' || element.nodeName === 'sampletrack') && version > STEP.MIXER_RENAME) {
       const [from, to] = toModern ? ['fxch', 'mixch'] : ['mixch', 'fxch'];
       if (element.hasAttribute(from)) {
@@ -167,7 +163,11 @@ function addModernDefaults(root, version) {
     if (version > STEP.V1_3_0 && element.nodeName === 'instrument') {
       const name = element.getAttribute('name');
       const pair = INSTRUMENT_RENAMES.find(([legacy]) => legacy === name);
-      if (pair) element.setAttribute('name', pair[1]);
+      if (pair) {
+        element.setAttribute('name', pair[1]);
+        const plugin = elementChildren(element).find(child => child.nodeName === pair[0]);
+        if (plugin) rename(plugin, pair[1]);
+      }
     }
   }
 }
@@ -180,6 +180,16 @@ export function toLegacy(doc) {
   if (version <= LEGACY_VERSION) return version;
   const header = Object.fromEntries(HEADER.filter(name => root.hasAttribute(name)).map(name => [name, root.getAttribute(name)]));
   renameElements(root, version, false);
+  if (version > STEP.V1_3_0) {
+    for (const element of walk(root)) {
+      if (element.nodeName !== 'instrument') continue;
+      const pair = INSTRUMENT_RENAMES.find(([, modern]) => modern === element.getAttribute('name'));
+      if (!pair) continue;
+      element.setAttribute('name', pair[0]);
+      const plugin = elementChildren(element).find(child => child.nodeName === pair[1]);
+      if (plugin) rename(plugin, pair[0]);
+    }
+  }
   if (version > STEP.EXTENDED_NOTE_RANGE) shiftKeys(root, -12);
   if (version > STEP.NOTE_TYPES) noteTypes(root, false);
   for (const name of HEADER) root.removeAttribute(name);
