@@ -2,6 +2,7 @@
 // Snoop's fork of SarutobiSasuke8/lmms-mcp (MIT), moved to MCP SDK v2. Tools register here under
 // their upstream names; snoop/registry.mjs serves them as lmms_<name>. See packages/lmms-mcp/SNOOP.md.
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { z } from 'zod';
 import { execFile } from 'node:child_process';
@@ -26,6 +27,8 @@ import { serializeProject, toLegacy } from './snoop/dialect.mjs';
 import * as lmmsCli from './snoop/lmms-cli.mjs';
 import { bridgeCall, bridgeStatus } from './snoop/live.mjs';
 import { createRegistry } from './snoop/registry.mjs';
+import { createLineage } from './snoop/lineage.mjs';
+import { Song } from './snoop/zipselu/model.mjs';
 
 const run = promisify(execFile);
 const root = workspaceRoot();
@@ -34,6 +37,9 @@ const dataDirectory = lmmsDataDirectory(lmms);
 const presets = path.resolve(process.env.LMMS_PRESETS ?? path.join(dataDirectory, 'presets'));
 const samplesDirectory = path.resolve(process.env.LMMS_SAMPLES ?? path.join(dataDirectory, 'samples'));
 const pluginDirectory = lmmsPluginDirectory(lmms);
+// Which file each saved project was made from, for lmms_undo (snoop/lineage.mjs).
+const lineage = createLineage(root);
+const currentTool = new AsyncLocalStorage();
 const ffmpeg = process.env.LMMS_FFMPEG ?? 'ffmpeg';
 const instructions = [
   'LMMS MCP composes, edits, analyses and exports editable game audio using saved LMMS projects.',
@@ -189,7 +195,13 @@ async function save(doc, output, overwrite = false) {
     file = Buffer.concat([prefix, deflateSync(source)]);
   }
   await writeFile(path.join(root, output), file, { flag: overwrite ? 'w' : 'wx' });
-  return { project: output };
+  if (!sourceFiles.has(doc)) return { project: output };
+  try {
+    await lineage.record({ source: sourceFiles.get(doc), output: path.join(root, output), tool: currentTool.getStore() ?? null });
+    return { project: output };
+  } catch (error) {
+    return { project: output, historyWarning: 'The project was written, but lmms_undo cannot go back from it: ' + error.message };
+  }
 }
 function tracks(doc) {
   const song = children(doc.documentElement, 'song')[0];
@@ -313,7 +325,7 @@ const explain = error => error?.issues ? error.issues.map(issue => [issue.path.j
 function tool(name, description, inputSchema, handler, { rewriteOutput = false } = {}) {
   definitions.push({ name, description, inputSchema, rewriteOutput, handler: async args => {
     try {
-      const result = await handler(args);
+      const result = await currentTool.run(name, () => handler(args));
       let catalogue = {};
       try {
         const ids = await generations.record(name, args, result);
@@ -348,9 +360,9 @@ function edit(name, description, schema, apply, { checked = false } = {}) {
       return { ...(await save(doc, output)), ...extra, ...checks };
     });
 }
-function createSong(bpm, items, mastervol = 86) {
+function createSong(bpm, items, mastervol = 86, [numerator, denominator] = [4, 4]) {
   const doc = parse('<?xml version="1.0"?><!DOCTYPE lmms-project><lmms-project version="1.0" creator="LMMS" creatorversion="1.2.2" type="song"/>');
-  add(doc.documentElement, 'head', { bpm, mastervol, timesig_numerator: 4, timesig_denominator: 4 });
+  add(doc.documentElement, 'head', { bpm, mastervol, timesig_numerator: numerator, timesig_denominator: denominator });
   const parent = add(add(doc.documentElement, 'song'), 'trackcontainer', { type: 'song' });
   for (const item of items) addTrack(parent, item);
   return doc;
@@ -518,17 +530,21 @@ tool('create_composer_sketch', 'Write an original editable LMMS sketch based on 
   return { ...await save(createSong(bpm, items), output), profile: describeProfile(profile), root, bpm, bars,
     suggestedFathom: { trackName: 'Motif', patchId: profile.patchId } };
 });
-const declaredBars = items => Math.max(...items.flatMap(item => item.patterns.map(part => part.bar + part.bars)));
-tool('create_project', 'Create an editable 4/4 LMMS project. One bar is 192 ticks, one beat is 48. Each pattern takes raw notes, a drum step grid, a melody line or a chord progression. Stock drum notes play at original pitch on MIDI 69; give one-shots a note length that covers the sample. The song is pinned to lengthBars (default: the last declared pattern bar) even when its final bars are empty.', {
-  output: projectName, bpm: z.number().min(45).max(240), tracks: z.array(track).min(1).max(48),
+const declaredBars = items => Math.max(0, ...items.flatMap(item => item.patterns.map(part => part.bar + part.bars)));
+tool('create_project', 'Create an editable LMMS project. One bar is 192 ticks, one beat is 48. Each pattern takes raw notes, a drum step grid, a melody line or a chord progression. Stock drum notes play at original pitch on MIDI 69; give one-shots a note length that covers the sample. The song is pinned to lengthBars (default: the last declared pattern bar) even when its final bars are empty. With no tracks it makes an empty song to build up with add_instrument_track, add_drum_kit and the other edits; only an empty song may use another time signature than 4/4.', {
+  output: projectName, bpm: z.number().min(45).max(240), tracks: z.array(track).max(48).default([]),
+  timeSignature: z.string().regex(/^\s*\d+\s*\/\s*\d+\s*$/).default('4/4').describe('Such as "3/4". Patterns given here assume 4/4.'),
   lengthBars: z.number().int().min(1).max(1000).optional(), masterVolume: volume.default(86),
   tuning: z.enum(['concert', 'preset']).default('concert').describe('How preset voices are tuned; see apply_preset.'),
   strict: strictChecks,
-}, async ({ output, bpm, tracks: items, lengthBars, masterVolume, tuning, strict }) => {
+}, async ({ output, bpm, tracks: items, timeSignature, lengthBars, masterVolume, tuning, strict }) => {
+  const meter = timeSignature.split('/').map(part => Number(part.trim()));
+  if (!(meter[0] >= 1 && meter[0] <= 32) || ![1, 2, 4, 8, 16, 32].includes(meter[1])) throw new Error('timeSignature must be 1-32 over 1, 2, 4, 8, 16 or 32');
+  if (items.length && (meter[0] !== 4 || meter[1] !== 4)) throw new Error('Patterns here are written in 4/4: give no tracks for another time signature, then add them with the edit tools');
   if (new Set(items.map(t => t.name)).size !== items.length) throw new Error('Track names must be unique');
   if (items.some(item => item.name === anchorName)) throw new Error(`"${anchorName}" is a reserved track name`);
   for (const item of items) await checkTrack(item);
-  const doc = createSong(bpm, items, masterVolume);
+  const doc = createSong(bpm, items, masterVolume, meter);
   const loaded = {};
   for (const item of items.filter(item => item.preset)) {
     loaded[item.name] = await loadPreset(doc, instrumentOf(doc, item.name), item.preset, { tuning });
@@ -684,10 +700,17 @@ edit('add_track', 'Add an instrument track with its patterns to an existing proj
   if (anchor) container(doc).appendChild(anchor); // keep the anchor last
   return item.preset ? { preset: await loadPreset(doc, instrument, item.preset, { tuning }) } : undefined;
 }, { checked: true });
-edit('remove_track', 'Remove an instrument track and any automation clips linked to it.', {
-  trackName: z.string(),
-}, (doc, { trackName }) => {
-  const target = instrumentOf(doc, trackName).parentNode;
+edit('remove_track', 'Remove a track and any automation clips linked to it: an instrument, sample or pattern track (removing a pattern track deletes that beat pattern), or with beatInstrument a row of the beat editor.', {
+  trackName: z.string(), beatInstrument: z.boolean().default(false).describe('Remove an instrument of the beat editor instead of a song track.'),
+}, (doc, { trackName, beatInstrument }) => {
+  const isInstrument = tracks(doc).some(t => t.getAttribute('name') === trackName && t.getAttribute('type') === '0');
+  let song, scope = 'song';
+  let target;
+  if (beatInstrument || !isInstrument) {
+    song = new Song(doc);
+    scope = beatInstrument ? 'beat' : 'song';
+    target = song.findTrack(trackName, scope);
+  } else target = instrumentOf(doc, trackName).parentNode;
   const ids = new Set(Array.from(target.getElementsByTagName('*')).map(node => node.getAttribute('id')).filter(Boolean));
   for (const t of tracks(doc).filter(t => t.getAttribute('type') === '5')) {
     for (const clip of children(t, 'automationpattern')) {
@@ -695,7 +718,9 @@ edit('remove_track', 'Remove an instrument track and any automation clips linked
     }
     if (!children(t, 'automationpattern').length) t.parentNode.removeChild(t);
   }
-  target.parentNode.removeChild(target);
+  if (song) song.removeTrack(target, scope);
+  else target.parentNode.removeChild(target);
+  return { removed: target.getAttribute('name') };
 });
 edit('copy_bars', 'Repeat a section: copy every pattern that lies inside a bar range to a new position, on all instrument tracks or the named ones.', {
   fromBar: z.number().int().min(0).max(999), bars: z.number().int().min(1).max(256), toBar: z.number().int().min(0).max(999),
@@ -775,11 +800,16 @@ async function listZynPresets() {
   }));
   return files.flat().filter(name => name.endsWith('.xiz') && presetFile.safeParse(name).success).sort();
 }
-tool('list_presets', 'List installed factory presets: native .xpf paths, plus ZynAddSubFX bank folders with counts (pass a bank to list its .xiz patches).', {
+tool('list_presets', 'List installed factory presets: native .xpf paths, plus ZynAddSubFX bank folders with counts (pass a bank to list its .xiz patches, or a query to search every preset).', {
   zynBank: z.string().regex(/^[\w -]+$/).optional(),
-}, async ({ zynBank }) => {
+  query: z.string().max(60).optional().describe('Words that must all appear in the preset path, such as "bass" or "zyn pad".'),
+}, async ({ zynBank, query }) => {
   const zyn = await listZynPresets();
   if (zynBank) return zyn.filter(name => name.split('/')[1].toLowerCase() === zynBank.toLowerCase());
+  if (query) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return [...await listPresets(), ...zyn].filter(name => words.every(word => name.toLowerCase().includes(word)));
+  }
   const banks = {};
   for (const name of zyn) banks[name.split('/')[1]] = (banks[name.split('/')[1]] ?? 0) + 1;
   return { presets: await listPresets(), zynBanks: banks };
@@ -1709,7 +1739,8 @@ const toolContext = {
 const toolModules = (await readdir(new URL('./tools/', import.meta.url)).catch(() => [])).filter(name => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).sort();
 for (const file of toolModules) await (await import(new URL('./tools/' + file, import.meta.url))).register(toolContext);
 // Snoop-written modules (ZipseLu ports and others) register the same way, before apply_edits collects the edits.
-const snoopContext = { ...toolContext, lmms, lmmsCli, serialize, samplesDirectory, presets, pluginDirectory, dataDirectory, distinctOutput };
+const snoopContext = { ...toolContext, lmms, lmmsCli, serialize, samplesDirectory, presets, pluginDirectory, dataDirectory, distinctOutput,
+  lineage, sourceFiles, loadPresetRaw, listPresets, listZynPresets, factorySample, bridgeStatus };
 const snoopModules = (await readdir(new URL('./snoop/tools/', import.meta.url)).catch(() => [])).filter(name => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).sort();
 for (const file of snoopModules) await (await import(new URL('./snoop/tools/' + file, import.meta.url))).register(snoopContext);
 tool('apply_edits', 'Apply many edits to one project and save once. Use this for mixing passes and arrangement changes instead of one file per change. If any edit fails, nothing is written. Ops: ' + Object.keys(edits).join(', ') + '. Each edit takes the same arguments as the tool of that name, without project and output.', {
