@@ -7,6 +7,7 @@ import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+import { serve as onDevice, generate } from "../local-model.mjs";
 import { chromium } from "@playwright/test";
 import { preview } from "vite";
 import { createHost, serveLocal } from "@snoop/host";
@@ -19,7 +20,8 @@ import { saveNew } from "../../packages/garageband-mcp/dist/snoop/gb/files.js";
 import { fakeProvider, reply } from "../../tests/fixtures/model-api.mjs";
 import { operations, argsFor, seed, verifier } from "./artifacts.mjs";
 
-async function studio(api, protocol, resources) {
+async function studio(api, protocol, resources, d) {
+  const local = protocol === "apple";
   const server = await preview({
     root: resolve("apps/studio"),
     preview: { host: "127.0.0.1", port: 0 },
@@ -29,9 +31,15 @@ async function studio(api, protocol, resources) {
   const browser = await chromium.launch();
   resources.push(() => browser.close());
   const page = await browser.newPage();
-  const provider = await fakeProvider();
+  const provider = local
+    ? await onDevice(0, async (job, signal) => {
+        const decision = await generate(job, signal);
+        console.error("On-device decision", decision.name);
+        return decision;
+      })
+    : await fakeProvider();
   resources.push(() => provider.close());
-  let submitted;
+  let submitted, failure;
   await page.exposeFunction("bridge", async (cmd, { path, method, body }) => {
     if (cmd === "permissions") return { accessibility: false, garageBand: "fixture", systemEvents: "fixture" };
     if (cmd === "studio_ready") return;
@@ -44,8 +52,17 @@ async function studio(api, protocol, resources) {
       headers: { authorization: "Bearer " + api.ownerToken, "content-type": "application/json" },
     });
     const data = await res.json();
-    if (!res.ok) throw Error(data.error);
-    if (path === "/v1/chat") submitted = data.receipts?.[0];
+    if (!res.ok) {
+      if (path === "/v1/chat") failure = Error("Chat failed: " + data.error);
+      throw Error(data.error);
+    }
+    if (path === "/v1/chat") {
+      if (data.receipts?.length !== 1)
+        failure = Error(
+          "Expected one tool receipt, got " + (data.receipts?.length ?? 0) + " (" + data.mode + ", " + data.stop + ")",
+        );
+      else submitted = data.receipts[0];
+    }
     return data;
   });
   await page.addInitScript(() => {
@@ -57,9 +74,9 @@ async function studio(api, protocol, resources) {
   await page.getByRole("button", { name: /LMMS ·/ }).waitFor();
   await button("Model settings").click();
   await page.getByLabel("Provider").selectOption("custom");
-  await page.getByLabel("Protocol").selectOption(protocol);
+  await page.getByLabel("Protocol").selectOption(local ? "openai" : protocol);
   await page.getByLabel("API base URL").fill(provider.baseUrl);
-  await page.getByLabel("Model ID").fill("fixture");
+  await page.getByLabel("Model ID").fill(local ? "apple-on-device" : "fixture");
   await page.getByLabel("Profile name").fill("rehearsal");
   await button("Test and save").click();
   await page.getByText("rehearsal", { exact: true }).first().waitFor();
@@ -68,14 +85,21 @@ async function studio(api, protocol, resources) {
   await button("Close").click();
   return async (name, args) => {
     submitted = undefined;
-    provider.config.answer = ({ call, lastResult, claude }) =>
-      lastResult ? reply(claude, "Recorded.") : call(name, args);
+    if (!local)
+      provider.config.answer = ({ call, lastResult, claude }) =>
+        lastResult ? reply(claude, "Recorded.") : call(name, args);
     const input = page.getByLabel("Message Snoop");
-    await input.fill("Exercise " + name + " in this rehearsal.");
+    await input.fill(
+      local
+        ? "Call " + name + " exactly once with these exact JSON arguments: " + JSON.stringify(args)
+        : "Exercise " + name + " in this rehearsal.",
+    );
     await input.press("Enter");
-    for (let i = 0; !submitted && i < 200; i++) await wait(100);
-    assert.equal(submitted?.operation, name, "Fixture model must propose the expected action");
+    for (let i = 0; !submitted && !failure && i < (local ? 900 : 200); i++) await wait(100);
+    if (failure) throw failure;
+    assert.equal(submitted?.operation, name, "Model must propose the expected action");
     if (submitted.state === "awaiting_approval") {
+      assert.deepEqual((await d.preview(submitted.id)).input.params, args, "Unexpected proposed arguments");
       await button("Approve once").click();
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     }
@@ -115,8 +139,10 @@ async function run(mode) {
   const root = await mkdtemp(join(tmpdir(), "snoop-rehearsal-"));
   const retain = process.env.SNOOP_KEEP_REHEARSAL === "1";
   if (retain) console.error("Disposable rehearsal folder", root);
-  const resources = retain ? [] : [() => rm(root, { recursive: true, force: true })];
-  let renders;
+  const resources = [];
+  let completed = false;
+  let renders, result;
+  const errors = [];
   try {
     const midi = coreMidi();
     const tag = "Qualification " + process.pid + " " + mode;
@@ -187,7 +213,7 @@ async function run(mode) {
     const port = midi.inputs().find((n) => n.includes(tag));
     assert.ok(port);
     const proof = await verifier(root, songId, port);
-    const send = mode === "mcp" ? await mcp(api, d, resources) : await studio(api, mode, resources);
+    const send = mode === "mcp" ? await mcp(api, d, resources) : await studio(api, mode, resources, d);
     let notes;
     for (const [i, op] of operations.entries()) {
       console.error(mode, op);
@@ -231,39 +257,31 @@ async function run(mode) {
       assert.equal(receipt.inputDigest, a.inputDigest);
       assert.equal(receipt.manifest, typeof r.result.manifest === "string" ? r.result.manifest : null);
       if (i === 3) renders = r.result.result.render.attempts.map((a) => a.check);
-      if (i === 3 && !r.result.result.render.check.verified) {
-        const { mix, stems } = r.result.result.render;
-        const { decodeAudio } = await import("@snoop/song");
-        const data = await Promise.all([mix, ...stems].map(async (p) => (await decodeAudio(p)).pcm));
-        const buckets = Array(16).fill(0);
-        let peak = 0,
-          clipped = 0,
-          worst;
-        for (let j = 0; j < data[0].length; j += 4) {
-          const [sample, ...tracks] = data.map((buf) => buf.readInt16LE(j));
-          const diff = Math.abs(sample - tracks.reduce((a, b) => a + b, 0));
-          if (diff > 4) buckets[Math.floor(j / (4 * RATE))]++;
-          if (diff > peak) {
-            peak = diff;
-            worst = { sample, tracks, j };
-          }
-          if (Math.abs(sample) >= 32767) clipped++;
-        }
-        console.error(JSON.stringify({ peak, clipped, worst, buckets }));
-      }
       await proof.advance(op, receipt.manifest);
       if (i === 1) {
         gb.fake.state.documents[0].modified = true;
         edited = true;
       }
     }
-    return { mode, kind: "rehearsal", renders, ...(await proof.finish()) };
+    result = { mode, kind: "rehearsal", renders, ...(await proof.finish()) };
+    completed = true;
   } finally {
-    for (const close of resources.reverse()) await close();
+    const keep = retain || !completed || renders?.some((r) => !r.verified);
+    if (keep && !retain) console.error("Retained rehearsal evidence", root);
+    for (const close of resources.reverse()) {
+      try {
+        await close();
+      } catch (e) {
+        errors.push(e);
+      }
+    }
+    if (!keep) await rm(root, { recursive: true, force: true });
   }
+  if (errors.length) throw new AggregateError(errors, "Rehearsal cleanup failed");
+  return result;
 }
 const modes = process.argv.slice(2);
 for (const mode of modes.length ? modes : ["mcp", "openai", "anthropic"]) {
-  assert.ok(["mcp", "openai", "anthropic"].includes(mode));
+  assert.ok(["mcp", "openai", "anthropic", "apple"].includes(mode));
   console.log(JSON.stringify(await run(mode)));
 }

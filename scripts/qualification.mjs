@@ -25,7 +25,11 @@ export async function qualify(server, check) {
         command: process.execPath,
         args: [entry],
         env: {
-          ...process.env,
+          HOME: process.env.HOME,
+          PATH: process.env.PATH,
+          TMPDIR: process.env.TMPDIR,
+          SNOOP_SONGS_DIR: root,
+          ...(process.env.MPC_BEATS_APP ? { MPC_BEATS_APP: process.env.MPC_BEATS_APP } : {}),
           GARAGEBAND_MCP_DIR: root,
           SNOOP_AKAI_DIR: root,
           SNOOP_GB_TOOLSETS: "",

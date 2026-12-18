@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { identify } from "./devices.mjs";
 import { createHost } from "@snoop/host";
 
 // Never start a DAW, send MIDI, read a saved model profile or prompt for TCC.
@@ -28,16 +29,27 @@ export async function preflight() {
         /\b\d+\.\d+\.\d+\b/,
       )?.[0] ?? null;
     const blockers = [];
+    let device = null;
     if (ports.length !== 1) blockers.push("Connect one MPK mini IV MIDI input");
+    else {
+      try {
+        device = await identify(ports[0]);
+      } catch {
+        blockers.push("Verify the MPK mini IV input is a unique connected CoreMIDI device");
+      }
+    }
+    if (!Object.values(gb.helpers).every(Boolean)) blockers.push("Build all native helpers");
     if (!gb.garageBand.installed) blockers.push("Install GarageBand");
     if (!mpc.installed) blockers.push("Install MPC Beats");
     if (!lmms.lmmsFound) blockers.push("Install LMMS");
     return {
-      port: ports.length === 1 ? ports[0] : null,
+      device,
+      port: device ? ports[0] : null,
       report: {
         kind: "preflight",
         at: new Date().toISOString(),
         mpkInputs: ports.length,
+        mpkDeviceBacked: Boolean(device),
         garageBand: gb.garageBand,
         terminalAccessibility: gb.accessibility,
         helpers: gb.helpers,

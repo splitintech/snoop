@@ -17,6 +17,7 @@ import { dirname, join, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
+import { verifyOfflineBundle } from "./phase9/image.mjs";
 import { fingerprint } from "./phase9/source.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -136,6 +137,7 @@ try {
     join(stage, "runtime.json"),
     JSON.stringify({ node: process.version, sourceSha256: await fingerprint(), modules: [...copied].sort() }, null, 2),
   );
+  await verifyOfflineBundle(stage);
   await rm(output, { recursive: true, force: true });
   await rename(stage, output);
   console.log("Staged Node " + process.version + " with " + copied.size + " packages and four Swift helpers.");

@@ -14,6 +14,7 @@
 import ApplicationServices
 import Cocoa
 import ImageIO
+import CoreMIDI
 
 let PROTOCOL = 1
 
@@ -549,9 +550,44 @@ func key(_ request: Request) throws -> Any {
   return ["keyCode": code, "modifiers": request["modifiers"] ?? []]
 }
 
+// Report CoreMIDI topology without opening an input or sending any events.
+// Software-created endpoints can have convincing display names but no device.
+func midiEndpoints(_ request: Request) throws -> Any {
+  var client = MIDIClientRef()
+  guard MIDIClientCreateWithBlock("Snoop port check" as CFString, &client, nil) == noErr else {
+    throw Failure("internal", "Cannot inspect CoreMIDI sources")
+  }
+  defer { MIDIClientDispose(client) }
+  func label(_ object: MIDIObjectRef, _ property: CFString) -> String {
+    var result: Unmanaged<CFString>?
+    guard object != 0, MIDIObjectGetStringProperty(object, property, &result) == noErr,
+          let value = result else { return "" }
+    return value.takeRetainedValue() as String
+  }
+  func integer(_ object: MIDIObjectRef, _ property: CFString) -> Int32? {
+    var number: Int32 = 0
+    guard object != 0, MIDIObjectGetIntegerProperty(object, property, &number) == noErr else { return nil }
+    return number
+  }
+  func describe(_ endpoint: MIDIEndpointRef) -> [String: Any] {
+    var entity = MIDIEntityRef()
+    var device = MIDIDeviceRef()
+    let backed = MIDIEndpointGetEntity(endpoint, &entity) == noErr && entity != 0 &&
+        MIDIEntityGetDevice(entity, &device) == noErr && device != 0
+    return ["name": label(endpoint, kMIDIPropertyDisplayName),
+            "device": label(device, kMIDIPropertyName), "deviceBacked": backed,
+            "online": integer(device, kMIDIPropertyOffline) != 1,
+            "id": integer(endpoint, kMIDIPropertyUniqueID) ?? 0,
+            "deviceId": integer(device, kMIDIPropertyUniqueID) ?? 0]
+  }
+  return ["inputs": (0..<MIDIGetNumberOfSources()).map { describe(MIDIGetSource($0)) },
+          "outputs": (0..<MIDIGetNumberOfDestinations()).map { describe(MIDIGetDestination($0)) }]
+}
+
 // MARK: Main
 
 let commands: [String: (Request) throws -> Any] = [
+  "midiEndpoints": midiEndpoints,
   "version": { _ in ["protocol": PROTOCOL] },
   "trusted": { _ in ["trusted": AXIsProcessTrusted()] },
   "apps": apps,

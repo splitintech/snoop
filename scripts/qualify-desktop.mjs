@@ -1,6 +1,6 @@
 // Verify the packaged files in isolation. No personal state, credentials or permission requests.
 import { fingerprint } from "./phase9/source.mjs";
-import { detach } from "./phase9/image.mjs";
+import { detach, verifyOfflineBundle } from "./phase9/image.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -179,6 +179,7 @@ try {
       join(app, "Contents/Info.plist"),
     ]).includes("Automation"),
   );
+  await verifyOfflineBundle(join(app, "Contents"));
   const result = await probe();
   // LaunchServices assigns the bundle identity. The app exits after the actual WebView has initialized.
   run("/usr/bin/open", ["-n", "-W", "-g", "--stdout", out, "--stderr", err, app, "--args", "--smoke-test"]);
@@ -198,6 +199,7 @@ try {
           .digest("hex"),
         ...result,
         signatureVerified: true,
+        offlineBundleVerified: true,
         webviewReady: true,
         passiveAttribution: attribution(launchPid),
       },

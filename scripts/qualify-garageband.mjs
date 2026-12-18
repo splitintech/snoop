@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { decodeAudio } from "@snoop/song";
+import { createInterface } from "node:readline/promises";
 import { qualify } from "./qualification.mjs";
 
 await qualify("garageband", async ({ call, live, report, blocked }) => {
@@ -9,7 +10,7 @@ await qualify("garageband", async ({ call, live, report, blocked }) => {
     createHash("sha256")
       .update(await readFile(path))
       .digest("hex");
-  const info = await call("gb_check_permissions");
+  const info = await call("gb_check_permissions", { passive: !live });
   report("GarageBand", {
     ...info.garageBand,
     accessibility: info.accessibility,
@@ -33,6 +34,20 @@ await qualify("garageband", async ({ call, live, report, blocked }) => {
   if (!info.garageBand.running) await call("gb_launch");
   if ((await call("gb_status")).documents.length) return blocked("A project is already open.");
   if (!(await call("gb_language_check")).english) return blocked("English menus required.");
+  if (process.argv.includes("--controller")) {
+    if (!process.stdin.isTTY) return blocked("Use a terminal for the controller check");
+    const selection = await call("gb_midi_controller_status", { openSettings: true });
+    if (!selection.mpkMiniIV)
+      return blocked("Select the MPK mini IV in Audio/MIDI settings, then close Settings and retry.");
+    report("GarageBand MPK selection", true);
+    const term = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      if ((await term.question("Close Settings and type READY to open the disposable MIDI file. ")) !== "READY")
+        return blocked("No project opened");
+    } finally {
+      term.close();
+    }
+  }
   const { project } = await call("gb_open_midi_as_new_project", { path: midi });
   const verify = async () => {
     const doc = (await call("gb_status")).documents[0];
@@ -48,7 +63,7 @@ await qualify("garageband", async ({ call, live, report, blocked }) => {
   assert.equal(after.tempo, 124);
   assert.equal(after.keySignature?.toLowerCase(), keySignature.toLowerCase());
   assert.equal(after.timeSignature, timeSignature);
-  report("Key and meter readback", {keySignature,timeSignature});
+  report("Key and meter readback", { keySignature, timeSignature });
   await verify();
   await call("gb_set_sound", { track: 1, search: "Classic Electric Piano" });
   await verify();

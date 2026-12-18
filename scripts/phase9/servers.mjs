@@ -1,10 +1,13 @@
 // Probe the public stdio entry points, including the standalone servers.
 // Keep device names, paths, and the application status out of the report.
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { Client, StdioClientTransport } from "../../packages/lmms-mcp/snoop/test-client.mjs";
+const inspector = process.argv.includes("--inspector");
+const cli = process.env.SNOOP_INSPECTOR_BIN || "mcp-inspector";
 const report = [];
 for (const [server, entry, tool, args] of [
   ["garageband", "dist/snoop/server.js", "gb_check_permissions", { passive: true }],
@@ -15,37 +18,77 @@ for (const [server, entry, tool, args] of [
   const root = await mkdtemp(join(tmpdir(), "snoop-stdio-"));
   const client = new Client({ name: "snoop-qualification", version: "1" }, { toolPrefix: "" });
   try {
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: [resolve("packages", server + "-mcp", entry)],
-        env: {
-          PATH: process.env.PATH,
-          HOME: process.env.HOME,
-          SNOOP_SONGS_DIR: root,
-          SNOOP_STATE_DIR: join(root, "state"),
-          SNOOP_EPHEMERAL: "1",
-          LMMS_WORKSPACE: join(root, "lmms"),
-          GARAGEBAND_MCP_DIR: join(root, "garageband"),
-          SNOOP_AKAI_DIR: join(root, "akai"),
-        },
-      }),
-    );
-    const { tools } = await client.listTools();
+    const serverPath = resolve("packages", server + "-mcp", entry);
+    const env = {
+      PATH: process.env.PATH,
+      HOME: root,
+      TMPDIR: root,
+      SNOOP_SONGS_DIR: root,
+      SNOOP_STATE_DIR: join(root, "state"),
+      SNOOP_EPHEMERAL: "1",
+      LMMS_WORKSPACE: join(root, "lmms"),
+      GARAGEBAND_MCP_DIR: join(root, "garageband"),
+      SNOOP_AKAI_DIR: join(root, "akai"),
+    };
+    let tools, result;
+    if (inspector) {
+      // Use an installed Inspector CLI only. Never run npx or start the web proxy.
+      // Pass the isolated environment to the server as well as to Inspector.
+      const invoke = (...args) => {
+        const argv = [
+          "--cli",
+          "/usr/bin/env",
+          ...Object.entries(env).map(([k, v]) => k + "=" + v),
+          process.execPath,
+          serverPath,
+          ...args,
+        ];
+        try {
+          return JSON.parse(
+            execFileSync(cli, argv, {
+              env,
+              encoding: "utf8",
+              timeout: 60000,
+              maxBuffer: 16 * 1024 * 1024,
+              stdio: ["ignore", "pipe", "pipe"],
+            }),
+          );
+        } catch (e) {
+          if (e.code === "ENOENT")
+            throw Error("Local MCP Inspector CLI unavailable. Set SNOOP_INSPECTOR_BIN to its executable.");
+          throw Error("MCP Inspector did not return valid JSON for " + server + " " + args[1]);
+        }
+      };
+      const inventory = invoke("--method", "tools/list");
+      tools = inventory.tools ?? inventory;
+      result = invoke(
+        "--method",
+        "tools/call",
+        "--tool-name",
+        tool,
+        ...Object.entries(args).flatMap(([k, v]) => ["--tool-arg", k + "=" + JSON.stringify(v)]),
+      );
+    } else {
+      await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverPath], env }));
+      tools = (await client.listTools()).tools;
+      result = await client.callTool({ name: tool, arguments: args });
+    }
     assert.ok(tools.some((t) => t.name === tool));
-    const result = await client.callTool({ name: tool, arguments: args });
     assert.ok(!result.isError, tool);
     const response = JSON.parse(result.content.find((c) => c.type === "text").text);
     if (server === "snoop") {
       assert.equal(response.state, "succeeded");
       assert.deepEqual(response.result, []);
     }
-    if (server === "garageband") assert.ok(response.helpers?.garageBand && response.helpers?.ax && response.helpers?.gmRender && response.helpers?.tabOcr);
+    if (server === "garageband")
+      assert.ok(
+        response.helpers?.garageBand && response.helpers?.ax && response.helpers?.gmRender && response.helpers?.tabOcr,
+      );
     if (server === "lmms") assert.equal(typeof response.lmmsFound, "boolean");
     if (server === "akai") assert.ok(Array.isArray(response.ports));
     report.push({ server, tools: tools.length, tool, ok: true });
   } finally {
-    await client.close();
+    if (!inspector) await client.close();
     await rm(root, { recursive: true, force: true });
   }
 }

@@ -59,6 +59,7 @@ const live = z.strictObject({
   startedAt: date,
   at: date,
   portDigest: hash,
+  deviceBacked: z.literal(true),
   claudeCode: z
     .string()
     .regex(/^\d+\.\d+\.\d+$/)

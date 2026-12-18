@@ -36,6 +36,7 @@ function sample() {
       startedAt: at(1),
       at: at(110),
       portDigest: sha("port"),
+      deviceBacked: true,
       claudeCode: mode === "mcp" ? "1.2.3" : null,
       receipts: operations.map((operation, i) => ({
         session: id,
@@ -110,6 +111,7 @@ test("gate refuses absent, stale, repeated, out-of-order and simulated evidence"
     (x) => (x.mcp.receipts[1].state = "unknown_outcome"),
     (x) => (x.local.receipts[2].actionId = x.api.receipts[0].actionId),
     (x) => (x.api.manual.confirmed = false),
+    (x) => (x.mcp.deviceBacked = false),
     (x) => (x.mcp.manual.after = x.local.manual.before),
     (x) => (x.api.manual.after = x.api.manual.before),
     (x) => (x.local.measures.bars = 7),

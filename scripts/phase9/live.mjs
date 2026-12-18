@@ -11,9 +11,10 @@ import { setTimeout as wait } from "node:timers/promises";
 import { modes, operations } from "../../apps/desktop/qualification.mjs";
 import { argsFor, seed, verifier } from "./artifacts.mjs";
 import { sha, save, validateRun } from "./gate.mjs";
+import { identify } from "./devices.mjs";
 import { preflight } from "./preflight.mjs";
 import { fingerprint } from "./source.mjs";
-import { detach } from "./image.mjs";
+import { detach, verifyOfflineBundle } from "./image.mjs";
 
 const command = (cmd, args) => execFileSync(cmd, args, { timeout: 120000, encoding: "utf8" }).trim();
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -75,7 +76,7 @@ async function screenshot(term, what, since) {
 }
 async function live(mode, image) {
   assert.ok(modes.includes(mode) && image, "Usage: npm run qualify:session -- local|api|mcp <DMG>");
-  const { port, report } = await preflight();
+  const { port, report, device } = await preflight();
   if (mode === "mcp" && !report.claudeCode) report.blockers.push("Install Claude Code");
   if (report.blockers.length) {
     console.error(report.blockers.join("\n"));
@@ -111,6 +112,7 @@ async function live(mode, image) {
     command("/usr/bin/hdiutil", ["verify", file]);
     command("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount, file]);
     mounted = true;
+    await verifyOfflineBundle(join(app, "Contents"));
     command("/usr/bin/codesign", ["--verify", "--strict", "--deep", app]);
     assert.equal(
       command("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", join(app, "Contents/Info.plist")]),
@@ -167,6 +169,7 @@ async function live(mode, image) {
       "Play at 120 BPM for 16 seconds after approval. Include notes in every bar. Use one or two channels, with a short rest before playing.",
     );
     for (const [i, operation] of operations.entries()) {
+      if (i === 0) assert.deepEqual(await identify(port), device, "MPK changed before capture");
       const args = argsFor(i, songId, port, proof.project);
       console.log(
         `${i + 1}/5   Please call only ${operation} once with these exact arguments and wait. ${JSON.stringify(args)}`,
@@ -180,6 +183,7 @@ async function live(mode, image) {
         "Unexpected receipt. Check Activity.",
       );
       assert.ok(r.approved === i < 3 && r.waiting === r.approved, "Approval path changed");
+      if (i === 0) assert.deepEqual(await identify(port), device, "MPK changed during capture");
       await proof.advance(operation, manifest);
       receipts.push(r);
       if (i === 1) {
@@ -215,7 +219,8 @@ async function live(mode, image) {
         dmgSha256,
         startedAt,
         at: new Date().toISOString(),
-        portDigest: sha(port),
+        deviceBacked: true,
+        portDigest: sha(JSON.stringify({ port, device })),
         claudeCode: mode === "mcp" ? report.claudeCode : null,
         receipts,
         manual,
