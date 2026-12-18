@@ -1,6 +1,7 @@
 // snoop-garageband-mcp as a library: the tool definitions and a server factory. bin: server.ts.
 import { type Context, defaultContext } from "./context.js";
 import { createRegistry, type Registry, type ToolDefinition } from "./registry.js";
+import { productionTools } from "./tools/production.js";
 import { analysisTools } from "./tools/analysis.js";
 import { inventoryTools } from "./gb/inventory.js";
 import { stemTools } from "./tools/stems.js";
@@ -32,6 +33,7 @@ export const INSTRUCTIONS =
 export function toolDefinitions(ctx: Context, env = ctx.env): ToolDefinition[] {
   const tools = [
     ...coreTools(ctx),
+    ...productionTools(ctx,env),
     ...projectTools(ctx),
     ...trackTools(ctx),
     ...mixingTools(ctx),

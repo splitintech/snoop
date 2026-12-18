@@ -60,7 +60,7 @@ async function waitUntilStored(path: string): Promise<void> {
 }
 
 /** Saves the open project. A project that was never saved needs a title. */
-export async function saveProject(title?: string): Promise<string> {
+export async function saveProject(title?: string, directory = PROJECT_DIR): Promise<string> {
   const { path } = await openProject();
   if (await isStored(path)) {
     await pressSave();
@@ -71,9 +71,9 @@ export async function saveProject(title?: string): Promise<string> {
 
   const base = safeName(title, "song");
   let name = base;
-  for (let i = 2; await exists(join(PROJECT_DIR, `${name}.band`)); i++) name = `${base}-${i}`;
-  await pressSave(name, PROJECT_DIR);
-  const saved = join(PROJECT_DIR, `${name}.band`);
+  for (let i = 2; await exists(join(directory, `${name}.band`)); i++) name = `${base}-${i}`;
+  await pressSave(name, directory);
+  const saved = join(directory, `${name}.band`);
   await waitUntilStored(saved);
   return saved;
 }

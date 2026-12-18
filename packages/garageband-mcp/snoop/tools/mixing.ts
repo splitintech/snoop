@@ -6,6 +6,7 @@ import type { Context } from "../context.js";
 import { requireProject } from "../gb/state.js";
 import { defineTool, type ToolDefinition } from "../registry.js";
 import { trackNumber } from "../schemas.js";
+import { rawToDb, dbToRaw } from "../svedki/volume-taper.js";
 import type { TrackState } from "./tracks.js";
 
 export function mixingTools(ctx: Context): ToolDefinition[] {
@@ -14,14 +15,14 @@ export function mixingTools(ctx: Context): ToolDefinition[] {
     const [levels, states] = [await gb.setMix([]), await ctx.helper.call<TrackState[]>("snoop.tracks")];
     return levels.map((t) => {
       const s = states.find((x) => x.track === t.track);
-      return { ...t, ...(s?.muted !== undefined ? { muted: s.muted } : {}), ...(s?.soloed !== undefined ? { soloed: s.soloed } : {}) };
+      return { ...t, db: rawToDb(t.volume), ...(s?.muted !== undefined ? { muted: s.muted } : {}), ...(s?.soloed !== undefined ? { soloed: s.soloed } : {}) };
     });
   };
   return [
     defineTool({
       name: "gb_get_mix",
       description:
-        "Read every track's name, volume, pan, mute and solo in the open project. Volume 173 is GarageBand's default; pan 64 is centre.",
+        "Read every track's name, volume, pan, mute and solo in the open project. db gives measured gain relative to 173 (null outside the measured range), pan 64 is centre.",
       input: z.object({}),
       risk: "read",
       ui: true,
@@ -38,6 +39,7 @@ export function mixingTools(ctx: Context): ToolDefinition[] {
           .array(
             z.object({
               track: trackNumber,
+              db: z.number().min(-18.2).max(6).optional().describe("Measured dB instead of raw volume"),
               volume: z.number().int().min(0).max(233).optional().describe("173 is the default"),
               pan: z.number().int().min(0).max(127).optional().describe("0 left, 64 centre, 127 right"),
               mute: z.boolean().optional(),
@@ -50,7 +52,13 @@ export function mixingTools(ctx: Context): ToolDefinition[] {
       ui: true,
       handler: async ({ tracks }) => {
         await requireProject(ctx);
-        const levels = tracks
+        const levels = tracks.map(t => {
+          if (t.db === undefined) return t;
+          if (t.volume !== undefined) throw new Error("Choose either volume or db.");
+          const volume = dbToRaw(t.db);
+          if (volume === null) throw new Error("Outside the measured taper.");
+          return {...t,volume};
+        })
           .filter((t) => t.volume !== undefined || t.pan !== undefined)
           .map(({ track, volume, pan }) => ({ track, ...(volume !== undefined ? { volume } : {}), ...(pan !== undefined ? { pan } : {}) }));
         const switches = tracks

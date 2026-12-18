@@ -3,7 +3,7 @@
 // packaged builds ship these binaries (signed for release), and the code that uses them refuses
 // to run without them.
 //
-//   node scripts/build-helper.mjs   build snoop-ax, gb-helper and tab-ocr
+//   node scripts/build-helper.mjs   build snoop-ax, gb-helper, gm-render and tab-ocr
 //                                   (arm64, macOS 14+), ad hoc signed
 
 import { execFileSync } from "node:child_process";
@@ -17,6 +17,16 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Each helper: its Swift source, where the binary goes, its signing identifier, and how to check it.
 const HELPERS = [
+  {
+    name: "packages/garageband-mcp/bin/gm-render",
+    sources: [join(root, "packages", "garageband-mcp", "snoop", "native", "gm-render.swift")],
+    output: join(root, "packages", "garageband-mcp", "bin", "gm-render"),
+    identifier: "dev.snoop.gm-render",
+    check(output) {
+      execFileSync("/usr/bin/codesign", ["--verify", output]);
+      return "signature verified";
+    },
+  },
   {
     name: "packages/garageband-mcp/bin/tab-ocr",
     sources: [join(root, "packages", "garageband-mcp", "snoop", "native", "tab-ocr.swift")],

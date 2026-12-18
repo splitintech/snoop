@@ -1163,8 +1163,7 @@
           "toolset": "gb.core"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1175,8 +1174,7 @@
           "toolset": "gb.core"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1207,8 +1205,7 @@
           "toolset": "gb.tracks"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1243,8 +1240,7 @@
           "toolset": "gb.core"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1263,8 +1259,7 @@
           "toolset": "gb.mixing"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1310,8 +1305,7 @@
           "toolset": "gb.ui"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1350,8 +1344,7 @@
           "toolset": "gb.models"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1366,8 +1359,7 @@
           "toolset": "gb.compose"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1386,8 +1378,7 @@
           "toolset": "gb.models"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1410,8 +1401,7 @@
           "toolset": "gb.models"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1452,8 +1442,7 @@
           "toolset": "gb.models"
         }
       },
-      "status": "planned",
-      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",

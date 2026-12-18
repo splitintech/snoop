@@ -6,7 +6,7 @@ import type { Context } from "../context.js";
 import { saveNew } from "../gb/files.js";
 import { defineTool } from "../registry.js";
 const db = (n: number) => Math.round(2000 * Math.log10(Math.max(n, 1e-6))) / 100;
-function measure(pcm: Buffer, map: boolean) {
+export function measure(pcm: Buffer, map: boolean) {
   let peak = 0,
     power = 0,
     clipped = 0,

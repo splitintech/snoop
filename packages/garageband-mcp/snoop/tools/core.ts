@@ -4,6 +4,7 @@
 // visualfart/garageband-mcp src/tools/{project,transport,tempo,inspect,export}.ts at
 // 832e59fbf7738a69da63c415b8bd77ba874f359f (MIT).
 import { access, constants, mkdir, realpath } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { extname } from "node:path";
 import { helperPath, normalizeLabel } from "@snoop/ax";
 import * as z from "zod/v4";
@@ -73,14 +74,16 @@ export function coreTools(ctx: Context): ToolDefinition[] {
       name: "gb_check_permissions",
       description:
         "Check what driving GarageBand needs on this Mac: Accessibility and Automation for the app running this server, GarageBand installed " +
-        "and running, and Snoop's two helpers built. Says what to fix. Run this first.",
+        "and running, and Snoop's native helpers built. Says what to fix. Run this first.",
       input: z.object({ passive: z.boolean().optional().describe("Skip Apple Events so a background check never prompts for Automation.") }),
       risk: "read",
       handler: async ({ passive }) => {
         const fix: string[] = [];
         const axHelper = await executable(helperPath(ctx.env));
         const gbHelper = await executable(helperBinary(ctx.env));
-        if (!axHelper || !gbHelper) fix.push("Build Snoop's helpers: npm run build:helper (needs Xcode Command Line Tools).");
+        const gmRender = await executable(fileURLToPath(new URL("../../../bin/gm-render", import.meta.url)));
+        const tabOcr = await executable(fileURLToPath(new URL("../../../bin/tab-ocr", import.meta.url)));
+        if (!axHelper || !gbHelper || !gmRender || !tabOcr) fix.push("Build Snoop's helpers: npm run build:helper (needs Xcode Command Line Tools).");
         const accessibility = axHelper ? await ctx.ax.isTrusted().catch(() => false) : false;
         if (axHelper && !accessibility) {
           fix.push("Allow the app running this server in System Settings > Privacy & Security > Accessibility.");
@@ -103,7 +106,7 @@ export function coreTools(ctx: Context): ToolDefinition[] {
           accessibility,
           automation: running ? automation : "unknown until GarageBand is running",
           garageBand: { installed: Boolean(version), version, running },
-          helpers: { ax: axHelper, garageBand: gbHelper },
+          helpers: { ax: axHelper, garageBand: gbHelper, gmRender, tabOcr },
           screenRecording: "Checked when gb_screenshot runs; without it a screenshot shows only the desktop.",
           fix,
         };

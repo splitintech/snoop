@@ -9,7 +9,8 @@ import { MAX_RECORDING_SECONDS } from "../../src/edit.js";
 import type { Context } from "../context.js";
 import { eventsOf, midiParts, partAt, readMidiFile, tempoMapOf } from "../gb/midifile.js";
 import { compileSequence, mergeLayers, noteValue, parseNote, sequenceEvent, sequenceLengthBeats, songLayer, tempoPoint } from "../gb/music.js";
-import { requireProject } from "../gb/state.js";
+import type { TrackState } from "./tracks.js";
+import { requireNoDialog, requireProject, requireTrusted } from "../gb/state.js";
 import { defineTool, type ToolDefinition } from "../registry.js";
 import { soundPath } from "../schemas.js";
 
@@ -21,8 +22,21 @@ const SELECTED = "It sounds on the software instrument track selected in GarageB
 const lengthOf = (messages: TimedMessage[]) => messages.at(-1)?.seconds ?? 0;
 
 export function playTools(ctx: Context): ToolDefinition[] {
+  const checkTarget = async () => {
+    await requireTrusted(ctx);
+    const read = async () => {
+      const project = await requireProject(ctx);
+      await requireNoDialog(ctx);
+      const selected = (await ctx.helper.call<TrackState[]>("snoop.tracks")).filter(t=>t.selected);
+      if (selected.length !== 1) throw new Error("Select exactly one software instrument track before playing MIDI.");
+      const {track, name} = selected[0]!;
+      return JSON.stringify([project.name, project.path, track, name]);
+    };
+    if (await read() !== await read()) throw new Error("GarageBand project or selected track changed. Read gb_list_tracks again.");
+  };
   const playAll = async (messages: TimedMessage[]) => {
     if (lengthOf(messages) > MAX_PLAY_SECONDS) throw new Error(`That plays for ${Math.ceil(lengthOf(messages))} s; the limit is ${MAX_PLAY_SECONDS} s. Play one part, or fewer bars.`);
+    await checkTarget();
     const ending = await ctx.midi.play(messages);
     return { ending, seconds: Math.round(lengthOf(messages) * 100) / 100, notes: messages.filter((m) => (m.bytes[0]! & 0xf0) === 0x90).length };
   };
@@ -38,7 +52,7 @@ export function playTools(ctx: Context): ToolDefinition[] {
         velocity,
         channel,
       }),
-      risk: "draft",
+      risk: "write", ui: true,
       handler: async ({ notes, durationMs, gapMs, velocity: v, channel: ch }) => {
         const messages: TimedMessage[] = [];
         notes.map(parseNote).forEach((pitch, i) => {
@@ -58,7 +72,7 @@ export function playTools(ctx: Context): ToolDefinition[] {
         velocity,
         channel,
       }),
-      risk: "draft",
+      risk: "write", ui: true,
       handler: async ({ notes, durationMs, velocity: v, channel: ch }) => {
         const pitches = notes.map(parseNote);
         return playAll([
@@ -80,7 +94,7 @@ export function playTools(ctx: Context): ToolDefinition[] {
         events: z.array(sequenceEvent).min(1).optional(),
         layers: z.array(songLayer).min(1).optional(),
       }),
-      risk: "draft",
+      risk: "write", ui: true,
       handler: async ({ tempo, tempoMap, events, layers }) => {
         if (!events === !layers) throw new Error("Give either events or layers.");
         const all = events ?? mergeLayers(layers!);
@@ -95,7 +109,7 @@ export function playTools(ctx: Context): ToolDefinition[] {
         path: z.string().describe("A .mid file: a name inside the output folder or an absolute path"),
         part: z.number().int().min(1).optional(),
       }),
-      risk: "draft",
+      risk: "write", ui: true,
       handler: async ({ path, part }) => {
         const { file, song } = await readMidiFile(ctx.root, path);
         const events = part ? eventsOf(song, partAt(song, part)) : midiParts(song).flatMap((p) => eventsOf(song, p));
@@ -110,8 +124,9 @@ export function playTools(ctx: Context): ToolDefinition[] {
         "Send one control change to GarageBand's selected track: 1 mod wheel, 64 sustain (127 on, 0 off), 74 filter cutoff on some synths. For " +
         "ramps over time, put cc events in gb_play_sequence.",
       input: z.object({ controller: z.number().int().min(0).max(127), value: z.number().int().min(0).max(127), channel }),
-      risk: "draft",
+      risk: "write", ui: true,
       handler: async ({ controller, value, channel: ch }) => {
+        await checkTarget();
         ctx.midi.output().controlChange(ch - 1, controller, value);
         return { sent: { controller, value, channel: ch } };
       },
@@ -121,8 +136,9 @@ export function playTools(ctx: Context): ToolDefinition[] {
       name: "gb_pitch_bend",
       description: "Set the pitch bend of GarageBand's selected track: -1 full down, 0 centre, 1 full up (the sound sets the range, usually ±2 semitones). Return it to 0 afterwards.",
       input: z.object({ value: z.number().min(-1).max(1), channel }),
-      risk: "draft",
+      risk: "write", ui: true,
       handler: async ({ value, channel: ch }) => {
+        await checkTarget();
         ctx.midi.output().pitchBend(ch - 1, value);
         return { sent: { bend: value, channel: ch } };
       },

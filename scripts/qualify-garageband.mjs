@@ -40,8 +40,15 @@ await qualify("garageband", async ({ call, live, report, blocked }) => {
     assert.equal(await hash(midi), original);
   };
   await verify();
-  await call("gb_set_project_settings", { tempo: 124 });
-  assert.equal((await call("gb_get_project_settings")).tempo, 124);
+  const initial = await call("gb_get_project_settings");
+  const keySignature = initial.keySignature === "D major" ? "A minor" : "D major";
+  const timeSignature = initial.timeSignature === "3/4" ? "4/4" : "3/4";
+  await call("gb_set_project_settings", { tempo: 124, keySignature, timeSignature });
+  const after = await call("gb_get_project_settings");
+  assert.equal(after.tempo, 124);
+  assert.equal(after.keySignature?.toLowerCase(), keySignature.toLowerCase());
+  assert.equal(after.timeSignature, timeSignature);
+  report("Key and meter readback", {keySignature,timeSignature});
   await verify();
   await call("gb_set_sound", { track: 1, search: "Classic Electric Piano" });
   await verify();

@@ -20,11 +20,13 @@ export function soundTools(ctx: Context): ToolDefinition[] {
         ...patchFields, inventory:z.boolean().default(false), track: trackNumber.optional(),
         path: z.array(z.string()).optional().describe('Such as ["Synthesizer", "Pad"]. Omit for the top level'),
       }),
-      risk: "read",
+      risk: "write",
       ui: true,
       handler: async q => {
         if(q.inventory) return patches(q);
         if(!q.track) throw new Error("Supply track or inventory=true.");
+        await requireProject(ctx);
+        await requireNoDialog(ctx);
         return gb.listSounds(q.track,q.path??[]);
       },
     }),
@@ -79,7 +81,7 @@ export function soundTools(ctx: Context): ToolDefinition[] {
         "List the Smart Controls of a track's sound, with each control's kind, value and range. What appears depends on the sound: synths have " +
         "cutoff, resonance and attack; others have tone or reverb. Opens the pane if needed.",
       input: z.object({ track: trackNumber.optional().describe("Select this track first; default the selected track") }),
-      risk: "read",
+      risk: "write",
       ui: true,
       handler: async ({ track }) => {
         await requireProject(ctx);

@@ -87,8 +87,9 @@ async function exportStems(ctx: Context, title: string, folder: string, expected
     }
   } catch (error) {
     failure = error;
-  } finally {
-    try {
+  }
+  // Restore even on failure and retain both errors if restoration fails.
+  try {
       await set();
     } catch (error) {
       throw new AxError(
@@ -99,7 +100,6 @@ async function exportStems(ctx: Context, title: string, folder: string, expected
         true,
       );
     }
-  }
   if (failure) throw failure;
   const result = { dir, mix, frames, rate: RATE, stems, restored: true };
   return { ...result, manifest: await saveNew(dir, "manifest", ".json", JSON.stringify(result, null, 2)) };

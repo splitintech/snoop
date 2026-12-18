@@ -1,4 +1,6 @@
 // extao15/garageband-llm-bridge at f3d12e8b2488 (MIT). No implicit app launches or URL access.
+import { unwrap } from "./production.js";
+import { createGbSong, GbSongInput } from "../svedki/mcp/gb-song.js";
 import * as z from "zod/v4";
 import { songToMidi } from "@snoop/midi";
 import type { Context } from "../context.js";
@@ -34,28 +36,29 @@ export function scoreTools(ctx: Context, env: NodeJS.ProcessEnv) {
   }
   const image = async (file: string) => recoverTab(await ctx.ocr(resolve(file)));
   const readTab = async (file: string) => (await readBounded(resolve(file), 500000)).toString();
+  const song = createGbSong({ workspaceDir: ctx.root });
   const allowed = toolsetPolicy(env);
   return [
     defineTool({
       name: "gb_score_spec_schema",
-      description: "Get the score format and playable example.",
-      input: z.object({}),
+      description: "Get the score format and playable example, or create a Song JSON template by genre and key.",
+      input: z.object({template:GbSongInput.options[5].omit({command:true}).optional()}),
       risk: "read",
-      handler: async () => specHelp,
+      handler: async ({template}) => template ? unwrap(await song({...template,command:"template"})) : specHelp,
     }),
     defineTool({
       name: "gb_validate_score_spec",
       description: "Validate a JSON score and inspect timing and part counts. Writes nothing.",
-      input: z.object({ spec }),
+      input: z.object({ spec, voice_leading:z.boolean().optional() }),
       risk: "read",
-      handler: async ({ spec }) => ({ valid: true, ...summary(compileScore(spec)) }),
+      handler: async ({ spec,voice_leading }) => "sections" in spec && "tracks" in spec ? unwrap(await song({command:"validate",song:spec,voice_leading})) : ({ valid: true, ...summary(compileScore(spec)) }),
     }),
     defineTool({
       name: "gb_score_spec_to_midi",
       description: "Write a multi-part score as a new MIDI file. See gb_score_spec_schema.",
-      input: z.object({ spec }),
+      input: z.object({ spec, filename:z.string().optional() }),
       risk: "draft",
-      handler: async ({ spec }) => save(compileScore(spec)),
+      handler: async ({ spec,filename }) => "sections" in spec && "tracks" in spec ? unwrap(await song({command:"render_midi",song:spec,filename:filename??"score.mid"})) : save(compileScore(spec)),
     }),
     defineTool({
       name: "gb_score_to_midi",

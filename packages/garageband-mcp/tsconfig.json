@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "rootDir": ".", "outDir": "dist" },
-  "include": ["snoop"],
+  "compilerOptions": { "resolveJsonModule": true, "rootDir": ".", "outDir": "dist" },
+  "include": ["snoop", "snoop/svedki/song/grooves.json"],
   "references": [{ "path": "./tsconfig.upstream.json" }, { "path": "../ax" }, { "path": "../midi" }, { "path": "../song" }]
 }

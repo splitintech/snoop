@@ -44,6 +44,7 @@ async function probe() {
     "node_modules/@snoop/ax/bin/snoop-ax",
     "node_modules/@snoop/garageband-mcp/bin/gb-helper",
     "node_modules/@snoop/garageband-mcp/bin/tab-ocr",
+    "node_modules/@snoop/garageband-mcp/bin/gm-render",
   ])
     await access(join(resources, path), constants.X_OK);
   for (const path of ["NODE-LICENSE", "notices/@fontsource-variable-dm-sans-LICENSE", "notices/lucide-react-LICENSE"])

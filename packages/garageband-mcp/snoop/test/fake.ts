@@ -253,8 +253,8 @@ export async function fakeGarageBand(options: FakeOptions = {}): Promise<Fake> {
     menus: async () => [{ title: "GarageBand", enabled: true, items: [] }, ...editMenu()],
     clickMenu: async (_app: string, path: string[]) => {
       const item = path[1] ?? "";
-      if (item.startsWith("Undo")) state.redo.unshift(item.replace("Undo", "Redo")), state.undo.shift();
-      if (item.startsWith("Redo")) state.undo.unshift(item.replace("Redo", "Undo")), state.redo.shift();
+      if (item.startsWith("Undo")) { state.redo.unshift(item.replace("Undo", "Redo")); state.undo.shift(); }
+      if (item.startsWith("Redo")) { state.undo.unshift(item.replace("Redo", "Undo")); state.redo.shift(); }
       return { pressed: path };
     },
     windows: async () => [

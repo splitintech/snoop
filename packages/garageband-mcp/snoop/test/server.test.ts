@@ -19,6 +19,7 @@ const canonical = new Set([
 
 // Every tool the server lists by default: canonical names for the merged tools and Snoop additions.
 const DEFAULT_TOOLS = [
+  "gb_band_plan","gb_build_band_file","gb_inspect_band_file","gb_inspect_stem","gb_new_project_from_audio","gb_prepare_stem","gb_render_draft","gb_save_copy","gb_score_preview",
   // gb.core
   "gb_status", "gb_check_permissions", "gb_launch", "gb_new_project", "gb_open_project", "gb_open_midi_as_new_project",
   "gb_list_projects", "gb_save_project", "gb_close_project", "gb_get_project_settings", "gb_set_project_settings",
@@ -52,7 +53,7 @@ test("lists the merged tools under their canonical names, with the server's inst
   const { client, registry } = await connect();
   const names = (await client.listTools()).map((t) => t.name).sort();
   assert.deepEqual(names, [...DEFAULT_TOOLS].sort());
-  assert.deepEqual(registry.hidden.map((t) => t.name).sort(), [...NETWORK_TOOLS].sort(), "network tools wait for the owner's opt-in");
+  assert.deepEqual(registry.hidden.map((t) => t.name).sort(), [...NETWORK_TOOLS,"gb_check_lyrics","gb_generate_audio","gb_generate_audio_examples","gb_generate_audio_status","gb_infill","gb_separate_stems","gb_transcribe_audio"].sort(), "network and model tools wait for the owner's opt-in");
   assert.equal(client.instructions, INSTRUCTIONS);
   await client.close();
 });
@@ -137,9 +138,7 @@ test("the registry refuses a duplicate name and a tool with no toolset", () => {
   assert.throws(() => createRegistry({ definitions: [tool("gb_made_up")], instructions: "", version: "0", env: {} }), /gb_made_up has no toolset/);
 });
 
-// The catalogue counts a Snoop tool as implemented when every upstream tool mapped to it is; this is the
-// test that claim rests on. A listed tool may still have upstream tools waiting (svedki's dB fader
-// readout for gb_get_mix, say), so the reverse is not required.
+// Both directions matter. An unregistered command and an undeclared handler each fail.
 test("every upstream tool marked implemented is covered by a tool the server lists", async () => {
   const { client } = await connect({ SNOOP_ENABLE_GB_NETWORK: "1", SNOOP_ENABLE_GB_MODELS: "1" });
   const listed = new Set((await client.listTools()).map((t) => t.name));
@@ -153,7 +152,8 @@ test("every upstream tool marked implemented is covered by a tool the server lis
   for (const tool of parityMap.snoopTools.filter((t) => t.status === "implemented" && t.canonical.startsWith("gb_"))) {
     covering.set(tool.canonical, [...(covering.get(tool.canonical) ?? []), "Snoop"]);
   }
-  assert.ok(covering.size > 0);
+  assert.deepEqual([...listed].sort(), Object.keys(TOOLSETS.tools).sort());
+  assert.deepEqual([...covering.keys()].sort(), [...listed].sort());
   for (const [name, sources] of covering) assert.ok(listed.has(name), `${name} is marked implemented (${sources.join(", ")}) but the server does not list it`);
   await client.close();
 });

@@ -63,7 +63,7 @@ test("layers are merged on their own channels", () => {
 });
 
 test("gb_play_notes plays notes in turn on the virtual port and always ends with a panic", async () => {
-  const { client, fake } = await connect();
+  const { client, fake } = await connect({state:PROJECT});
   const result = await client.call<{ ending: string; notes: number; seconds: number }>("gb_play_notes", { notes: ["C4", "D4"], durationMs: 250, gapMs: 50 });
   assert.deepEqual(result, { ending: "finished", seconds: 0.55, notes: 2 });
   const notes = fake.sent.filter((m) => !isPanic(m.bytes) && [0x90, 0x80].includes(m.bytes[0]!));
@@ -79,7 +79,7 @@ test("gb_play_notes plays notes in turn on the virtual port and always ends with
 });
 
 test("gb_play_chord, gb_send_cc and gb_pitch_bend send what they say", async () => {
-  const { client, fake } = await connect();
+  const { client, fake } = await connect({state:PROJECT});
   await client.call("gb_play_chord", { notes: ["C4", "E4", "G4"], channel: 3 });
   assert.deepEqual(fake.sent.slice(0, 3).map((m) => m.bytes), [
     [0x92, 60, 100],
@@ -97,7 +97,7 @@ test("gb_play_chord, gb_send_cc and gb_pitch_bend send what they say", async () 
 });
 
 test("gb_play_sequence plays events or layers, not both, and refuses very long ones", async () => {
-  const { client } = await connect();
+  const { client } = await connect({state:PROJECT});
   const played = await client.call<{ notes: number; beats: number }>("gb_play_sequence", {
     tempo: 90,
     layers: [{ events: [{ note: "kick", startBeat: 0, durationBeats: 1 }] }, { channel: 2, events: [{ note: "E2", startBeat: 1, durationBeats: 2 }] }],
@@ -110,7 +110,7 @@ test("gb_play_sequence plays events or layers, not both, and refuses very long o
 });
 
 test("gb_all_notes_off silences the port", async () => {
-  const { client, fake } = await connect();
+  const { client, fake } = await connect({state:PROJECT});
   await client.call("gb_send_cc", { controller: 1, value: 64 });
   fake.sent.length = 0;
   assert.deepEqual(await client.call("gb_all_notes_off"), { stopped: false, silenced: true });
@@ -119,7 +119,7 @@ test("gb_all_notes_off silences the port", async () => {
 });
 
 test("gb_midi_info reads a file's tempo, parts and events, which gb_play_midi_file then plays", async () => {
-  const { client } = await connect();
+  const { client } = await connect({state:PROJECT});
   const { midi } = await client.call<{ midi: string }>("gb_create_midi", {
     title: "Info",
     tempo: 100,
