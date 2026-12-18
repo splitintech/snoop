@@ -115,7 +115,7 @@ Use `edit_sample_clip` for a saved project's native audio lanes. Select a sample
 
 Delay times are worked out from the project tempo when the effect is written. Update the effect after a tempo change. Echo and reverb tails keep ringing after a track goes silent.
 
-`apply_edits` runs many edits on one project and saves once. Use it for a whole mixing pass. If any edit fails, nothing is written. Pass `overwrite: true` to update a project in place.
+`apply_edits` runs many edits on one project and saves once. Use it for a whole mixing pass. If any edit fails, nothing is written. Pass `overwrite: true` to replace an existing output file. The project it reads is never replaced.
 
 ```json
 {

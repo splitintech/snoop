@@ -4,17 +4,17 @@
 
 Snoop is an MIT-licensed Mac app with an MCP backend. It drives **GarageBand**, **LMMS** and **MPC Beats**, and captures and plays through an **Akai MPK mini IV**. Use its built-in chat with any model, local or API, or connect Claude Code, LM Studio or another MCP client to the same tools. It is built from community MCP servers, imported with their history and credited, and on [Spiderman](https://github.com/splitintech/spiderman) for durable actions, risk levels and approvals.
 
-**Current status: engineering preview, Phases 0 and 1 of 9 done.** This repository holds the imported upstream code, the tool contract that maps all 342 upstream tools, the vendored Spiderman packages, a security review, and the shared song, MIDI and Accessibility libraries the servers are built on. **None of the MCP servers or the app runs yet.** Each section below says whether it works today or is planned. See [build status](#verification-and-release-status).
+**Current status: engineering preview, Phases 0 to 2 of 9 done.** This repository holds the imported upstream code, the tool contract that maps all 366 upstream tools, the vendored Spiderman packages, a security review, the shared song, MIDI and Accessibility libraries, and **the LMMS MCP server, which works today**. The GarageBand and Akai servers, the comprehensive server and the app do not run yet. Each section below says whether it works today or is planned. See [build status](#verification-and-release-status).
 
 [Build status](#verification-and-release-status) · [Tools](#tools-and-toolsets) · [MPK mini IV](#set-up-the-mpk-mini-iv) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 ## What you will be able to do
 
-This is the v1.0 target. Nothing here works yet; there is one release, and it ships when all of it passes together.
+This is the v1.0 target. Of this list, only the LMMS work runs today, through `snoop-lmms-mcp`. There is one release, and it ships when all of it passes together.
 
 - **Make and change songs by chat.** Ask for parts, sounds, tempo, key or structure. Snoop shows its plan, applies it to a copy, and reports what changed.
 - **Drive GarageBand.** Open Snoop's MIDI as a new project, set tempo, key and time signature, choose sounds, mix, add Apple Loops, and export the song or per-track stems. Anything else on screen is reachable through menu and accessibility tools.
-- **Drive LMMS.** Write and edit `.mmp` projects: patterns, drums, arrangement, mixer, effects and automation. Render a mix and stems that add back up to the mix.
+- **Drive LMMS.** Write and edit `.mmp` projects: patterns, drums, arrangement, mixer, effects and automation. Render a mix and stems that add back up to the mix. *Works today.*
 - **Play and capture with an MPK mini IV.** Record a take and keep both the raw timing and a separate quantized groove. The MPK's transport buttons can drive Snoop. Send Snoop's parts back out through the keyboard's DIN port.
 - **Move songs between apps.** Send Snoop's MIDI and audio to GarageBand, LMMS or MPC Beats, and collect GarageBand's audio back with a manifest.
 - **Keep every original.** Each change is a new revision in `~/Music/Snoop/<song>/rev-NNN/`. Nothing overwrites the file you started from.
@@ -26,7 +26,7 @@ This is the v1.0 target. Nothing here works yet; there is one release, and it sh
 These come from the apps and the hardware, and will still apply in v1.0:
 
 - **GarageBand** has no real AppleScript dictionary. Snoop controls it through macOS Accessibility, so it needs that permission and an English interface. GarageBand cannot export MIDI, and notes inside an existing region are out of reach, so Snoop keeps the MIDI it wrote as the source of truth. Opening a `.mid` always creates a new project and ignores volume (CC7) and pan (CC10).
-- **LMMS 1.3.0-alpha.2** is the tested version. Projects it saves may not open in LMMS 1.2. Its `render` command overwrites the input project unless given `-o`; Snoop always renders to a new path. Live editing of the project open in LMMS needs the GPL bridge (Phase 7); without it, Snoop edits files and reopens them.
+- **LMMS 1.3.0-alpha.2** is the tested version. Projects it saves may not open in LMMS 1.2. Without `-o`, its `render` command writes `<project>.wav` beside the project and replaces any file already there (its help says it overwrites the input); Snoop always renders to a new path. Live editing of the project open in LMMS needs the GPL bridge (Phase 7); without it, Snoop edits files and reopens them.
 - **MPC Beats** allows at most 8 MIDI and 2 audio tracks. How far its interface can be automated is unknown until measured.
 - **MPK mini IV** settings and Program Edit are changed on the hardware only; Akai ships no editor app and documents no SysEx. Snoop tells you what to set and checks the messages it receives.
 - **Intel apps.** macOS 27 is the last macOS that runs Intel apps through Rosetta. Snoop is built for Apple Silicon and does not use Rosetta.
@@ -67,12 +67,15 @@ Not available yet. `snoop doctor`, permission onboarding and `snoop local` arriv
 
 ## Connect an MCP client
 
-*Planned, Phase 5.* Snoop will run as stdio MCP servers:
+**LMMS works today.** After `npm ci`, add the LMMS server to Claude Code from the repository root:
 
-- `snoop-mcp`: every tool, grouped into toolsets, plus Snoop's cross-app tools.
-- `snoop-garageband-mcp`, `snoop-lmms-mcp`, `snoop-akai-mcp`: one app each, for clients that want only that app.
+```sh
+claude mcp add --transport stdio snoop-lmms -- node "$PWD/packages/lmms-mcp/server.mjs"
+```
 
-Claude Code, LM Studio (through its `mcp.json`) and other MCP clients will connect the same way. Setup commands go here once the servers exist.
+Other MCP clients start the same command, `node <repo>/packages/lmms-mcp/server.mjs`, over stdio. The server lists 176 `lmms_*` tools. It reads and writes only its workspace, `~/Music/Snoop/lmms` unless `LMMS_WORKSPACE` says otherwise, and never overwrites a project: every edit writes a new file. Ask it to call `lmms_environment` first. Settings, rules and troubleshooting are in [packages/lmms-mcp/SNOOP.md](packages/lmms-mcp/SNOOP.md).
+
+*Planned, Phase 5:* `snoop-mcp` with every tool and Snoop's cross-app tools, and `snoop-garageband-mcp` and `snoop-akai-mcp` for one app each. LM Studio connects through its `mcp.json` the same way.
 
 ## Make your first song
 
@@ -87,19 +90,19 @@ Claude Code, LM Studio (through its `mcp.json`) and other MCP clients will conne
 
 ## Tools and toolsets
 
-*Works today as a contract; no tool runs yet.* Eight community MCP projects register **342 tools** in total. Snoop maps every one to a Snoop tool, merging duplicates, which gives **287 Snoop tools in 29 toolsets**:
+*The LMMS tools work today; the rest are a contract.* Eight community MCP projects register **366 tools** in total. Snoop maps every one to a Snoop tool, merging duplicates, which gives **310 Snoop tools in 29 toolsets**. **166 are implemented:** every LMMS tool except the 13 live tools, which wait for the Phase 7 bridge.
 
-| Server | Toolsets | Tools from upstream | Covers |
+| Server | Toolsets | Snoop tools | Covers |
 | --- | --- | --- | --- |
 | `snoop-garageband-mcp` | 10 | 98 | Projects, tracks, mixing, sounds, loops, live playing, offline composition, UI escape hatch |
-| `snoop-lmms-mcp` | 13 | 156 | Projects, composition, tracks, notes, drums, arrangement, samples, mixing, rendering, review, live session |
+| `snoop-lmms-mcp` | 13 | 179 (166 work today) | Projects, composition, tracks, notes, drums, arrangement, samples, mixing, rendering, review, live session |
 | `snoop-akai-mcp` | 6 | 33 | MIDI ports, capture, output, MIDI files, MPC programs, the Droplets plugin |
-| `snoop-mcp` | all 29 | 287, plus `snoop_*` | Everything above, plus songs, revisions and transfers between apps |
+| `snoop-mcp` | all 29 | 310, plus `snoop_*` | Everything above, plus songs, revisions and transfers between apps |
 
-Hundreds of tool schemas crowd a model's context, especially a local model's. So `snoop-mcp` lists a **core** set by default, plus `snoop_list_toolsets`, `snoop_enable_toolset`, `snoop_search_tools` and `snoop_call_tool`. Enabling a toolset adds its tools and notifies the client. Toolsets that use the network or downloaded models (`gb.network`, `gb.models`, `lmms.network`) stay hidden until the owner turns them on.
+Hundreds of tool schemas crowd a model's context, especially a local model's. So `snoop-mcp` lists a **core** set by default, plus `snoop_list_toolsets`, `snoop_enable_toolset`, `snoop_search_tools` and `snoop_call_tool`. Enabling a toolset adds its tools and notifies the client. Toolsets that use the network or downloaded models (`gb.network`, `gb.models`, `lmms.network`) stay hidden until the owner turns them on. `snoop-lmms-mcp` already works this way: `SNOOP_ENABLE_LMMS_NETWORK=1` lists its three network tools, and `SNOOP_LMMS_TOOLSETS=core,notes,mixing` lists fewer tools for a small model.
 
 - [`docs/tool-catalogue.md`](docs/tool-catalogue.md) lists every Snoop tool and the upstream tools behind it. It is generated from the contract.
-- [`contracts/upstream-tools.json`](contracts/upstream-tools.json) lists all 342 upstream tool names at their pinned commits.
+- [`contracts/upstream-tools.json`](contracts/upstream-tools.json) lists all 366 upstream tool names at their pinned commits.
 - [`contracts/parity-map.json`](contracts/parity-map.json) maps each to a Snoop tool and toolset.
 
 `npm run check:parity` re-reads the tool names from the upstream code in this repository. A tool added or removed by a subtree pull fails the check until it is mapped, so no upstream tool disappears silently.
@@ -163,7 +166,9 @@ npm run check              # parity, catalogue, vendored Spiderman, build, tests
 npm run build              # TypeScript project build (tsc -b), also the type check
 npm run check:parity       # upstream tools vs. contracts/
 npm run generate:catalogue # rewrite docs/tool-catalogue.md after editing contracts/parity-map.json
-npm test                   # build, then node:test suites in tests/ and each package's test/
+npm test                   # build, then node:test suites in tests/, each package's test/ and the LMMS server
+npm test -w @snoop/lmms-mcp # the LMMS server alone, about 4 minutes
+npm run qualify:lmms       # the LMMS server against the real LMMS app (see below)
 ```
 
 On macOS the tests also use real system services:
@@ -187,6 +192,17 @@ These three packages work today. The MCP servers in later phases are built on th
   - A timed-out action is reported as uncertain rather than assumed done.
   - AppleScript and JXA take inputs only through `argv`.
 
+### LMMS server
+
+`snoop-lmms-mcp` (`packages/lmms-mcp`) works today. It is Sarutobi's server moved to MCP SDK v2, with ZipseLu's tools ported onto the same XML engine.
+
+- **Never overwrites.** Every edit reads one project and writes a new one. `lmms_undo` goes back by copying the earlier file to a new name, checked against an edit history with SHA-256 hashes.
+- **Reads LMMS 1.3 files.** The engine edits the LMMS 1.2 layout. A 1.3 project is converted on load and written back as 1.3, so LMMS opens it as its own.
+- **Renders safely.** Every render passes LMMS a new `-o` path. Stems add back up to the mix.
+- **Network tools are off by default.** The live tools report that the Phase 7 bridge is needed.
+
+Details are in [packages/lmms-mcp/SNOOP.md](packages/lmms-mcp/SNOOP.md). `npm run qualify:lmms` runs it against the real LMMS app; the latest results are in [docs/qualification.md](docs/qualification.md).
+
 **Spiderman** is vendored as npm tarballs built from one pinned commit. To rebuild them, or to confirm that a rebuild gives identical hashes:
 
 ```sh
@@ -196,7 +212,7 @@ npm run pack:spiderman -- --check   # rebuild and compare with the committed SHA
 
 The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes several minutes. CI runs the same comparison whenever `vendor/spiderman` or the script changes.
 
-**Upstream code** under `packages/` comes in two forms. `packages/garageband-mcp` and `packages/lmms-mcp` are git subtrees with full history. `packages/*/derived/*` are copied reference files, each starting with a header that names its source. Neither is built or installed yet. Before a package becomes an npm workspace, it goes through the checklist in [the security review](docs/security-review.md). Subtree pull commands are in [repository policy](docs/repository-policy.md).
+**Upstream code** under `packages/` comes in two forms. `packages/garageband-mcp` and `packages/lmms-mcp` are git subtrees with full history. `packages/*/derived/*` are copied reference files, each starting with a header that names its source. `packages/lmms-mcp` became an npm workspace in Phase 2; `packages/garageband-mcp` and `packages/akai-mcp` are not installed yet. Before a package becomes a workspace, it goes through the checklist in [the security review](docs/security-review.md). Subtree pull commands are in [repository policy](docs/repository-policy.md).
 
 ## Verification and release status
 
@@ -204,7 +220,7 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 | --- | --- | --- |
 | 0 | Repository, upstream imports, tool contract and parity check, vendored Spiderman, security review, docs, CI | **Done** (2026-12-15) |
 | 1 | `@snoop/song`, `@snoop/midi`, `@snoop/ax` shared libraries, TypeScript build, Swift helper | **Done** (2026-12-15) |
-| 2 | `snoop-lmms-mcp` | Not started |
+| 2 | `snoop-lmms-mcp`: Sarutobi's server on MCP SDK v2, ZipseLu's tools ported, 1.3 dialect bridge, undo, qualification on real LMMS | **Done** (2026-12-18) |
 | 3 | `snoop-garageband-mcp` | Not started |
 | 4 | `snoop-akai-mcp`: MPK mini IV and MPC Beats | Not started |
 | 5 | `snoop-host` and the comprehensive `snoop-mcp` | Not started |
@@ -215,8 +231,9 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 
 | Evidence | Details |
 | --- | --- |
-| Phase 0 checks | `npm run check`: 342 upstream tools mapped to 287 Snoop tools, catalogue current, 5 Spiderman tarballs verified, 7 tests passing |
+| Phase 0 checks | `npm run check`: 342 upstream tools mapped to 287 Snoop tools, catalogue current, 5 Spiderman tarballs verified, 7 tests passing. Phase 2 found 24 more upstream tools (366 and 310 now) |
 | Phase 1 checks | 49 tests on macOS 27.2.1 (Apple Silicon), including a CoreMIDI loopback through a virtual port, an AppleScript argv injection test and the built helper answering. Live Accessibility actions are not yet exercised: the build Mac's test runner has no Accessibility permission. |
+| Phase 2 checks | `npm run qualify:lmms` on LMMS 1.3.0-alpha.2, macOS 27.2.1: 6 of 6 pass. That covers an original 8-bar song, the mix at exact length, stems summing to the mix (−75.8 dB residual), every existing file unchanged, a 1.3 round trip matching the 1.2 render, and `-o` enforced. `npm run check`: root suites 50 of 50; the LMMS package 478 tests, 473 pass, 5 skip (Fathom Atelier ×3, the Decent Sampler demo, OGG without libvorbis). [Details](docs/qualification.md) |
 | Reproducible Spiderman build | Two clean builds at `e1aba2b728db` produced identical tarball hashes |
 | Imported code | [Security review](docs/security-review.md), 2026-12-15 |
 | Design | [Architecture](docs/architecture.md) and [approved build plan](docs/approved-plan.md) |
@@ -235,6 +252,10 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 | `The Accessibility helper is missing at …` | Run `npm run build:helper` (needs Xcode Command Line Tools). Snoop never compiles it at run time. |
 | `macOS has not allowed Accessibility for the app running Snoop` | Turn on Accessibility for that app in System Settings › Privacy & Security › Accessibility. During development that app is your terminal or editor. |
 | The CoreMIDI loopback test fails on a machine without CoreMIDI | Set `SNOOP_SKIP_LIVE_MIDI=1`. |
+| `LMMS was not found at …` | Install LMMS 1.3.0-alpha.2 in `/Applications`, or set `LMMS_EXECUTABLE`. Tests that need LMMS skip without it. |
+| `OGG output needs ffmpeg with the libvorbis encoder` | Some ffmpeg builds, recent Homebrew ones among them, leave libvorbis out. Install one that has it and set `LMMS_FFMPEG`, or render WAV. |
+| The LMMS server takes several seconds to start | Normal the first time on a cold or external disk; later starts are quicker. |
+| `output must be a new file name` | Snoop never replaces the project an edit reads. Give a new `output`. |
 
 ## Repository layout
 
@@ -243,13 +264,13 @@ packages/song/             @snoop/song: song schema, time conversion, revisions 
 packages/midi/             @snoop/midi: MIDI files, quantize, live ports, playback, capture
 packages/ax/               @snoop/ax: Accessibility API and the Swift helper source (native/)
 packages/garageband-mcp/   yuta-ron/garageband-mcp (subtree) + derived/{visualfart,svedki,extao15}
-packages/lmms-mcp/         SarutobiSasuke8/lmms-mcp (subtree) + derived/zipselu
+packages/lmms-mcp/         snoop-lmms-mcp: SarutobiSasuke8/lmms-mcp (subtree), snoop/ (ported ZipseLu tools, dialect, undo), derived/zipselu
 packages/akai-mcp/         derived/{jeffwoods,droplets}
-contracts/                 upstream-tools.json (342 tools) and parity-map.json
+contracts/                 upstream-tools.json (366 tools) and parity-map.json
 vendor/spiderman/          Spiderman tarballs at a pinned commit, with SHA256SUMS
-scripts/                   check-parity, generate-catalogue, pack-spiderman, build-helper
+scripts/                   check-parity, generate-catalogue, pack-spiderman, build-helper, qualify-lmms
 tests/                     node:test suites for the scripts and repository policy
-docs/                      Architecture, approved plan, security review, tool catalogue, repository policy
+docs/                      Architecture, approved plan, security review, tool catalogue, repository policy, qualification
 .github/workflows/         CI on macOS arm64
 ```
 

@@ -98,7 +98,7 @@ docs/                        approved-plan, architecture, tool-catalogue, qualif
 **Phase 2: `snoop-lmms-mcp`**
 - Move Sarutobi `server.mjs` + `tools/*.mjs` to SDK v2.
 - Default `LMMS_EXECUTABLE=/Applications/LMMS.app/Contents/MacOS/lmms`.
-- **Always pass `-o` to a new path**: the CLI overwrites the project otherwise.
+- **Always pass `-o` to a new path**: the CLI overwrites the project otherwise. (Phase 2 found that 1.3.0-alpha.2 writes `<project>.wav` beside the project instead, replacing any file there; the rule stands.)
 - `.mmp` written directly, then verified with `lmms dump` (`--import` is GUI-only).
 - Port ZipseLu's 48 tools into Sarutobi's XML engine, avoiding duplicates.
 - Off by default: `publish_to_r`, `list_r`, `fetch_kit`, `render_vst`.
