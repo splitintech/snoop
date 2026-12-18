@@ -36,6 +36,7 @@ export function detect(backend: MidiBackend) {
   }));
   return {
     ports: matches,
+    musicReady: matches.find((m) => m.kind === "midi")!.inputs.length === 1,
     found: matches.some((m) => m.inputs.length || m.outputs.length),
     missing: matches.filter((m) => !m.inputs.length && !m.outputs.length).map((m) => m.kind),
   };
@@ -52,9 +53,43 @@ function select(names: string[], want?: string, kind?: Role) {
   );
 }
 const port = z.string().trim().min(1).max(256);
+const musical = (name: string) => !role(name) || role(name) === "midi";
+const binding = z.strictObject({
+  kind: z.enum(["cc", "note"]),
+  channel: z.int().min(1).max(16),
+  number: z.int().min(0).max(127),
+  action: z.enum(["play", "continue", "stop", "rewind", "panic"]),
+});
+type Binding = z.infer<typeof binding>;
+export function mapControls(events: TimedMessage[], bindings: Binding[]) {
+  const map = new Map(bindings.map((b) => [[b.kind, b.channel, b.number].join("/"), b.action]));
+  if (map.size !== bindings.length) throw new Error("Duplicate Software Control mapping.");
+  const held = new Set<string>();
+  const last = new Map<string, number>();
+  const actions: { action: Binding["action"]; seconds: number }[] = [];
+  for (const message of events) {
+    const e = interpret(message);
+    let action: Binding["action"] | undefined;
+    if (e.action === "start") action = "play";
+    else if (e.action === "stop" || e.action === "continue") action = e.action;
+    else if (["cc", "noteOn", "noteOff"].includes(e.action) && e.bytes.length === 3) {
+      const key = [e.action === "cc" ? "cc" : "note", e.channel, e.data].join("/");
+      if (e.action === "noteOff" || !e.value) {
+        held.delete(key);
+        continue;
+      }
+      if (held.has(key)) continue;
+      held.add(key);
+      action = map.get(key);
+    }
+    if (!action || e.seconds - (last.get(action) ?? -1) < 0.08) continue;
+    last.set(action, e.seconds);
+    actions.push({ action, seconds: e.seconds });
+  }
+  return actions;
+}
 const listen = z.int().min(20).max(30000).default(3000);
 const single = { note, channel, velocity, lengthSeconds: z.number().min(0.01).max(30).default(0.25) };
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 function interpret({ seconds, bytes }: TimedMessage) {
   const [status = 0, data = 0, value = 0] = bytes;
   const kind = status >> 4;
@@ -77,7 +112,7 @@ function interpret({ seconds, bytes }: TimedMessage) {
   return { seconds, bytes, action, channel: status < 240 ? (status & 15) + 1 : null, data, value };
 }
 
-export function liveRig(root: string, getBackend: () => MidiBackend, now = () => performance.now()) {
+export function liveRig(root: string, getBackend: () => MidiBackend, now = () => performance.now(), hosted = false) {
   let playback: { abort: AbortController; port: string; done: Promise<void> } | undefined;
   let lastError: string | undefined;
   let stopping = false;
@@ -117,6 +152,7 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
     const backend = getBackend();
     const name = select(refresh().outputs, wanted, din ? "din" : undefined);
     if (!din && role(name) === "din") throw new Error("Use akai_send_din after confirming DINsrc.");
+    if (!din && !musical(name)) throw new Error("Leave the DAW, Plugin and Software Control ports to their hosts.");
     if (!outputs.has(name)) {
       const raw = backend.openOutput(name);
       let failed = false;
@@ -140,7 +176,7 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
     }
     return { name, out: outputs.get(name)! };
   }
-  function record(name: string, bpm: number, label: string) {
+  function record(name: string, bpm: number, label: string, observeEvent?: (events: TimedMessage[]) => void) {
     const startedAt = new Date().toISOString();
     const begin = now(),
       events: TimedMessage[] = [];
@@ -165,6 +201,7 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
         }
         if (bytes[0] === 240 || bytes.length > 3) return;
         events.push({ seconds: (now() - begin) / 1000, bytes: [...bytes] });
+        if (!disconnected) observeEvent?.(events);
       },
       { timing: role(name) === "controls" },
     );
@@ -179,7 +216,9 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
         closed = true;
         end = now();
         inputs.delete(close);
-        try { raw.close(); } catch (error) {
+        try {
+          raw.close();
+        } catch (error) {
           disconnected = true;
           lastError = String(error);
         }
@@ -209,14 +248,32 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
       },
     };
   }
-  async function observe(kind: Role, ms: number, wanted?: string) {
+  async function observe(kind: Role, ms: number, wanted?: string, bindings: Binding[] = [], dispatch = false) {
     const name = select(getBackend().inputs(), wanted, kind);
-    const capture = record(name, 120, "controls");
-    await delay(ms);
+    mapControls([], bindings);
+    let wake!: () => void;
+    const matched = new Promise<void>((resolve) => {
+      wake = resolve;
+    });
+    const capture = record(
+      name,
+      120,
+      "controls",
+      dispatch
+        ? (events) => {
+            // Single-shot monitoring stops on the first bound press. Never replay a backlog.
+            if (mapControls(events.slice(-1), bindings).length) wake();
+          }
+        : undefined,
+    );
+    const timer = setTimeout(wake, ms);
+    await matched;
+    clearTimeout(timer);
     const { take, overflow, disconnected } = capture.stop();
     if (disconnected) throw new Error("The MIDI input disconnected during monitoring.");
     return {
       port: name,
+      actions: mapControls(take.events.slice(0, 2048), bindings),
       events: take.events.slice(0, 2048).map(interpret),
       truncated: overflow || take.events.length > 2048,
     };
@@ -271,6 +328,7 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
       "read",
       async () => ({
         ...refresh(),
+        musicalInputs: getBackend().inputs().filter(musical),
         playing: playback?.port ?? null,
         recording: recording?.name ?? null,
         lastError,
@@ -285,10 +343,18 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
     ),
     tool(
       "akai_listen_controls",
-      "Listen only on an MPK mini IV Software Control Port. Returns timed transport, CC and note messages.",
-      z.object({ port: port.optional(), ms: listen }),
-      "read",
-      async (q) => observe("controls", q.ms, q.port),
+      "Monitor Software Control. Map note and CC presses or standard start, continue and stop. dispatch=true submits the first match through the unified host for separate approval.",
+      z.object({
+        port: port.optional(),
+        ms: listen,
+        bindings: z.array(binding).max(32).default([]),
+        dispatch: z.boolean().default(false),
+      }),
+      "write",
+      async (q) => {
+        if (q.dispatch && !hosted) throw new Error("Transport dispatch requires the unified Snoop host.");
+        return observe("controls", q.ms, q.port, q.bindings, q.dispatch);
+      },
     ),
     tool(
       "akai_settings_guide",
@@ -324,6 +390,8 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
       async (q) => {
         if (recording) throw new Error("A take is already active.");
         const name = select(getBackend().inputs(), q.port, q.port ? undefined : "midi");
+        if (!musical(name))
+          throw new Error("Choose a musical MIDI input. DAW, Plugin, Software Control and DIN are reserved.");
         recording = record(name, q.bpm, q.title);
         return { recording: true, port: name, bpm: q.bpm };
       },
@@ -340,7 +408,12 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
         stopping = true;
         try {
           const { take, overflow, disconnected } = active.stop();
-          const raw = await save(root, active.label, ".json", JSON.stringify({ bpm: active.bpm, ...take, overflow, disconnected }));
+          const raw = await save(
+            root,
+            active.label,
+            ".json",
+            JSON.stringify({ bpm: active.bpm, ...take, overflow, disconnected }),
+          );
           recording = undefined;
           if (disconnected) throw new Error("MIDI input disconnected. Partial raw take retained at " + raw);
           const timing = { ppq: 480, tempos: [{ tick: 0, bpm: active.bpm }] };

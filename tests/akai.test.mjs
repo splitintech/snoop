@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, after } from "node:test";
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile, symlink } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
@@ -434,4 +434,45 @@ after(() => {
       "every listed tool needs a successful call",
     );
   }
+});
+
+test("MPK reserved inputs cannot be recorded, and bound buttons fire once per press", async (t) => {
+  const { backend, call, fail, watch, clock } = await setup(t);
+  backend.inputs = () => [software, din, prefix + "DAW Port", prefix + "Plugin Port"];
+  assert.equal((await call("akai_detect_mpk")).musicReady, false);
+  assert.deepEqual((await call("akai_midi_ports")).musicalInputs, []);
+  for (const port of backend.inputs()) assert.match(await fail("akai_start_recording", { port }), /reserved/);
+  const bindings = [
+    { kind: "cc", channel: 1, number: 20, action: "play" },
+    { kind: "note", channel: 2, number: 36, action: "rewind" },
+  ];
+  await fail("akai_listen_controls", { bindings, dispatch: true });
+  await fail("akai_listen_controls", { bindings: [bindings[0], bindings[0]] });
+  const pending = call("akai_listen_controls", { bindings, ms: 150 });
+  await wait(15);
+  for (const bytes of [
+    [176, 20, 127],
+    [176, 20, 64],
+    [176, 20, 0],
+    [176, 20, 127],
+    [144, 36, 100],
+    [145, 36, 100],
+    [145, 36, 0],
+    [252],
+  ]) {
+    watch.get(software)(bytes);
+    clock.now += 100;
+  }
+  assert.deepEqual(
+    (await pending).actions.map((e) => e.action),
+    ["play", "play", "rewind", "stop"],
+  );
+});
+test("hosted single-shot transport closes the input on the first mapped press", async (t) => {
+  const { call, watch } = await setup(t, { hosted: true });
+  const request = call("akai_listen_controls", { dispatch: true, ms: 500 });
+  await wait(20);
+  watch.get(software)([250]);
+  assert.equal((await request).actions[0].action, "play");
+  assert.equal(watch.size, 0);
 });

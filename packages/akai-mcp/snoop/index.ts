@@ -18,6 +18,7 @@ export function createAkaiRegistry(
   options: {
     env?: NodeJS.ProcessEnv;
     backend?: MidiBackend;
+    hosted?: boolean;
     now?: () => number;
     system?: ReturnType<typeof system>;
     fetch?: typeof fetch;
@@ -37,7 +38,7 @@ export function createAkaiRegistry(
     .map((s) => (s.startsWith("akai.") ? s : "akai." + s));
   for (const s of sets)
     if (!Object.hasOwn(contract.toolsets, s)) throw new Error("Unknown SNOOP_AKAI_TOOLSETS entry " + s);
-  const rig = liveRig(root, () => options.backend ?? coreMidi(), options.now);
+  const rig = liveRig(root, () => options.backend ?? coreMidi(), options.now, options.hosted);
   const all = [
     ...rig.tools,
     ...midiTools(root),

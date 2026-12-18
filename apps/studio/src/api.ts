@@ -156,11 +156,13 @@ export async function checkDevices(permission: Permissions | undefined): Promise
       ];
     }),
     device("MPK mini", async () => {
-      const r = await read<{ found: boolean }>("akai_detect_mpk");
+      const r = await read<{ found: boolean; musicReady: boolean }>("akai_detect_mpk");
       return [
-        r.found,
-        r.found ? "Detected" : "Offline",
-        r.found ? "A matching MIDI port was found." : "Connect your MPK mini over USB and refresh.",
+        !!r.musicReady,
+        r.musicReady ? "Ready" : r.found ? "Check ports" : "Offline",
+        r.musicReady
+          ? "One musical MIDI input is available."
+          : "Connect one MPK mini IV music input over USB and refresh.",
       ];
     }),
     device("MPC Beats", async () => {

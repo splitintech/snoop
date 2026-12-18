@@ -30,11 +30,11 @@ await qualify("akai", async ({ call, live, blocked, report }) => {
   assert.equal(count(groove), take.notes);
   assert.ok(groove.parts.every((p) => p.notes.every((n) => n.tick % 120 === 0)));
   report("Original and quantized take", { notes: take.notes, seconds: take.seconds });
-  console.log("Press transport controls now.");
+  console.log("Press Start then Stop on the Software Control port.");
   const controls = await call("akai_listen_controls", { ms: 5000 });
   assert.ok(
-    controls.events.some((e) => ["start", "stop", "continue", "cc", "noteOn"].includes(e.action)),
-    "No transport or mapped control messages received.",
+    !controls.truncated && controls.actions.map(e=>e.action).join(",")==="play,stop",
+    "Expected one mapped Play followed by Stop. Check Trnspt on the device.",
   );
   report("Software Control events", controls.events.length);
   const i = process.argv.indexOf("--return-port");

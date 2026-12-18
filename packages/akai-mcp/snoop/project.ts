@@ -35,7 +35,7 @@ async function decode(path: string) {
   const text = buf.toString().trim();
   if (buf.subarray(0, 4).toString() === "MThd") return { container, format: "midi" };
   if (text.startsWith("<")) return { container, format: "xml", data: objectOf(parseXml(text)) };
-  const first = text.search(/[\[{]/);
+  const first = text.search(/[[{]/);
   if (first >= 0 && first < 2048) {
     try {
       return { container, format: "json", data: JSON.parse(text.slice(first)) as unknown };

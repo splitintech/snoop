@@ -44,7 +44,7 @@ const test = base.extend<{ studio: Fixture }>({
       },
       lmms_environment: { lmmsFound: true, lmmsVersion: "fixture" },
       akai_detect_mpk: { found: false },
-      akai_midi_ports: { inputs: ["Fixture MIDI"] },
+      akai_midi_ports: { inputs: ["Fixture MIDI"], musicalInputs:["Fixture MIDI"] },
       mpcbeats_status: { installed: false, running: false },
       gb_launch: { launched: true },
       gb_delete_track: { removed: true },

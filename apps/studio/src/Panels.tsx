@@ -509,7 +509,8 @@ export function Capture({ revision, send }: { revision?: Revision; send: (s: str
   async function load() {
     try {
       select("");
-      setPorts((await read<{ inputs: string[] }>("akai_midi_ports")).inputs);
+      const { musicalInputs } = await read<{ musicalInputs: string[] }>("akai_midi_ports");
+      setPorts(musicalInputs);
       setError("");
     } catch (e) {
       setError(explain(e));
