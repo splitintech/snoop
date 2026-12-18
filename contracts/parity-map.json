@@ -1377,14 +1377,14 @@
       "tool": "list_external_tools",
       "canonical": "lmms_list_external_tools",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_vst3_stems",
       "canonical": "lmms_render_vst3_stems",
       "toolset": "lmms.render",
-      "status": "planned",
+      "status": "implemented",
       "note": "Upstream tests this on Linux with configured VST3 instruments; qualify on macOS before listing it."
     },
     {
@@ -1392,70 +1392,70 @@
       "tool": "get_started",
       "canonical": "lmms_get_started",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_composer_profiles",
       "canonical": "lmms_list_composer_profiles",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "create_composer_sketch",
       "canonical": "lmms_create_composer_sketch",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "create_project",
       "canonical": "lmms_create_project",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "inspect_project",
       "canonical": "lmms_inspect_project",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "read_pattern",
       "canonical": "lmms_read_pattern",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_fathom_track",
       "canonical": "lmms_render_fathom_track",
       "toolset": "lmms.render",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "save_project_copy",
       "canonical": "lmms_save_project_copy",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_presets",
       "canonical": "lmms_list_presets",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_mix",
       "canonical": "lmms_render_mix",
       "toolset": "lmms.core",
-      "status": "planned",
+      "status": "implemented",
       "note": "Always passes -o with a new path: the LMMS 1.3 command line overwrites the project otherwise."
     },
     {
@@ -1463,7 +1463,7 @@
       "tool": "render_stems",
       "canonical": "lmms_render_stems",
       "toolset": "lmms.core",
-      "status": "planned",
+      "status": "implemented",
       "note": "Always passes -o with a new path: the LMMS 1.3 command line overwrites the project otherwise."
     },
     {
@@ -1471,112 +1471,112 @@
       "tool": "analyze_audio",
       "canonical": "lmms_analyze_audio",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_samples",
       "canonical": "lmms_list_samples",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_drum_kits",
       "canonical": "lmms_list_drum_kits",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "create_drum_kit",
       "canonical": "lmms_create_drum_kit",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "search_sounds",
       "canonical": "lmms_search_sounds",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "build_sound_catalogue",
       "canonical": "lmms_build_sound_catalogue",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "preview_sound",
       "canonical": "lmms_preview_sound",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_instruments",
       "canonical": "lmms_list_instruments",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_effects",
       "canonical": "lmms_list_effects",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "inspect_effects",
       "canonical": "lmms_inspect_effects",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "inspect_arrangement",
       "canonical": "lmms_inspect_arrangement",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "export_one_shots",
       "canonical": "lmms_export_one_shots",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "apply_edits",
       "canonical": "lmms_apply_edits",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "resolve_chords",
       "canonical": "lmms_resolve_chords",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "export_game_audio",
       "canonical": "lmms_export_game_audio",
       "toolset": "lmms.render",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "export_midi",
       "canonical": "lmms_export_midi",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
@@ -1674,721 +1674,721 @@
       "tool": "arrangement_plan",
       "canonical": "lmms_arrangement_plan",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "energy_curve",
       "canonical": "lmms_energy_curve",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "lint_arrangement",
       "canonical": "lmms_lint_arrangement",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "quality_report",
       "canonical": "lmms_quality_report",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "groovebox_pattern",
       "canonical": "lmms_groovebox_pattern",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "load_pad_kit",
       "canonical": "lmms_load_pad_kit",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_groovebox",
       "canonical": "lmms_render_groovebox",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_atelier",
       "canonical": "lmms_render_atelier",
       "toolset": "lmms.atelier",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_theremin",
       "canonical": "lmms_render_theremin",
       "toolset": "lmms.render",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_pedal_chain",
       "canonical": "lmms_render_pedal_chain",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "atelier_list_instruments",
       "canonical": "lmms_atelier_list_instruments",
       "toolset": "lmms.atelier",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "atelier_describe_instrument",
       "canonical": "lmms_atelier_describe_instrument",
       "toolset": "lmms.atelier",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "atelier_render",
       "canonical": "lmms_atelier_render",
       "toolset": "lmms.atelier",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "atelier_process",
       "canonical": "lmms_atelier_process",
       "toolset": "lmms.atelier",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "atelier_notes",
       "canonical": "lmms_atelier_notes",
       "toolset": "lmms.atelier",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "build_audition_page",
       "canonical": "lmms_build_audition_page",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "read_feedback",
       "canonical": "lmms_read_feedback",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "remember_taste",
       "canonical": "lmms_remember_taste",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "get_taste",
       "canonical": "lmms_get_taste",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "auto_balance",
       "canonical": "lmms_auto_balance",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "compare_to_reference",
       "canonical": "lmms_compare_to_reference",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_blueprints",
       "canonical": "lmms_list_blueprints",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "create_from_blueprint",
       "canonical": "lmms_create_from_blueprint",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "time_stretch",
       "canonical": "lmms_time_stretch",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "chop_break",
       "canonical": "lmms_chop_break",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "compose_piece",
       "canonical": "lmms_compose_piece",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "compose_batch",
       "canonical": "lmms_compose_batch",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_dj_effects",
       "canonical": "lmms_list_dj_effects",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "dj_effects",
       "canonical": "lmms_dj_effects",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "rearrange_audio",
       "canonical": "lmms_rearrange_audio",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "synth_drums",
       "canonical": "lmms_synth_drums",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "fetch_kit",
       "canonical": "lmms_fetch_kit",
       "toolset": "lmms.network",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "build_kit",
       "canonical": "lmms_build_kit",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "layer_drum",
       "canonical": "lmms_layer_drum",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "tune_drum",
       "canonical": "lmms_tune_drum",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "fatten",
       "canonical": "lmms_fatten",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "layer_sounds",
       "canonical": "lmms_layer_sounds",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_generations",
       "canonical": "lmms_list_generations",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "show_generation",
       "canonical": "lmms_show_generation",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "rate_generation",
       "canonical": "lmms_rate_generation",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "backfill_catalog",
       "canonical": "lmms_backfill_catalog",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "apply_groove",
       "canonical": "lmms_apply_groove",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "humanize",
       "canonical": "lmms_humanize",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "add_ghost_notes",
       "canonical": "lmms_add_ghost_notes",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "add_fills",
       "canonical": "lmms_add_fills",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "layer_drums",
       "canonical": "lmms_layer_drums",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "build_library_page",
       "canonical": "lmms_build_library_page",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "build_library_previews",
       "canonical": "lmms_build_library_previews",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "write_loop_points",
       "canonical": "lmms_write_loop_points",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "find_loop_points",
       "canonical": "lmms_find_loop_points",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "prepare_loop",
       "canonical": "lmms_prepare_loop",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "write_melody",
       "canonical": "lmms_write_melody",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "write_accompaniment",
       "canonical": "lmms_write_accompaniment",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "import_midi",
       "canonical": "lmms_import_midi",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "master_audio",
       "canonical": "lmms_master_audio",
       "toolset": "lmms.render",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "develop_motif",
       "canonical": "lmms_develop_motif",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_personas",
       "canonical": "lmms_list_personas",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "describe_persona",
       "canonical": "lmms_describe_persona",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_phrases",
       "canonical": "lmms_list_phrases",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "get_phrase",
       "canonical": "lmms_get_phrase",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "create_from_phrases",
       "canonical": "lmms_create_from_phrases",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "save_phrase",
       "canonical": "lmms_save_phrase",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "rate_phrase",
       "canonical": "lmms_rate_phrase",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "publish_to_r2",
       "canonical": "lmms_publish_to_r2",
       "toolset": "lmms.network",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_r2_assets",
       "canonical": "lmms_list_r2_assets",
       "toolset": "lmms.network",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "convert_sfz",
       "canonical": "lmms_convert_sfz",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "write_solo",
       "canonical": "lmms_write_solo",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "tag_sound",
       "canonical": "lmms_tag_sound",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_tagged",
       "canonical": "lmms_list_tagged",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "list_soundfonts",
       "canonical": "lmms_list_soundfonts",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_soundfont",
       "canonical": "lmms_render_soundfont",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "rank_candidates",
       "canonical": "lmms_rank_candidates",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "learn_from_scores",
       "canonical": "lmms_learn_from_scores",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "build_timeline_page",
       "canonical": "lmms_build_timeline_page",
       "toolset": "lmms.review",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_vocal_syllable",
       "canonical": "lmms_render_vocal_syllable",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "chop_vocal",
       "canonical": "lmms_chop_vocal",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "replace_pattern",
       "canonical": "lmms_replace_pattern",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "add_pattern",
       "canonical": "lmms_add_pattern",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "add_track",
       "canonical": "lmms_add_track",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "remove_track",
       "canonical": "lmms_remove_track",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "copy_bars",
       "canonical": "lmms_copy_bars",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "set_song_length",
       "canonical": "lmms_set_song_length",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "set_track_mix",
       "canonical": "lmms_set_track_mix",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "set_master",
       "canonical": "lmms_set_master",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "apply_preset",
       "canonical": "lmms_apply_preset",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "set_native_instrument",
       "canonical": "lmms_set_native_instrument",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "route_mixer_bus",
       "canonical": "lmms_route_mixer_bus",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "set_bus",
       "canonical": "lmms_set_bus",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "edit_effect",
       "canonical": "lmms_edit_effect",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "automate_track",
       "canonical": "lmms_automate_track",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "set_project_tempo",
       "canonical": "lmms_set_project_tempo",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "edit_clip",
       "canonical": "lmms_edit_clip",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "edit_sample_clip",
       "canonical": "lmms_edit_sample_clip",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "set_track_role",
       "canonical": "lmms_set_track_role",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "shape_performance",
       "canonical": "lmms_shape_performance",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "add_phrase",
       "canonical": "lmms_add_phrase",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "scale_lock",
       "canonical": "lmms_scale_lock",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "arpeggiate",
       "canonical": "lmms_arpeggiate",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "note_probability",
       "canonical": "lmms_note_probability",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "add_solo",
       "canonical": "lmms_add_solo",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "new_project",
       "canonical": "lmms_create_project",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "open_project",
       "canonical": "lmms_inspect_project",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "save_project",
       "canonical": "lmms_save_project_copy",
       "toolset": "lmms.core",
-      "status": "planned",
+      "status": "implemented",
       "note": "Snoop saves a new revision and never overwrites the opened project."
     },
     {
@@ -2396,315 +2396,315 @@
       "tool": "get_project",
       "canonical": "lmms_inspect_project",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "set_song",
       "canonical": "lmms_set_song",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "undo",
       "canonical": "lmms_undo",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "validate_project",
       "canonical": "lmms_validate_project",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_instrument_track",
       "canonical": "lmms_add_instrument_track",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "set_instrument",
       "canonical": "lmms_set_instrument",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "update_track",
       "canonical": "lmms_update_track",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "remove_track",
       "canonical": "lmms_remove_track",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "duplicate_track",
       "canonical": "lmms_duplicate_track",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "move_track",
       "canonical": "lmms_move_track",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "get_track",
       "canonical": "lmms_get_track",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "set_envelope",
       "canonical": "lmms_set_envelope",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "set_filter",
       "canonical": "lmms_set_filter",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "set_arpeggiator",
       "canonical": "lmms_set_arpeggiator",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "set_chord_stacking",
       "canonical": "lmms_set_chord_stacking",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_notes",
       "canonical": "lmms_add_notes",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_chords",
       "canonical": "lmms_add_chords",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "get_notes",
       "canonical": "lmms_get_notes",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "remove_notes",
       "canonical": "lmms_remove_notes",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "transpose_notes",
       "canonical": "lmms_transpose_notes",
       "toolset": "lmms.notes",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_drum_kit",
       "canonical": "lmms_add_drum_kit",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_beat_instrument",
       "canonical": "lmms_add_beat_instrument",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "set_beat",
       "canonical": "lmms_set_beat",
       "toolset": "lmms.drums",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "arrange_pattern",
       "canonical": "lmms_arrange_pattern",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "duplicate_pattern",
       "canonical": "lmms_duplicate_pattern",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "copy_section",
       "canonical": "lmms_copy_section",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "clear_section",
       "canonical": "lmms_clear_section",
       "toolset": "lmms.arrangement",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_sample_track",
       "canonical": "lmms_add_sample_track",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_sample_clip",
       "canonical": "lmms_add_sample_clip",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_mixer_channel",
       "canonical": "lmms_add_mixer_channel",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "update_mixer_channel",
       "canonical": "lmms_update_mixer_channel",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_effect",
       "canonical": "lmms_add_effect",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "update_effect",
       "canonical": "lmms_update_effect",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_automation",
       "canonical": "lmms_add_automation",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "add_lfo",
       "canonical": "lmms_add_lfo",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "list_instruments",
       "canonical": "lmms_list_instruments",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "list_effects",
       "canonical": "lmms_list_effects",
       "toolset": "lmms.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "describe_plugin",
       "canonical": "lmms_describe_plugin",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "list_presets",
       "canonical": "lmms_list_presets",
       "toolset": "lmms.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "list_samples",
       "canonical": "lmms_list_samples",
       "toolset": "lmms.samples",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "music_theory",
       "canonical": "lmms_music_theory",
       "toolset": "lmms.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "get_environment",
       "canonical": "lmms_environment",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "render_project",
       "canonical": "lmms_render_mix",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "open_in_lmms",
       "canonical": "lmms_open_in_lmms",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "import_midi",
       "canonical": "lmms_import_midi",
       "toolset": "lmms.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
