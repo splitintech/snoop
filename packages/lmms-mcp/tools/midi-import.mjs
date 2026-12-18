@@ -176,6 +176,8 @@ export function register({ tool, z, root, project, render, dsp, schemas, moduleG
   tool('import_midi', 'Import a standard MIDI file from the workspace as an editable LMMS project: one piano-roll track per MIDI track (or merged into one), the time signature and tempo of the file, sustain pedal baked into note lengths and volume controller changes folded into velocities. form lays bars out in a new order, for example to unfold a repeat. Report the source tempo, metre and any changes it could not keep.', {
     midi: midiFile.describe('A .mid file in the workspace, optionally one folder down.'),
     output: schemas.projectName,
+    project: schemas.projectName.optional().describe('Append to a copy of this existing project, preserving its tempo and meter.'),
+    bar: z.number().int().min(0).max(9999).default(0).describe('Start at this bar, numbered from zero.'),
     bpm: z.number().min(10).max(999).optional().describe('Tempo for the project. Default: the first tempo in the file.'),
     timing: z.enum(['score', 'seconds']).default('score').describe('score keeps the written rhythm at a steady tempo. seconds keeps the real timing of a recorded performance, including tempo changes, at the chosen tempo.'),
     form: z.array(z.object({ from: z.number().int().min(1).max(9999), to: z.number().int().min(1).max(9999) })).max(64).optional()
@@ -188,7 +190,7 @@ export function register({ tool, z, root, project, render, dsp, schemas, moduleG
     voice: z.enum(['pluck', 'bass', 'pad']).default('pluck').describe('Built-in voice for previews in LMMS. Use apply_preset to change it, or export_midi and render_vst3_stems for a sampled piano.'),
     role: z.enum(['drums', 'bass', 'harmony', 'lead', 'counter', 'texture', 'fx']).optional(),
     volume: z.number().min(0).max(200).default(100),
-  }, async ({ midi: file, output, bpm, timing, form, tracks, merge, pedal, volumeChanges, transpose, voice, role, volume }) => {
+  }, async ({ midi: file, output, project: existing, bar, bpm, timing, form, tracks, merge, pedal, volumeChanges, transpose, voice, role, volume }) => {
     const full = path.join(root, file);
     const info = await lstat(full).catch(() => null);
     if (!info?.isFile()) throw new Error(`MIDI file "${file}" was not found in the workspace`);
@@ -199,12 +201,31 @@ export function register({ tool, z, root, project, render, dsp, schemas, moduleG
     } catch (error) {
       throw new Error('Could not read the MIDI file: ' + error.message);
     }
-    const imported = midiToTracks(parsed, { bpm, timing, form, tracks, merge, pedal, volumeChanges, transpose });
-    const doc = buildDocument(project, imported, { voice, masterVolume: 86, volume, role });
+    const base = existing ? await project.load(existing) : null;
+    const info1 = base && project.songInfo(base);
+    if (info1 && (!info1.staticTempo || (bpm !== undefined && info1.bpm !== bpm))) throw new Error('Import needs a static project tempo matching the requested bpm');
+    const imported = midiToTracks(parsed, { bpm: info1?.bpm ?? bpm, timing, form, tracks, merge, pedal, volumeChanges, transpose });
+    if (info1) {
+      imported.meter = info1.meter;
+      imported.ticksPerBar = info1.ticksPerBar;
+      const used = new Set(project.tracks(base).map(t => t.getAttribute('name').toLowerCase()));
+      for (const track of imported.tracks) {
+        const original = track.name;
+        let i = 1;
+        while (used.has(track.name.toLowerCase())) track.name = original + ' ' + (++i);
+        used.add(track.name.toLowerCase());
+      }
+    }
+    const added = buildDocument(project, imported, { voice, masterVolume: 86, volume, role });
+    for (const t of project.tracks(added).filter(t => !project.isControl(t))) {
+      for (const clip of project.children(t, 'pattern')) clip.setAttribute('pos', String(bar * imported.ticksPerBar));
+      if (base) project.container(base).appendChild(base.importNode(t, true));
+    }
+    const doc = base ?? added;
     const saved = await project.save(doc, output);
     const info2 = project.songInfo(doc);
     return {
-      ...saved, bpm: imported.bpm, meter: imported.meter.join('/'), lengthBars: imported.lengthBars,
+      ...saved, bar, bpm: imported.bpm, meter: imported.meter.join('/'), lengthBars: info2.lengthBars,
       lengthSeconds: Number(info2.lengthSeconds.toFixed(2)),
       tracks: imported.tracks.map(t => ({ name: t.name, source: t.source, notes: t.notes.length,
         range: [Math.min(...t.notes.map(n => n.midi)), Math.max(...t.notes.map(n => n.midi))],

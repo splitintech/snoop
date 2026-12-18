@@ -49,6 +49,10 @@
       "availability": "toolset",
       "description": "Edit the project open in LMMS. Needs the snoop-lmms-bridge plugin (GPL, bridges/lmms-bridge)."
     },
+    "lmms.vst3": {
+      "availability": "owner-opt-in",
+      "description": "Render VST3 stems with a separately configured, qualified worker."
+    },
     "lmms.network": {
       "availability": "owner-opt-in",
       "description": "Download drum kits; publish to and list Cloudflare R2. Uses the network and credentials."
@@ -196,7 +200,7 @@
     "lmms_render_stems": "lmms.core",
     "lmms_render_theremin": "lmms.render",
     "lmms_render_vocal_syllable": "lmms.samples",
-    "lmms_render_vst3_stems": "lmms.render",
+    "lmms_render_vst3_stems": "lmms.vst3",
     "lmms_replace_pattern": "lmms.notes",
     "lmms_resolve_chords": "lmms.compose",
     "lmms_route_mixer_bus": "lmms.mixing",

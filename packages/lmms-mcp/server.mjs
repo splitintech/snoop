@@ -187,6 +187,11 @@ async function save(doc, output, overwrite = false) {
     throw new Error('output must be a new file name: Snoop never overwrites the project it reads');
   }
   const source = Buffer.from(serialize(doc), 'utf8');
+  // Validate the serialized dialect, including projects that will be compressed.
+  // Running upgrade in place would change the file the owner asked us to save.
+  const roundTrip = parse(source.toString('utf8'));
+  toLegacy(roundTrip);
+  if (tracks(roundTrip).length !== tracks(doc).length) throw new Error('Project track count changed during serialization');
   if (source.length > maxProjectBytes) throw new Error('Project exceeds 32 MiB');
   let file = source;
   if (compressed(output)) {
@@ -195,6 +200,7 @@ async function save(doc, output, overwrite = false) {
     file = Buffer.concat([prefix, deflateSync(source)]);
   }
   await writeFile(path.join(root, output), file, { flag: overwrite ? 'w' : 'wx' });
+  if (!(await readFile(path.join(root, output))).equals(file)) throw new Error('Saved project failed byte readback. Inspect the new file before retrying.');
   if (!sourceFiles.has(doc)) return { project: output };
   try {
     await lineage.record({ source: sourceFiles.get(doc), output: path.join(root, output), tool: currentTool.getStore() ?? null });
@@ -876,13 +882,18 @@ async function hasFfmpeg() {
   return ffmpegFound;
 }
 async function writeAudio(file, wav, overwrite = false) {
-  if (!file.toLowerCase().endsWith('.ogg')) return writeFile(file, wav, { flag: overwrite ? 'w' : 'wx' });
-  if (!(await hasFfmpeg())) throw new Error('OGG output needs ffmpeg with the libvorbis encoder. Install such a build or set LMMS_FFMPEG to its path; WAV output works without it.');
+  const format = path.extname(file).toLowerCase();
+  if (format === '.wav') return writeFile(file, wav, { flag: overwrite ? 'w' : 'wx' });
+  const codec = { '.ogg': ['libvorbis', '-q:a', '6'], '.mp3': ['libmp3lame', '-q:a', '2'], '.flac': ['flac'] }[format];
+  if (!codec) throw new Error('Unsupported audio format');
+  if (format === '.ogg' && !(await hasFfmpeg())) throw new Error('OGG output needs ffmpeg with the libvorbis encoder. Install such a build or set LMMS_FFMPEG to its path; WAV output works without it.');
   if (existsSync(file)) throw new Error('Output already exists');
   const temp = await mkdtemp(path.join(root, '.encode-'));
   try {
     await writeFile(path.join(temp, 'in.wav'), wav);
-    await run(ffmpeg, ['-v', 'error', '-n', '-i', path.join(temp, 'in.wav'), '-c:a', 'libvorbis', '-q:a', '6', file], { windowsHide: true, timeout: 120000 });
+    const encoded = path.join(temp, 'encoded' + format);
+    await run(ffmpeg, ['-v', 'error', '-n', '-i', path.join(temp, 'in.wav'), '-c:a', ...codec, encoded], { windowsHide: true, timeout: 120000 });
+    await writeFile(file, await readFile(encoded), { flag: 'wx' });
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -978,8 +989,8 @@ async function renderMix(doc, { tail = 'cut', targetLufs, ceilingDb } = {}) {
   const mastering = masterAudio(audio, { targetLufs, ceilingDb, wrap: tail === 'wrap' });
   return { wav: dsp.encodeWav(audio), audio, info, mastering };
 }
-tool('render_mix', 'Render the song to a 48 kHz WAV or OGG and report duration, peak, RMS, loudness, clipped samples and the loop boundary jump. Honours solo. Optional loop-safe tail and loudness mastering.', {
-  project: projectName, output: audioOut, tail: tailMode, targetLufs: loudnessTarget, ceilingDb: ceilingTarget,
+tool('render_mix', 'Render the song to 48 kHz WAV, FLAC, MP3 or OGG (encoded formats require ffmpeg) and report duration, peak, RMS, loudness, clipped samples and the loop boundary jump. Honours solo. Optional loop-safe tail and loudness mastering.', {
+  project: projectName, output: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}\.(wav|ogg|mp3|flac)$/i), tail: tailMode, targetLufs: loudnessTarget, ceilingDb: ceilingTarget,
 }, async ({ project, output, tail, targetLufs, ceilingDb }) => {
   if (existsSync(path.join(root, output))) throw new Error('Output already exists');
   const doc = await load(project);
@@ -991,7 +1002,7 @@ tool('render_mix', 'Render the song to a 48 kHz WAV or OGG and report duration, 
   const warnings = [];
   if (stats.fullScaleSamples) warnings.push(`${stats.fullScaleSamples} samples clip. Lower track or master volume, or pass targetLufs or ceilingDb.`);
   if (Math.abs(stats.durationSeconds - expected) > 0.05) warnings.push(`Rendered ${stats.durationSeconds.toFixed(3)} s but the arrangement reads as ${expected.toFixed(3)} s.`);
-  return { audio: output, bytes: wav.length, ...stats, bars: info.lengthBars, tail,
+  return { audio: output, ...stats, bytes: (await lstat(path.join(root, output))).size, bars: info.lengthBars, tail,
     integratedLufs: dsp.loudness(decoded).integratedLufs, truePeakDbfs: dsp.db(dsp.truePeak(decoded)),
     ...(mastering ? { mastering } : {}), ...(warnings.length ? { warnings } : {}) };
 });
@@ -1012,7 +1023,9 @@ tool('render_stems', 'Render one WAV per instrument, sample or Beat/Bassline tra
   await mkdir(output);
   try {
     const frames = Math.round(info.lengthSeconds * 48000);
-    const stems = await pool(wanted, parallelRenders, async ({ t, index }) => {
+    // LMMS alpha can drop buffers when concurrent processes stream sample tracks.
+    const streamsAudio = tracks(doc).some(t => !isAnchor(t) && t.getAttribute('type') === '2');
+    const stems = await pool(wanted, streamsAudio ? 1 : parallelRenders, async ({ t, index }) => {
       let audio = dsp.decodeWav(await renderDoc(isolate(doc, new Set([index])), { loop: tail === 'cut', prepared: true }));
       audio = tail === 'wrap' ? dsp.foldTail(dsp.fitLength(audio, frames + barFrames(info, audio.sampleRate)), frames) : dsp.fitLength(audio, frames);
       const file = `${index + 1}_${safeFile(t.getAttribute('name'))}.wav`;

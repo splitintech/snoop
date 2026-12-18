@@ -117,6 +117,11 @@
       "availability": "toolset",
       "description": "Edit the project open in LMMS. Needs the snoop-lmms-bridge plugin (GPL, bridges/lmms-bridge)."
     },
+    "lmms.vst3": {
+      "server": "snoop-lmms-mcp",
+      "availability": "owner-opt-in",
+      "description": "Render VST3 stems with a separately configured, qualified worker."
+    },
     "lmms.network": {
       "server": "snoop-lmms-mcp",
       "availability": "owner-opt-in",
@@ -1461,7 +1466,7 @@
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "render_vst3_stems",
       "canonical": "lmms_render_vst3_stems",
-      "toolset": "lmms.render",
+      "toolset": "lmms.vst3",
       "status": "implemented",
       "note": "Upstream tests this on Linux with configured VST3 instruments; qualify on macOS before listing it."
     },

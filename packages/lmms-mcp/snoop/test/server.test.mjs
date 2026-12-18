@@ -17,7 +17,7 @@ async function withServer(env, run) {
   const workspace = await mkdtemp(path.join(tmpdir(), 'snoop-server-'));
   const client = new Client({ name: 'snoop-contract', version: '0' }, { toolPrefix: '' });
   try {
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverPath], env: { ...process.env, LMMS_WORKSPACE: workspace, SNOOP_ENABLE_LMMS_NETWORK: '', SNOOP_LMMS_TOOLSETS: '', ...env } }));
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [serverPath], env: { ...process.env, LMMS_WORKSPACE: workspace, SNOOP_ENABLE_LMMS_VST3: '', SNOOP_ENABLE_LMMS_NETWORK: '', SNOOP_LMMS_TOOLSETS: '', ...env } }));
     return await run(client);
   } finally {
     await client.close();
@@ -47,6 +47,9 @@ test('the server lists every LMMS tool of the parity map, each with its toolset,
 
 test('an owner opt-in shows the network tools, and SNOOP_LMMS_TOOLSETS narrows the list', async () => {
   await withServer({ SNOOP_ENABLE_LMMS_NETWORK: '1' }, async client => {
+    assert.ok(!(await client.listTools()).tools.some(t => t.name === 'lmms_render_vst3_stems'));
+  });
+  await withServer({ SNOOP_ENABLE_LMMS_VST3: '1', SNOOP_ENABLE_LMMS_NETWORK: '1' }, async client => {
     const { tools } = await client.listTools();
     assert.equal(tools.length, lmmsTools.size);
   });

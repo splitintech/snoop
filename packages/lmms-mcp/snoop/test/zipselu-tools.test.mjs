@@ -1,5 +1,6 @@
 // The tools ported from ZipseLu, driven through MCP the way a client uses them: build a song from an
 // empty project, one new file per edit, then read it back, undo, batch edits and (with LMMS) render it.
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
@@ -189,3 +190,38 @@ test('songs built with the ported tools render in LMMS, beat editor included', {
     assert.ok(peak > 1000, `${name}.wav is silent (peak ${peak})`);
   }
 });
+
+test('MIDI insertion keeps the original, preserves project tempo and offsets new patterns', async () => {
+  await s.call('create_project', { output: 'base.mmp', bpm: 99 });
+  await s.call('add_instrument_track', { project: 'base.mmp', output: 'keys.mmp', name: 'Keys' });
+  await s.call('add_notes', { project: 'keys.mmp', output: 'take.mmp', track: 'Keys', bar: 0, sequence: 'C4:1 D4:1' });
+  await s.call('export_midi', { project: 'take.mmp', output: 'take.mid' });
+  const original = await readFile(s.file('keys.mmp'));
+  const args = { project: 'keys.mmp', output: 'insert.mmp', midi: 'take.mid', merge: 'Keys', bar: 3 };
+  const result = await s.call('import_midi', args);
+  assert.equal(result.bpm, 99);
+  assert.equal(result.tracks[0].name, 'Keys 2');
+  const doc = await xmlOf('insert.mmp');
+  const imported = Array.from(doc.getElementsByTagName('track')).find(t => t.getAttribute('name') === 'Keys 2');
+  assert.equal(imported.getElementsByTagName('note')[0].parentNode.getAttribute('pos'), '576');
+  assert.match(await s.fail('import_midi', { ...args, output: 'keys.mmp' }), /never overwrites/);
+  assert.deepEqual(await readFile(s.file('keys.mmp')), original);
+});
+
+test('encoded mixes are real FLAC and MP3 files and refuse replacement', { skip: skipWithoutLmms || !hasEncoders(), timeout: 300000 }, async () => {
+  await s.call('create_project', { output: 'codec.mmp', bpm: 120 });
+  await s.call('add_instrument_track', { project: 'codec.mmp', output: 'codec1.mmp', name: 'Keys' });
+  await s.call('add_notes', { project: 'codec1.mmp', output: 'codec2.mmp', track: 'Keys', bar: 0, sequence: 'C4:1' });
+  for (const [ext, magic] of [['flac', 'fLaC'], ['mp3', 'ID3']]) {
+    const args = { project: 'codec2.mmp', output: 'export.' + ext };
+    const result = await s.call('render_mix', args);
+    const content = await readFile(s.file(args.output));
+    assert.equal(content.length, result.bytes);
+    assert.equal(content.toString('ascii', 0, magic.length), magic);
+    assert.match(await s.fail('render_mix', args), /exists/);
+  }
+});
+function hasEncoders() {
+  const encoders = spawnSync(process.env.LMMS_FFMPEG || 'ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout;
+  return encoders?.includes('libmp3lame') && encoders.includes('flac');
+}
