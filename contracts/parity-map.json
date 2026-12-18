@@ -2202,6 +2202,174 @@
       "status": "planned"
     },
     {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "replace_pattern",
+      "canonical": "lmms_replace_pattern",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "add_pattern",
+      "canonical": "lmms_add_pattern",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "add_track",
+      "canonical": "lmms_add_track",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "remove_track",
+      "canonical": "lmms_remove_track",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "copy_bars",
+      "canonical": "lmms_copy_bars",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "set_song_length",
+      "canonical": "lmms_set_song_length",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "set_track_mix",
+      "canonical": "lmms_set_track_mix",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "set_master",
+      "canonical": "lmms_set_master",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "apply_preset",
+      "canonical": "lmms_apply_preset",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "set_native_instrument",
+      "canonical": "lmms_set_native_instrument",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "route_mixer_bus",
+      "canonical": "lmms_route_mixer_bus",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "set_bus",
+      "canonical": "lmms_set_bus",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "edit_effect",
+      "canonical": "lmms_edit_effect",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "automate_track",
+      "canonical": "lmms_automate_track",
+      "toolset": "lmms.mixing",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "set_project_tempo",
+      "canonical": "lmms_set_project_tempo",
+      "toolset": "lmms.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "edit_clip",
+      "canonical": "lmms_edit_clip",
+      "toolset": "lmms.arrangement",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "edit_sample_clip",
+      "canonical": "lmms_edit_sample_clip",
+      "toolset": "lmms.samples",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "set_track_role",
+      "canonical": "lmms_set_track_role",
+      "toolset": "lmms.tracks",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "shape_performance",
+      "canonical": "lmms_shape_performance",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "add_phrase",
+      "canonical": "lmms_add_phrase",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "scale_lock",
+      "canonical": "lmms_scale_lock",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "arpeggiate",
+      "canonical": "lmms_arpeggiate",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "note_probability",
+      "canonical": "lmms_note_probability",
+      "toolset": "lmms.notes",
+      "status": "planned"
+    },
+    {
+      "upstream": "SarutobiSasuke8/lmms-mcp",
+      "tool": "add_solo",
+      "canonical": "lmms_add_solo",
+      "toolset": "lmms.compose",
+      "status": "planned"
+    },
+    {
       "upstream": "ZipseLu/lmms-mcp",
       "tool": "new_project",
       "canonical": "lmms_create_project",
