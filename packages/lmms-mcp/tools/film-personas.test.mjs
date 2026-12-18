@@ -260,8 +260,8 @@ test('measureWav reports levels, sections and signature checks for a rendered fi
 // ---- live renders: skipped cleanly when LMMS, Decent Sampler or the library is missing ----
 const missingSampler = sampledRequirements();
 const lmmsReady = lmmsAvailable();
-const skipNative = lmmsReady ? false : 'LMMS is not installed (set LMMS_EXECUTABLE)';
-const skipSampled = !lmmsReady ? 'LMMS is not installed (set LMMS_EXECUTABLE)'
+const skipNative = lmmsReady ? false : 'LMMS was not found (set LMMS_EXECUTABLE)';
+const skipSampled = !lmmsReady ? 'LMMS was not found (set LMMS_EXECUTABLE)'
   : missingSampler.length ? `Sampled route needs ${missingSampler.join(', ')}`
   : process.env.LMMS_PERSONA_LIVE_SAMPLED === '1' ? false : 'Sampled renders take minutes; set LMMS_PERSONA_LIVE_SAMPLED=1 to run them';
 

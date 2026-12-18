@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-15. **Scope:** everything under `packages/garageband-mcp`, `packages/lmms-mcp` and `packages/*/derived`, at the commits in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
-None of this code has been installed, built or run in Snoop yet. This review sets the conditions for each package before it is added as an npm workspace. Repeat it for every `git subtree pull` and every newly copied file.
+When this review was written, none of this code had been installed, built or run in Snoop. It sets the conditions for each package before it is added as an npm workspace; the dated sections below record each package that has since passed. Repeat it for every `git subtree pull` and every newly copied file.
 
 ## Summary
 
@@ -20,7 +20,7 @@ None of this code has been installed, built or run in Snoop yet. This review set
 | Models | svedki's infill, transcription, stem separation, generation and lyric checks need downloaded models and sidecars, none of them copied here. MuLaCover output is non-commercial. | `gb.models`, owner-opt-in. Show the model licence before first use. |
 | Secrets in source | None found. `lmms-mcp/tools/r2.test.mjs` contains AWS's documented example key pair, used as a fixture. | No action. |
 | Bundled binaries and media | None besides two demo GIFs in `packages/garageband-mcp/docs`. No audio, soundfonts or executables. | Keep media out of packages; demo GIFs stay in docs. |
-| LMMS render | Sarutobi always passes `-o` with a new path. ZipseLu uses the LMMS 1.2 flags `--render … --output`, which LMMS 1.3 replaces with the `render` subcommand. | All renders go through one Snoop function that always passes `-o` to a new path inside the song's revision folder. Without `-o`, LMMS 1.3 overwrites the input project. |
+| LMMS render | Sarutobi always passes `-o` with a new path. ZipseLu uses the LMMS 1.2 flags `--render … --output`, which LMMS 1.3 replaces with the `render` subcommand. | All renders go through one Snoop function that always passes `-o` to a new path inside the song's revision folder. Without `-o`, LMMS 1.3 picks its own output path: its help says it overwrites the input file, and 1.3.0-alpha.2 writes `<project>.wav` beside the project, replacing any file there. |
 | Nested CI files | `packages/lmms-mcp/.github/workflows/*.yml` came with the subtree. GitHub runs workflows only from the root `.github`, so they never run here. | Leave them for clean subtree pulls. |
 
 ## Environment variables read by imported code
@@ -50,6 +50,20 @@ These stay hidden until the owner enables them (see [`.env.example`](../.env.exa
 - **Swift helper.** `packages/ax/native/snoop-ax.swift` is compiled only by `scripts/build-helper.mjs`, at build time, and ad hoc signed. At run time `@snoop/ax` refuses to work without the binary and never compiles it.
 - **Input handling in the helper.** Requests arrive as one argv string. Actions carry the identity the caller saw, and the helper refuses with `stale` when the element at that path has changed. Mouse and key events can require the target app to be frontmost.
 - **AppleScript and JXA.** `runAppleScript` and `runJxa` pass inputs through `argv` only. A test sends a quote-and-`do shell script` payload and gets it back verbatim.
+
+## Phase 2: `packages/lmms-mcp` becomes a workspace (2026-12-18)
+
+The checklist below was run for `packages/lmms-mcp` before it joined the root workspaces.
+
+- **Dependencies.** Exactly four, pinned in `tests/repo-policy.test.mjs`, which fails on any other: `@modelcontextprotocol/server` 2.5.0, `@tonejs/midi`, `@xmldom/xmldom` and `zod`. No devDependencies. The package's own lockfile is gone; the root lockfile covers it.
+- **Advisories.** Moving to MCP SDK v2 removed the `@modelcontextprotocol/sdk` 1.x → `cross-spawn` path behind the critical finding above. `npm audit --omit=dev` at the root reports 0 vulnerabilities.
+- **Install scripts.** None in the package. The root `.npmrc` keeps `ignore-scripts=true`.
+- **Parity.** All of its tools pass `npm run check:parity`.
+- **Files.** Every tool resolves names inside the workspace (`LMMS_WORKSPACE`, default `~/Music/Snoop/lmms`) and writes with exclusive creation, so a project is never replaced. The ported ZipseLu tools accept samples from the LMMS factory library or the workspace only; absolute paths and `..` are refused. ZipseLu accepted any absolute path.
+- **Edit history.** `<workspace>/.snoop/history.jsonl` records the workspace-relative source and output of each save with their SHA-256. It holds no song content. `lmms_undo` re-hashes both files before copying and refuses if either has changed.
+- **LMMS.** Every render and upgrade goes through `snoop/lmms-cli.mjs` with `execFile` and an argument array, and an `-o` path that must be new. `npm run qualify:lmms` confirms that an existing file is never written. `lmms_open_in_lmms` opens a copy of the project, detached, so LMMS's own saves cannot touch the original.
+- **Network.** `lmms.network` (`fetch_kit`, `publish_to_r2`, `list_r2_assets`) is still listed only with `SNOOP_ENABLE_LMMS_NETWORK`. The live tools connect only to the Unix socket named in `SNOOP_LMMS_BRIDGE_SOCKET`, and refuse if it is not a socket. They cap the request at 64 KiB and the reply at 16 MiB.
+- **Renders inside the song's revision folder** wait for the Snoop host (Phase 5). Until then renders go to the LMMS workspace.
 
 ## Before a package becomes a workspace
 

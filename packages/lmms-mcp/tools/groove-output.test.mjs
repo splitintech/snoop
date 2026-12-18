@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import midiPackage from '@tonejs/midi';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '../snoop/test-client.mjs';
+import { StdioClientTransport } from '../snoop/test-client.mjs';
 import { humanize, applyGroove, extractGroove, applyExtracted } from './groove.mjs';
 
 test('humanize converts milliseconds at the declared BPM and stays seed stable', () => {

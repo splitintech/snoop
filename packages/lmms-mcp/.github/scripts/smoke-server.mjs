@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '../../snoop/test-client.mjs';
+import { StdioClientTransport } from '../../snoop/test-client.mjs';
 
 const { values } = parseArgs({ options: { server: { type: 'string' }, out: { type: 'string' } } });
 const server = path.resolve(values.server ?? fileURLToPath(new URL('../../server.mjs', import.meta.url)));

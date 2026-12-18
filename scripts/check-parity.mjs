@@ -16,7 +16,8 @@ import { fileURLToPath } from "node:url";
 // How each upstream registers a tool. The capture group is the tool name.
 export const EXTRACTORS = {
   "ts-registerTool": { ext: ".ts", pattern: /registerTool\(\s*['"]([A-Za-z0-9_]+)['"]/g },
-  "mjs-tool": { ext: ".mjs", pattern: /(?<![\w.])tool\(\s*'([a-z0-9_]+)'/g },
+  // Sarutobi registers tools with tool() and project edits with edit(); every edit is also a tool.
+  "mjs-tool": { ext: ".mjs", pattern: /(?<![\w.])(?:tool|edit)\(\s*'([a-z0-9_]+)'/g },
   "py-tool-call": { ext: ".py", pattern: /_tool\(\s*"([a-z0-9_]+)"/g },
   "py-decorated-def": {
     ext: ".py",

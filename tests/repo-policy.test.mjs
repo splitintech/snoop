@@ -12,6 +12,12 @@ test("npm never runs dependency install scripts in this repository", () => {
   assert.match(npmrc, /^ignore-scripts=true$/m);
 });
 
+// Snoop's own TypeScript packages are project references. lmms-mcp is plain JavaScript (Sarutobi's
+// upstream code), so it is listed here instead, with the dependencies its security review approved.
+const JS_WORKSPACES = {
+  "packages/lmms-mcp": ["@modelcontextprotocol/server", "@tonejs/midi", "@xmldom/xmldom", "zod"],
+};
+
 test("workspace packages have no install scripts, stay private and are TypeScript project references", () => {
   const { workspaces, scripts } = json("package.json");
   for (const name of INSTALL_SCRIPTS) assert.equal(scripts[name], undefined, `root ${name}`);
@@ -22,13 +28,24 @@ test("workspace packages have no install scripts, stay private and are TypeScrip
     assert.equal(pkg.private, true, `${workspace} is private`);
     assert.equal(pkg.license, "MIT", `${workspace} is MIT`);
     for (const name of INSTALL_SCRIPTS) assert.equal(pkg.scripts?.[name], undefined, `${workspace} ${name}`);
+    if (JS_WORKSPACES[workspace]) continue;
     assert.ok(references.includes(workspace), `${workspace} is in tsconfig.json references`);
   }
 });
 
-test("upstream subtrees are not workspaces until they pass the security review", () => {
+test("JavaScript workspaces keep exactly the dependencies their security review approved", () => {
   const { workspaces } = json("package.json");
-  for (const upstream of ["packages/garageband-mcp", "packages/lmms-mcp", "packages/akai-mcp"]) {
+  for (const [workspace, approved] of Object.entries(JS_WORKSPACES)) {
+    assert.ok(workspaces.includes(workspace), `${workspace} is a workspace`);
+    const pkg = json(`${workspace}/package.json`);
+    assert.deepEqual(Object.keys(pkg.dependencies ?? {}).sort(), [...approved].sort(), `${workspace} dependencies`);
+    assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), [], `${workspace} has no dev dependencies of its own`);
+  }
+});
+
+test("upstream subtrees that have not passed the security review are not workspaces", () => {
+  const { workspaces } = json("package.json");
+  for (const upstream of ["packages/garageband-mcp", "packages/akai-mcp"]) {
     assert.ok(!workspaces.includes(upstream), upstream);
   }
 });

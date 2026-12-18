@@ -558,7 +558,7 @@ export function register({ tool, z, root, schemas, render, moduleGuidance }) {
     const name = args.name ?? (path.basename(file).replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'loop');
     if ((startSeconds === undefined) !== (endSeconds === undefined)) throw new Error('Give both startSeconds and endSeconds, or neither');
     if (startSeconds !== undefined && candidate !== undefined) throw new Error('Give a candidate or explicit times, not both');
-    if (ogg && !(await render.hasFfmpeg())) throw new Error('OGG output needs ffmpeg. Install it or set LMMS_FFMPEG.');
+    if (ogg && !(await render.hasFfmpeg())) throw new Error('OGG output needs ffmpeg with the libvorbis encoder. Install such a build or set LMMS_FFMPEG; WAV output works without it.');
     const destination = path.join(root, outputDirectory);
     if (existsSync(destination)) throw new Error('Output directory already exists');
     const { audio: source } = await load(file);

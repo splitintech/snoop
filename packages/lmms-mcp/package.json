@@ -1,85 +1,27 @@
 {
-  "name": "@sarutobi-sasuke/lmms-mcp",
-  "version": "0.9.1",
-  "description": "MCP server that lets an AI agent compose, mix, measure and export game music with stock LMMS 1.2.2",
-  "keywords": [
-    "mcp",
-    "model-context-protocol",
-    "lmms",
-    "music",
-    "game-audio",
-    "audio",
-    "midi",
-    "composition"
-  ],
-  "homepage": "https://github.com/SarutobiSasuke8/lmms-mcp#readme",
-  "bugs": {
-    "url": "https://github.com/SarutobiSasuke8/lmms-mcp/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/SarutobiSasuke8/lmms-mcp.git"
-  },
-  "type": "module",
+  "name": "@snoop/lmms-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "snoop-lmms-mcp: MCP server that composes, edits, mixes and renders LMMS projects. Snoop's fork of SarutobiSasuke8/lmms-mcp with ZipseLu/lmms-mcp's tools ported in.",
   "license": "MIT",
-  "publishConfig": {
-    "access": "public"
-  },
-  "files": [
-    "server.mjs",
-    "fathom.mjs",
-    "vst3-render.py",
-    "compose-cli.mjs",
-    "nightly.mjs",
-    "library-server.mjs",
-    "catalogue.mjs",
-    "composers.mjs",
-    "audio.mjs",
-    "k-weight.mjs",
-    "lra.mjs",
-    "stereo.mjs",
-    "music.mjs",
-    "effects.mjs",
-    "tools/",
-    "personas/*.json",
-    "schema/",
-    "!tools/*.test.mjs",
-    "sound-catalogue.json",
-    "skills/",
-    "demo.mjs",
-    "test.mjs",
-    "verify-*.mjs",
-    "docs/",
-    "art/",
-    "COMPARISON.md",
-    "setup-windows.ps1",
-    "setup-vst3-windows.ps1",
-    "setup-vst3-linux.sh",
-    "setup-libraries-windows.ps1",
-    "CHANGELOG.md",
-    "sampler/",
-    "!sampler/test_*.py",
-    "!sampler/check_*.py",
-    "!**/__pycache__",
-    "!**/*.pyc",
-    "!**/*.pyo"
-  ],
+  "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=24.13.0 <25"
   },
   "bin": {
-    "lmms-mcp": "server.mjs",
-    "lmms-compose": "compose-cli.mjs"
+    "snoop-lmms-mcp": "server.mjs"
+  },
+  "exports": {
+    ".": "./server.mjs",
+    "./snoop/*": "./snoop/*"
   },
   "scripts": {
-    "demo": "node demo.mjs",
-    "test": "node .github/scripts/run-tests.mjs",
-    "verify": "node verify-exports.mjs && node verify-game-audio.mjs"
+    "test": "node .github/scripts/run-tests.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/server": "2.5.0",
     "@tonejs/midi": "2.0.28",
     "@xmldom/xmldom": "0.9.12",
-    "zod": "4.6.7"
+    "zod": "^4.6.7"
   }
 }

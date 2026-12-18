@@ -1,6 +1,6 @@
 # Architecture
 
-*Status: design. Phase 0 and the shared libraries (`@snoop/song`, `@snoop/midi`, `@snoop/ax`) are built; everything else on this page is planned. See the build status in the [README](../README.md#verification-and-release-status).*
+*Status: design. Phase 0, the shared libraries (`@snoop/song`, `@snoop/midi`, `@snoop/ax`) and `snoop-lmms-mcp` are built; everything else on this page is planned. See the build status in the [README](../README.md#verification-and-release-status).*
 
 ## Pieces
 
@@ -28,7 +28,7 @@ Snoop.app (Tauri 2)                         MCP clients (Claude Code, LM Studio,
 | `@snoop/midi` | Standard MIDI files (`@tonejs/midi`), live ports and the "Snoop" virtual port (`@julusian/midi`); panic on every stop |
 | `@snoop/ax` | macOS Accessibility: menu map, element search, click, set value, actions, windows, screenshots; prebuilt Swift helper |
 | `snoop-garageband-mcp` | GarageBand tools (`gb_*`), built on yuta-ron's server with the other GarageBand projects merged in |
-| `snoop-lmms-mcp` | LMMS tools (`lmms_*`), built on Sarutobi's server with ZipseLu's tools ported in |
+| `snoop-lmms-mcp` | LMMS tools (`lmms_*`), built on Sarutobi's server with ZipseLu's tools ported in. Runs today as a stdio server; see [its notes](../packages/lmms-mcp/SNOOP.md) |
 | `snoop-akai-mcp` | MIDI, MPK mini IV, MPC files and MPC Beats tools (`akai_*`), ported from jeffwoods, plus Droplets |
 | `@snoop/models` | OpenAI-compatible and Anthropic adapters, tool-calling probe |
 | `snoop-host` | Spiderman engine with Snoop providers; loopback API for the app |
