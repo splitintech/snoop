@@ -590,6 +590,62 @@
       "status": "planned"
     },
     {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_play",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_stop",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_record",
+      "canonical": "gb_transport",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_toggle_cycle",
+      "canonical": "gb_set_cycle",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_toggle_metronome",
+      "canonical": "gb_set_metronome",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_toggle_count_in",
+      "canonical": "gb_set_count_in",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_undo",
+      "canonical": "gb_undo",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
+      "upstream": "visualfart/garageband-mcp",
+      "tool": "gb_redo",
+      "canonical": "gb_undo",
+      "toolset": "gb.core",
+      "status": "planned"
+    },
+    {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_status",
       "canonical": "gb_status",
@@ -2936,6 +2992,26 @@
       "canonical": "akai_droplets_get_project_state",
       "toolset": "akai.droplets",
       "status": "planned"
+    }
+  ],
+  "snoopTools": [
+    {
+      "canonical": "gb_export_stems",
+      "toolset": "gb.core",
+      "status": "planned",
+      "description": "Export one audio file per track, each at the length of the mix, by soloing tracks in turn."
+    },
+    {
+      "canonical": "gb_language_check",
+      "toolset": "gb.core",
+      "status": "planned",
+      "description": "Report whether GarageBand's interface is in English, which the UI tools need."
+    },
+    {
+      "canonical": "gb_midi_controller_status",
+      "toolset": "gb.core",
+      "status": "planned",
+      "description": "Read which MIDI controller GarageBand has selected in Settings > Audio/MIDI, such as the MPK mini IV."
     }
   ]
 }

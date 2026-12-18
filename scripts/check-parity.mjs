@@ -15,7 +15,11 @@ import { fileURLToPath } from "node:url";
 
 // How each upstream registers a tool. The capture group is the tool name.
 export const EXTRACTORS = {
-  "ts-registerTool": { ext: ".ts", pattern: /registerTool\(\s*['"]([A-Za-z0-9_]+)['"]/g },
+  // visualfart also registers simple tools in a loop over { name, title, ... } entries.
+  "ts-registerTool": {
+    ext: ".ts",
+    pattern: [/registerTool\(\s*['"]([A-Za-z0-9_]+)['"]/g, /\bname:\s*['"]([A-Za-z0-9_]+)['"],\s*\n\s*title:/g],
+  },
   // Sarutobi registers tools with tool() and project edits with edit(); every edit is also a tool.
   "mjs-tool": { ext: ".mjs", pattern: /(?<![\w.])(?:tool|edit)\(\s*'([a-z0-9_]+)'/g },
   "py-tool-call": { ext: ".py", pattern: /_tool\(\s*"([a-z0-9_]+)"/g },
@@ -53,7 +57,8 @@ function sourceFiles(path, ext) {
 export function extractTools(text, extractor) {
   const spec = EXTRACTORS[extractor];
   if (!spec) throw new Error(`Unknown extractor ${extractor}`);
-  return [...text.matchAll(spec.pattern)].map((match) => match[1]);
+  const patterns = Array.isArray(spec.pattern) ? spec.pattern : [spec.pattern];
+  return [...new Set(patterns.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => match[1])))];
 }
 
 export function scanUpstream(root, upstream) {
@@ -166,6 +171,19 @@ export function checkParity({ root = repoRoot, upstreamTools, parityMap, scan = 
     }
   }
 
+  // Tools Snoop adds that no upstream project has.
+  const upstreamCanonical = new Set(canonicalToolset.keys());
+  const snoopSeen = new Set();
+  for (const entry of parityMap.snoopTools ?? []) {
+    const where = `snoopTools ${entry.canonical}`;
+    if (snoopSeen.has(entry.canonical)) errors.push(`${where}: listed more than once`);
+    snoopSeen.add(entry.canonical);
+    if (upstreamCanonical.has(entry.canonical)) errors.push(`${where}: already comes from an upstream tool; map it there instead`);
+    if (!["planned", "implemented"].includes(entry.status)) errors.push(`${where}: status must be planned or implemented`);
+    if (typeof entry.description !== "string" || !entry.description.trim()) errors.push(`${where}: needs a description`);
+    checkTarget(where, entry.canonical, entry.toolset);
+  }
+
   for (const [id, listed] of known) {
     for (const tool of listed) {
       if (!seen.has(`${id}::${tool}`)) errors.push(`${id} ${tool}: no entry in parity-map.json`);
@@ -183,6 +201,7 @@ export function checkParity({ root = repoRoot, upstreamTools, parityMap, scan = 
       mapped: seen.size - excluded,
       excluded,
       canonicalTools: canonicalToolset.size,
+      snoopTools: snoopSeen.size,
       toolsets: usedToolsets.size,
     },
   };
@@ -202,6 +221,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   console.log(
     `parity: ${summary.upstreamTools} tools from ${summary.upstreams} upstream projects -> ` +
-      `${summary.canonicalTools} Snoop tools in ${summary.toolsets} toolsets (${summary.excluded} excluded).`,
+      `${summary.canonicalTools} Snoop tools in ${summary.toolsets} toolsets (${summary.excluded} excluded` +
+      `${summary.snoopTools ? `; ${summary.snoopTools} of the tools are new in Snoop` : ""}).`,
   );
 }

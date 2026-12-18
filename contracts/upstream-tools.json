@@ -1,7 +1,7 @@
 {
   "$comment": "Every MCP tool the upstream projects register, at the pinned commits. scripts/check-parity.mjs re-reads these names from the copies in this repository and fails if they drift.",
   "schemaVersion": 1,
-  "total": 366,
+  "total": 374,
   "upstreams": [
     {
       "id": "yuta-ron/garageband-mcp",
@@ -47,7 +47,7 @@
         "src"
       ],
       "extractor": "ts-registerTool",
-      "count": 44,
+      "count": 52,
       "tools": [
         "gb_play_note",
         "gb_play_chord",
@@ -92,7 +92,15 @@
         "gb_mute_selected_track",
         "gb_solo_selected_track",
         "gb_go_to_beginning",
-        "gb_set_playhead"
+        "gb_set_playhead",
+        "gb_play",
+        "gb_stop",
+        "gb_record",
+        "gb_toggle_cycle",
+        "gb_toggle_metronome",
+        "gb_toggle_count_in",
+        "gb_undo",
+        "gb_redo"
       ]
     },
     {
