@@ -144,7 +144,25 @@ impl Host {
                 command.env(key, v);
             }
         }
-        if !smoke && std::env::args().any(|arg| arg == "--qualify") {
+        // Optional local workers are only available in an ordinary owner launch.
+        // Smoke and qualification runs must remain isolated from configured models.
+        let qualifying = std::env::args().any(|arg| arg == "--qualify");
+        if !smoke && !qualifying {
+            for key in [
+                "SNOOP_ENABLE_GB_MODELS",
+                "SNOOP_GB_MODELS_DIR",
+                "SNOOP_GB_ENGINE_DIR",
+                "SNOOP_ENABLE_LMMS_VST3",
+                "LMMS_VST3_PYTHON",
+                "LMMS_SURGE_XT_VST3",
+                "LMMS_DECENT_SAMPLER_VST3",
+            ] {
+                if let Some(v) = std::env::var_os(key) {
+                    command.env(key, v);
+                }
+            }
+        }
+        if !smoke && qualifying {
             let root =
                 std::env::var_os("SNOOP_QUALIFICATION_DIR").ok_or("No qualification workspace")?;
             command.env("SNOOP_QUALIFICATION_DIR", root);

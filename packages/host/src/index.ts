@@ -108,6 +108,25 @@ export async function createHost(options: Options = {}) {
     const song = songTools(roots, vault, call, (id) => dispatcher.status(id), apps, now);
     let taking = false;
     const guard = (tool: Tool): Tool => {
+      if (tool.name === "akai_listen_controls")
+        return {
+          ...tool,
+          job: true,
+          risk: "write",
+          run: async (args) => {
+            const result = (await tool.run(args)) as { truncated: boolean; actions: { action: string }[] };
+            if (!args.dispatch || !result.actions.length) return result;
+            if (result.truncated) throw new Error("Truncated capture. No action sent.");
+            const { action } = result.actions[0]!;
+            if (!["play", "continue", "stop", "rewind", "panic"].includes(action))
+              throw new Error("Invalid transport action.");
+            const proposal =
+              action === "panic"
+                ? await dispatcher.submit("gb_all_notes_off", {})
+                : await dispatcher.submit("gb_transport", { action });
+            return { ...result, proposal };
+          },
+        };
       if (!["snoop_capture_from_akai", "akai_start_recording", "akai_stop_recording"].includes(tool.name)) return tool;
       return {
         ...tool,

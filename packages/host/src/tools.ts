@@ -85,7 +85,7 @@ export function appSpec(
         ? { when: "listenMs", risk: "write" as const }
         : t.escalate;
   const job =
-    /^gb_(export|render|record|play_|run_plan|make_music|image_|analyze_audio|compare_audio|add_track|new_project|open_project|open_midi|download_sample)|^lmms_(render|export|master|compose|build_|prepare_|analyze_|auto_balance|compare_|atelier_|fetch_|publish_|time_stretch|convert_|learn_|layer_sounds|preview_sound|quality_report|backfill_|chop_|find_loop_points|write_loop_points|create_from_|groovebox_|synth_)|^akai_(build_|check_mpc|scan_mpc)|^mpcbeats_export_bundle/.test(
+    /^gb_(save_copy|build_band_file|inspect_stem|prepare_stem|separate_stems|generate_audio$|transcribe_audio|check_lyrics|infill|export|render|record|play_|run_plan|make_music|image_|analyze_audio|compare_audio|add_track|new_project|open_project|open_midi|download_sample)|^lmms_(dj_effects|rearrange_audio|render|export|master|compose|build_|prepare_|analyze_|auto_balance|compare_|atelier_|fetch_|publish_|time_stretch|convert_|learn_|layer_sounds|preview_sound|quality_report|backfill_|chop_|find_loop_points|write_loop_points|create_from_|groovebox_|synth_)|^akai_(listen_controls|build_|check_mpc|scan_mpc)|^mpcbeats_export_bundle/.test(
       name,
     );
   return {

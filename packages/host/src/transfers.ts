@@ -175,24 +175,35 @@ export async function transfer(
       return path;
     };
     await record(local(project), workspace);
-    const projectHash = files.at(-1)!.sha256;
+    const inputs = files.filter((f) => f.path.startsWith(workspace + "/"));
+    const verifyInputs = async () => {
+      await verify();
+      for (const file of inputs) await checkedBytes(workspace, file.path, file.sha256);
+      await checkedBytes(workspace, input, hash(bytes));
+    };
     let render;
-    if (target === "mix" || target === "stems") {
+    if (target === "mix") {
       const name = prefix + ".wav";
       await call("lmms_render_mix", { project, output: name });
-      const mix = await copyRender(name, "mix.wav");
-      render = { mix };
-      if (target === "stems") {
-        const stemDir = prefix + "-stems";
+      render = { mix: await copyRender(name, "mix.wav") };
+      await verifyInputs();
+    } else if (target === "stems") {
+      render = await reconstruct(audio.length > 0, verifyInputs, async (n) => {
+        const suffix = n === 1 ? "" : "-attempt-" + n;
+        const name = prefix + suffix + ".wav";
+        await call("lmms_render_mix", { project, output: name });
+        const mix = await copyRender(name, "mix" + suffix + ".wav");
+        const stemDir = prefix + suffix + "-stems";
         const reply = z
-          .object({ stems: z.array(z.object({ file: z.string() })).min(1) })
+          .object({ stems: z.array(z.object({ file: z.string().regex(/^[^/]+[.]wav$/i) })).min(1) })
           .parse(await call("lmms_render_stems", { project, outputDirectory: stemDir }));
+        if (reply.stems.length !== readback.length || new Set(reply.stems.map((s) => s.file)).size !== readback.length)
+          throw new Error("Unexpected LMMS stem inventory");
         const stems = [];
         for (const [i, stem] of reply.stems.entries())
-          stems.push(await copyRender(join(workspace, stemDir, stem.file), "stem-" + (i + 1) + ".wav"));
-        render = { mix, stems, check: await checkStems(mix, stems) };
-      }
-      await checkedBytes(workspace, project, projectHash);
+          stems.push(await copyRender(join(workspace, stemDir, stem.file), "stem-" + (i + 1) + suffix + ".wav"));
+        return { mix, stems };
+      });
     }
     result = { project: local(project), imported, readback, audioTracks, render };
   }
@@ -209,5 +220,28 @@ export async function transfer(
   };
   const path = join(folder, "manifest.json");
   await output(path, JSON.stringify(manifest, null, 2) + "\n");
+  if (target === "stems" && !(result as { render: Attempt }).render.check.verified)
+    throw new Error("Stem reconstruction failed. Inspect the retained attempts in " + path);
   return { ...manifest, sequence, manifest: path };
+}
+
+type RenderFiles = { mix: string; stems: string[] };
+type Attempt = RenderFiles & { check: Awaited<ReturnType<typeof checkStems>> };
+// A completed but inconsistent sample render can be repeated once. Never
+// replay a timeout, exception, changed input, missing file or uncertain write.
+export async function reconstruct(
+  hasAudio: boolean,
+  verify: () => Promise<void>,
+  render: (n: number) => Promise<RenderFiles>,
+) {
+  const attempts: Attempt[] = [];
+  for (let n = 1; n <= 2; n++) {
+    await verify();
+    const files = await render(n);
+    await verify();
+    const check = await checkStems(files.mix, files.stems);
+    attempts.push({ ...files, check });
+    if (check.verified || !hasAudio || !check.aligned || check.residualDb === null) break;
+  }
+  return { ...attempts.at(-1)!, attempts };
 }

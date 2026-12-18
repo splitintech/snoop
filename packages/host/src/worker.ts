@@ -24,7 +24,7 @@ async function load(): Promise<Binding[]> {
     return gb.createGarageBandRegistry({ context }).bindings;
   }
   if (app === "akai") {
-    const registry = (await import("@snoop/akai-mcp")).createAkaiRegistry();
+    const registry = (await import("@snoop/akai-mcp")).createAkaiRegistry({hosted:true});
     close = registry.close;
     return registry.tools;
   }

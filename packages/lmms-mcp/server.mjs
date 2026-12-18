@@ -193,11 +193,25 @@ async function save(doc, output, overwrite = false) {
   toLegacy(roundTrip);
   if (tracks(roundTrip).length !== tracks(doc).length) throw new Error('Project track count changed during serialization');
   if (source.length > maxProjectBytes) throw new Error('Project exceeds 32 MiB');
-  let file = source;
-  if (compressed(output)) {
-    const prefix = Buffer.alloc(4);
-    prefix.writeUInt32BE(source.length);
-    file = Buffer.concat([prefix, deflateSync(source)]);
+  const prefix = Buffer.alloc(4);
+  prefix.writeUInt32BE(source.length);
+  const native = path.isAbsolute(lmms) && existsSync(lmms) && process.platform === 'darwin';
+  const packed = compressed(output) || native ? Buffer.concat([prefix, deflateSync(source)]) : null;
+  const file = compressed(output) ? packed : source;
+  if (native) {
+    // dump only decompresses .mmpz. Plain XML can produce no output with exit
+    // status zero, so check the exact payload before publishing either format.
+    const dir = await mkdtemp(path.join(root, '.verify-'));
+    try {
+      const temp = path.join(dir, 'project.mmpz');
+      await writeFile(temp, packed, { flag: 'wx' });
+      const { stdout } = await run(lmms, ['dump', temp], { encoding: 'buffer', timeout: 15000, maxBuffer: maxProjectBytes + 1024 });
+      if (!stdout.equals(source) && !stdout.equals(Buffer.concat([source, Buffer.from('\n')]))) {
+        throw new Error('LMMS dump did not reproduce the project XML');
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
   await writeFile(path.join(root, output), file, { flag: overwrite ? 'w' : 'wx' });
   if (!(await readFile(path.join(root, output))).equals(file)) throw new Error('Saved project failed byte readback. Inspect the new file before retrying.');

@@ -113,7 +113,10 @@ async function mcp(api, d, resources) {
 }
 async function run(mode) {
   const root = await mkdtemp(join(tmpdir(), "snoop-rehearsal-"));
-  const resources = [() => rm(root, { recursive: true, force: true })];
+  const retain = process.env.SNOOP_KEEP_REHEARSAL === "1";
+  if (retain) console.error("Disposable rehearsal folder", root);
+  const resources = retain ? [] : [() => rm(root, { recursive: true, force: true })];
+  let renders;
   try {
     const midi = coreMidi();
     const tag = "Qualification " + process.pid + " " + mode;
@@ -227,6 +230,7 @@ async function run(mode) {
       assert.equal(receipt.approved, i < 3);
       assert.equal(receipt.inputDigest, a.inputDigest);
       assert.equal(receipt.manifest, typeof r.result.manifest === "string" ? r.result.manifest : null);
+      if (i === 3) renders = r.result.result.render.attempts.map((a) => a.check);
       if (i === 3 && !r.result.result.render.check.verified) {
         const { mix, stems } = r.result.result.render;
         const { decodeAudio } = await import("@snoop/song");
@@ -253,7 +257,7 @@ async function run(mode) {
         edited = true;
       }
     }
-    return { mode, kind: "rehearsal", ...(await proof.finish()) };
+    return { mode, kind: "rehearsal", renders, ...(await proof.finish()) };
   } finally {
     for (const close of resources.reverse()) await close();
   }

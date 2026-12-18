@@ -18,6 +18,7 @@ Any MCP client that starts a stdio server works the same way: the command is `no
 | `LMMS_EXECUTABLE` | `/Applications/LMMS.app/Contents/MacOS/lmms` on macOS | The LMMS used for renders and checks |
 | `LMMS_WORKSPACE` | `$SNOOP_SONGS_DIR/lmms`, else `~/Music/Snoop/lmms` | The only folder the tools read and write |
 | `SNOOP_LMMS_TOOLSETS` | every toolset | Comma list such as `core,notes,mixing` to list fewer tools, for small local models |
+| `SNOOP_ENABLE_LMMS_VST3` | off | Lists `lmms_render_vst3_stems` for owners who have qualified a separate worker |
 | `SNOOP_ENABLE_LMMS_NETWORK` | off | Lists `lmms_fetch_kit`, `lmms_publish_to_r2` and `lmms_list_r2_assets` |
 | `SNOOP_LMMS_BRIDGE_SOCKET` | unset | Socket of the LMMS live bridge (Phase 7); see [Live tools](#live-tools) |
 | `LMMS_FFMPEG` | `ffmpeg` on `PATH` | Needed for OGG output; must include the libvorbis encoder |
@@ -26,9 +27,17 @@ Sarutobi's other variables (`LMMS_SAMPLES`, `LMMS_PRESETS`, `LMMS_RENDER_TIMEOUT
 
 ## Tools
 
-The server lists 176 tools, or 179 with the network toolset on. Every tool is named `lmms_<name>`: Sarutobi's and ZipseLu's tools keep their upstream names behind the prefix. Each tool carries its toolset in `_meta`. Toolsets and their tools are in [docs/tool-catalogue.md](../../docs/tool-catalogue.md), generated from [contracts/parity-map.json](../../contracts/parity-map.json).
+The server lists 175 tools by default. The network group adds three and the VST3 worker adds one. Every tool is named `lmms_<name>`: Sarutobi's and ZipseLu's tools keep their upstream names behind the prefix. Each tool carries its toolset in `_meta`. Toolsets and their tools are in [docs/tool-catalogue.md](../../docs/tool-catalogue.md), generated from [contracts/parity-map.json](../../contracts/parity-map.json).
 
 `lmms_environment` reports the LMMS version, plug-ins, data folders, workspace files, the bridge state and which toolsets are listed. Start there.
+
+## Editing and rendering
+
+`lmms_import_midi` accepts an optional `project` and a zero-based `bar`. Existing projects keep their meter and static tempo. Imported tracks get unique names. Always pass a fresh `output`. For example, `{"midi":"lead.mid","project":"rhythm.mmp","bar":4,"output":"verse.mmp"}` inserts the lead at the fifth bar.
+
+`lmms_render_mix` accepts WAV, FLAC, MP3 and OGG filenames. The latter three require ffmpeg with the corresponding encoder. Levels refer to the rendered PCM before encoding. The reported byte count refers to the delivered file.
+
+Snoop re-parses serialized XML and checks the track count. On a Mac with LMMS installed at an absolute path, it runs `lmms dump` against a temporary compressed copy and compares all output bytes with the intended XML, allowing the CLI's final newline. The 1.3 alpha dump command only decompresses projects. A plain XML input can yield empty output and exit zero. Snoop compares the published file with the verified bytes. Without LMMS the XML and file checks still run. Use `lmms_validate_project` for an additional native upgrade check on a copy.
 
 ## Rules every tool follows
 
