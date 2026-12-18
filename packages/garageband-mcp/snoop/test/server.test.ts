@@ -9,36 +9,32 @@ import { TestClient } from "./client.js";
 import { fakeGarageBand } from "./fake.js";
 
 const parityMap = JSON.parse(readFileSync(new URL("../../../../../contracts/parity-map.json", import.meta.url), "utf8")) as {
-  tools: { canonical?: string; actions?: Record<string, { canonical: string }> }[];
-  snoopTools: { canonical: string }[];
+  tools: { upstream: string; tool: string; status: string; canonical?: string; actions?: Record<string, { canonical: string }> }[];
+  snoopTools: { canonical: string; status: string }[];
 };
 const canonical = new Set([
   ...parityMap.tools.flatMap((entry) => [entry.canonical, ...Object.values(entry.actions ?? {}).map((a) => a.canonical)]),
   ...parityMap.snoopTools.map((tool) => tool.canonical),
 ]);
 
-const YUTA_RON = [
-  "gb_status",
-  "gb_open_midi_as_new_project",
-  "gb_transport",
-  "gb_get_project_settings",
-  "gb_set_project_settings",
-  "gb_save_project",
-  "gb_close_project",
-  "gb_export_song",
-  "gb_get_mix",
-  "gb_set_track",
-  "gb_set_master_volume",
-  "gb_list_sounds",
-  "gb_set_sound",
-  "gb_add_track",
-  "gb_delete_track",
-  "gb_list_loop_categories",
-  "gb_search_loops",
-  "gb_export_loops",
-  "gb_create_midi",
-  "gb_create_bgm",
+// Every tool the server lists by default: yuta-ron's and visualfart's, merged under canonical names.
+const DEFAULT_TOOLS = [
+  // gb.core
+  "gb_status", "gb_check_permissions", "gb_launch", "gb_new_project", "gb_open_project", "gb_open_midi_as_new_project",
+  "gb_list_projects", "gb_save_project", "gb_close_project", "gb_get_project_settings", "gb_set_project_settings",
+  "gb_list_tracks", "gb_transport", "gb_set_cycle", "gb_set_metronome", "gb_set_count_in", "gb_undo", "gb_export_song",
+  "gb_all_notes_off",
+  // gb.tracks, gb.mixing, gb.sounds
+  "gb_add_track", "gb_delete_track", "gb_select_track", "gb_get_mix", "gb_set_track", "gb_set_master_volume",
+  "gb_list_sounds", "gb_set_sound", "gb_show_smart_controls", "gb_list_smart_controls", "gb_set_smart_control",
+  // gb.loops, gb.compose
+  "gb_list_loop_categories", "gb_search_loops", "gb_export_loops", "gb_add_loop", "gb_create_midi", "gb_create_bgm", "gb_midi_info",
+  // gb.play
+  "gb_play_notes", "gb_play_chord", "gb_play_sequence", "gb_play_midi_file", "gb_send_cc", "gb_pitch_bend", "gb_record_notes_to_new_track",
+  // gb.ui
+  "gb_screenshot", "gb_ui_snapshot",
 ];
+const NETWORK_TOOLS = ["gb_search_freesound", "gb_download_sample"];
 
 async function connect(env: NodeJS.ProcessEnv = {}) {
   const fake = await fakeGarageBand();
@@ -46,11 +42,28 @@ async function connect(env: NodeJS.ProcessEnv = {}) {
   return { registry, client: await TestClient.connect(registry.createServer()), fake };
 }
 
-test("lists yuta-ron's tools under their canonical names, with the server's instructions", async () => {
-  const { client } = await connect();
+test("lists the merged tools under their canonical names, with the server's instructions", async () => {
+  const { client, registry } = await connect();
   const names = (await client.listTools()).map((t) => t.name).sort();
-  assert.deepEqual(names, [...YUTA_RON].sort());
+  assert.deepEqual(names, [...DEFAULT_TOOLS].sort());
+  assert.deepEqual(registry.hidden.map((t) => t.name).sort(), [...NETWORK_TOOLS].sort(), "network tools wait for the owner's opt-in");
   assert.equal(client.instructions, INSTRUCTIONS);
+  await client.close();
+});
+
+test("SNOOP_ENABLE_GB_NETWORK lists the Freesound and download tools", async () => {
+  const { client } = await connect({ SNOOP_ENABLE_GB_NETWORK: "1" });
+  const names = (await client.listTools()).map((t) => t.name);
+  for (const name of NETWORK_TOOLS) assert.ok(names.includes(name), name);
+  await client.close();
+});
+
+test("a tool whose risk rises with an argument says so", async () => {
+  const { client } = await connect();
+  const close = (await client.listTools()).find((t) => t.name === "gb_close_project")!;
+  assert.equal(close._meta?.["snoop/risk"], "write");
+  assert.deepEqual(close._meta?.["snoop/riskWhen"], { argument: "discardChanges", risk: "destructive" });
+  assert.equal(close.annotations?.destructiveHint, true, "annotations describe the worst case");
   await client.close();
 });
 
@@ -116,4 +129,24 @@ test("the registry refuses a duplicate name and a tool with no toolset", () => {
     /Two tools are both called gb_status/,
   );
   assert.throws(() => createRegistry({ definitions: [tool("gb_made_up")], instructions: "", version: "0", env: {} }), /gb_made_up has no toolset/);
+});
+
+// The catalogue counts a Snoop tool as implemented when every upstream tool mapped to it is; this is the
+// test that claim rests on. A listed tool may still have upstream tools waiting (svedki's dB fader
+// readout for gb_get_mix, say), so the reverse is not required.
+test("every upstream tool marked implemented is covered by a tool the server lists", async () => {
+  const { client } = await connect({ SNOOP_ENABLE_GB_NETWORK: "1", SNOOP_ENABLE_GB_MODELS: "1" });
+  const listed = new Set((await client.listTools()).map((t) => t.name));
+  const covering = new Map<string, string[]>();
+  for (const entry of parityMap.tools.filter((e) => e.status === "implemented")) {
+    for (const name of [entry.canonical, ...Object.values(entry.actions ?? {}).map((a) => a.canonical)]) {
+      if (name?.startsWith("gb_")) covering.set(name, [...(covering.get(name) ?? []), `${entry.upstream} ${entry.tool}`]);
+    }
+  }
+  for (const tool of parityMap.snoopTools.filter((t) => t.status === "implemented" && t.canonical.startsWith("gb_"))) {
+    covering.set(tool.canonical, [...(covering.get(tool.canonical) ?? []), "Snoop"]);
+  }
+  assert.ok(covering.size > 0);
+  for (const [name, sources] of covering) assert.ok(listed.has(name), `${name} is marked implemented (${sources.join(", ")}) but the server does not list it`);
+  await client.close();
 });

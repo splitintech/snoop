@@ -8,7 +8,8 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,7 +19,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HELPERS = [
   {
     name: "packages/ax/bin/snoop-ax",
-    source: join(root, "packages", "ax", "native", "snoop-ax.swift"),
+    sources: [join(root, "packages", "ax", "native", "snoop-ax.swift")],
     output: join(root, "packages", "ax", "bin", "snoop-ax"),
     identifier: "dev.snoop.ax",
     check(output) {
@@ -28,10 +29,15 @@ const HELPERS = [
     },
   },
   {
-    // yuta-ron's GarageBand helper: sets the song, lists and sets sounds, adds and deletes tracks.
-    // Upstream compiled it on first use; Snoop builds it here only.
+    // yuta-ron's GarageBand helper (sets the song, lists and sets sounds, adds and deletes tracks) with
+    // Snoop's actions (transport, track switches, Smart Controls, Library search, any track kind).
+    // helper.swift has top-level code, so it is compiled as main.swift. Upstream compiled it on first
+    // use; Snoop builds it here only.
     name: "packages/garageband-mcp/bin/gb-helper",
-    source: join(root, "packages", "garageband-mcp", "native", "helper.swift"),
+    sources: [
+      join(root, "packages", "garageband-mcp", "native", "helper.swift"),
+      join(root, "packages", "garageband-mcp", "snoop", "native", "actions.swift"),
+    ],
     output: join(root, "packages", "garageband-mcp", "bin", "gb-helper"),
     identifier: "dev.snoop.garageband-helper",
     check(output) {
@@ -49,11 +55,24 @@ if (process.platform !== "darwin") {
 for (const helper of HELPERS) {
   mkdirSync(dirname(helper.output), { recursive: true });
   const partial = `${helper.output}.${process.pid}`;
-  execFileSync(
-    "/usr/bin/xcrun",
-    ["swiftc", "-O", "-swift-version", "5", "-target", "arm64-apple-macos14.0", helper.source, "-o", partial],
-    { stdio: "inherit" },
-  );
+  // With more than one file, the one with top-level code must be called main.swift.
+  const work = helper.sources.length > 1 ? mkdtempSync(join(tmpdir(), "snoop-helper-")) : null;
+  const sources = work
+    ? helper.sources.map((source, i) => {
+        const copy = join(work, i === 0 ? "main.swift" : `${i}-${source.split("/").pop()}`);
+        copyFileSync(source, copy);
+        return copy;
+      })
+    : helper.sources;
+  try {
+    execFileSync(
+      "/usr/bin/xcrun",
+      ["swiftc", "-O", "-swift-version", "5", "-target", "arm64-apple-macos14.0", ...sources, "-o", partial],
+      { stdio: "inherit" },
+    );
+  } finally {
+    if (work) rmSync(work, { recursive: true, force: true });
+  }
   execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", helper.identifier, partial], { stdio: "inherit" });
   renameSync(partial, helper.output);
   const checked = helper.check(helper.output);

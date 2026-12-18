@@ -27,6 +27,8 @@ export interface ToolDefinition {
   risk: Risk;
   /** Drives GarageBand's window or keyboard: runs under the single-caller lock. */
   ui?: boolean;
+  /** A higher risk when an argument is set, such as discarding changes when closing. */
+  escalate?: { when: string; risk: Risk };
   handler: (args: never) => Promise<unknown>;
 }
 
@@ -37,6 +39,7 @@ export function defineTool<S extends z.ZodObject>(definition: {
   input: S;
   risk: Risk;
   ui?: boolean;
+  escalate?: { when: keyof z.infer<S> & string; risk: Risk };
   handler: (args: z.infer<S>) => Promise<unknown>;
 }): ToolDefinition {
   return definition as unknown as ToolDefinition;
@@ -69,7 +72,21 @@ const ANNOTATIONS: Record<Risk, ToolAnnotations> = {
   destructive: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 };
 
+const ORDER: Risk[] = ["read", "draft", "write", "destructive"];
+const highest = (a: Risk, b: Risk | undefined) => (b && ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a);
+
 export const text = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value, null, 2));
+
+export type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+const CONTENT = Symbol("snoop.content");
+
+/** A result that is not only text, such as a screenshot. */
+export const withContent = (content: Content[]) => ({ [CONTENT]: content });
+
+function toContent(value: unknown): Content[] {
+  if (value && typeof value === "object" && CONTENT in value) return (value as { [CONTENT]: Content[] })[CONTENT];
+  return [{ type: "text", text: text(value) }];
+}
 
 export interface Registry {
   tools: { name: string; toolset: string; risk: Risk; ui: boolean; description: string }[];
@@ -106,14 +123,19 @@ export function createRegistry(options: {
         {
           description: tool.description,
           inputSchema: tool.input,
-          annotations: ANNOTATIONS[tool.risk],
-          _meta: { "snoop/toolset": tool.toolset, "snoop/risk": tool.risk, "snoop/drivesGarageBand": Boolean(tool.ui) },
+          annotations: ANNOTATIONS[highest(tool.risk, tool.escalate?.risk)],
+          _meta: {
+            "snoop/toolset": tool.toolset,
+            "snoop/risk": tool.risk,
+            "snoop/drivesGarageBand": Boolean(tool.ui),
+            ...(tool.escalate ? { "snoop/riskWhen": { argument: tool.escalate.when, risk: tool.escalate.risk } } : {}),
+          },
         },
         async (args: unknown) => {
           try {
             const run = () => (tool.handler as (a: unknown) => Promise<unknown>)(args);
             const value = tool.ui ? await lock(run) : await run();
-            return { content: [{ type: "text" as const, text: text(value) }] };
+            return { content: toContent(value) };
           } catch (error) {
             return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }] };
           }

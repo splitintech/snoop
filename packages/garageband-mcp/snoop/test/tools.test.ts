@@ -7,31 +7,13 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { midiToSong } from "@snoop/midi";
 import { findLoopDb } from "../../src/loops.js";
-import type { GarageBand } from "../context.js";
 import { createGarageBandRegistry } from "../index.js";
 import { TestClient } from "./client.js";
 import { fakeGarageBand } from "./fake.js";
-
-async function connect(overrides: Partial<GarageBand> = {}) {
-  const fake = await fakeGarageBand(overrides);
-  const locked: string[] = [];
-  let running = 0;
-  const lock = async <T>(task: () => Promise<T>): Promise<T> => {
-    locked.push(fake.calls.length === 0 ? "start" : String(fake.calls.at(-1)?.name));
-    running++;
-    try {
-      return await task();
-    } finally {
-      running--;
-    }
-  };
-  const registry = createGarageBandRegistry({ env: {}, context: fake.ctx, lock });
-  const client = await TestClient.connect(registry.createServer());
-  return { client, fake, locked, isLocked: () => running > 0 };
-}
+import { connect, PROJECT } from "./harness.js";
 
 test("tools that drive GarageBand run under the lock; offline tools do not", async () => {
-  const { client, locked } = await connect();
+  const { client, locked } = await connect({ state: PROJECT });
   await client.call("gb_transport", { action: "play" });
   await client.call("gb_get_mix");
   assert.equal(locked.length, 2);
@@ -43,8 +25,8 @@ test("tools that drive GarageBand run under the lock; offline tools do not", asy
 
 test("the GarageBand call happens inside the lock", async () => {
   let insideLock = false;
-  const fake = await fakeGarageBand();
   let held = false;
+  const fake = await fakeGarageBand();
   const registry = createGarageBandRegistry({
     env: {},
     context: { ...fake.ctx, gb: { ...fake.ctx.gb, setSong: async (s) => ((insideLock = held), { tempo: s.tempo ?? 120, masterVolume: 100 }) } },
@@ -71,6 +53,13 @@ test("gb_status reports what GarageBand reports and never takes the lock", async
   await client.close();
 });
 
+test("gb_status does not ask GarageBand for documents while the project chooser is open", async () => {
+  const { client, fake } = await connect({ state: { chooser: true } });
+  assert.deepEqual(await client.call("gb_status"), { running: true, chooser: true, documents: [] });
+  assert.deepEqual(fake.names(), [], "asking would hang until osascript times out");
+  await client.close();
+});
+
 test("gb_open_midi_as_new_project opens a MIDI file from the output folder and waits for the project", async () => {
   const { client, fake } = await connect();
   await writeFile(join(fake.root, "song.mid"), Buffer.from("MThd"));
@@ -93,25 +82,25 @@ test("gb_open_midi_as_new_project refuses other files, paths out of the folder a
 
 test("gb_open_midi_as_new_project gives up after 30 seconds and names the likely dialog", async () => {
   let polls = 0;
-  const { client, fake } = await connect({ getStatus: async () => (polls++, { running: true, documents: [] }) });
+  const { client, fake } = await connect({ gb: { getStatus: async () => (polls++, { running: true, documents: [] }), openMidi: async () => {} } });
   await writeFile(join(fake.root, "song.mid"), Buffer.from("MThd"));
   assert.match(await client.fail("gb_open_midi_as_new_project", { path: "song.mid" }), /within 30 seconds.*dialog/);
   assert.equal(polls, 60);
   await client.close();
 });
 
-test("gb_export_song writes into the output folder in the format asked for", async () => {
-  const { client, fake } = await connect();
-  const result = await client.call<{ exported: string }>("gb_export_song", { title: "demo", format: "m4a" });
-  assert.equal(result.exported, join(fake.root, "demo.m4a"));
-  assert.deepEqual(fake.calls[0]?.args, [fake.root, "demo", "m4a"]);
+test("gb_export_song writes into the output folder, or a folder inside it, in the format asked for", async () => {
+  const { client, fake } = await connect({ state: PROJECT });
+  assert.deepEqual(await client.call("gb_export_song", { title: "demo", format: "m4a" }), { exported: join(fake.root, "demo.m4a") });
+  assert.deepEqual(fake.calls.find((c) => c.name === "exportSong")?.args, [fake.root, "demo", "m4a"]);
+  assert.deepEqual(await client.call("gb_export_song", { title: "demo", folder: "mixes/v1" }), { exported: join(fake.root, "mixes", "v1", "demo.wav") });
+  assert.match(await client.fail("gb_export_song", { title: "demo", folder: "../out" }), /inside/);
   assert.match(await client.fail("gb_export_song", { title: "demo", format: "flac" }), /format/);
   await client.close();
 });
 
-test("transport, settings, mix and sound tools pass their arguments to GarageBand and return what it reads back", async () => {
-  const { client, fake } = await connect();
-  assert.deepEqual(await client.call("gb_transport"), { action: "status", playing: false });
+test("settings, mix and sound tools pass their arguments to GarageBand and return what it reads back", async () => {
+  const { client, fake } = await connect({ state: PROJECT });
   assert.deepEqual(await client.call("gb_set_project_settings", { tempo: 96 }), { tempo: 96, masterVolume: 100 });
   assert.deepEqual(await client.call("gb_get_project_settings"), { tempo: 120, masterVolume: 100 });
   assert.deepEqual(await client.call("gb_set_master_volume", { masterVolume: 90 }), { tempo: 120, masterVolume: 90 });
@@ -119,20 +108,26 @@ test("transport, settings, mix and sound tools pass their arguments to GarageBan
   assert.equal(mix.tracks[1]?.pan, 20);
   assert.equal(mix.tracks[0]?.pan, 64);
   assert.deepEqual(await client.call("gb_set_sound", { track: 1, path: ["Bass", "Liverpool Bass"] }), { track: 1, sound: "Liverpool Bass" });
-  assert.deepEqual(fake.calls.find((c) => c.name === "listSounds"), undefined);
   await client.call("gb_list_sounds", { track: 1 });
   assert.deepEqual(fake.calls.at(-1)?.args, [1, []]);
   await client.close();
 });
 
+test("a tempo GarageBand did not take is reported, not returned as success", async () => {
+  const { client } = await connect({ gb: { setSong: async () => ({ tempo: 120, masterVolume: 100 }) } });
+  assert.match(await client.fail("gb_set_project_settings", { tempo: 96 }), /120 BPM after setting 96/);
+  await client.close();
+});
+
 test("input is checked before GarageBand is touched", async () => {
-  const { client, fake } = await connect();
+  const { client, fake } = await connect({ state: PROJECT });
   assert.ok(await client.fail("gb_set_project_settings", { tempo: 400 }));
   assert.ok(await client.fail("gb_set_track", { tracks: [] }));
   assert.ok(await client.fail("gb_set_track", { tracks: [{ track: 0, volume: 100 }] }));
   assert.ok(await client.fail("gb_delete_track", { track: 1 }));
   assert.ok(await client.fail("gb_set_sound", { track: 1, path: [] }));
   assert.deepEqual(fake.names(), []);
+  assert.deepEqual(fake.helperCalls, []);
   await client.close();
 });
 
@@ -145,8 +140,10 @@ test("gb_delete_track passes the name so the helper can check it is the right tr
 
 test("an error from GarageBand comes back as a tool error, not a crash", async () => {
   const { client } = await connect({
-    setMix: async () => {
-      throw new Error("Accessibility is not allowed for this app");
+    gb: {
+      setMix: async () => {
+        throw new Error("Accessibility is not allowed for this app");
+      },
     },
   });
   assert.equal(await client.fail("gb_get_mix"), "Accessibility is not allowed for this app");

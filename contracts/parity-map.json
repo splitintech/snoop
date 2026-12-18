@@ -159,196 +159,196 @@
       "tool": "create_midi",
       "canonical": "gb_create_midi",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "create_bgm",
       "canonical": "gb_create_bgm",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "list_loop_categories",
       "canonical": "gb_list_loop_categories",
       "toolset": "gb.loops",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "search_loops",
       "canonical": "gb_search_loops",
       "toolset": "gb.loops",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "export_loops",
       "canonical": "gb_export_loops",
       "toolset": "gb.loops",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "open_in_garageband",
       "canonical": "gb_open_midi_as_new_project",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "play",
       "canonical": "gb_transport",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "stop",
       "canonical": "gb_transport",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "set_mix",
       "canonical": "gb_set_track",
       "toolset": "gb.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "set_song",
       "canonical": "gb_set_project_settings",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "list_sounds",
       "canonical": "gb_list_sounds",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "set_sound",
       "canonical": "gb_set_sound",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "add_track",
       "canonical": "gb_add_track",
       "toolset": "gb.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "delete_track",
       "canonical": "gb_delete_track",
       "toolset": "gb.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "export_song",
       "canonical": "gb_export_song",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "save_project",
       "canonical": "gb_save_project",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "close_project",
       "canonical": "gb_close_project",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "yuta-ron/garageband-mcp",
       "tool": "garageband_status",
       "canonical": "gb_status",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_play_note",
       "canonical": "gb_play_notes",
       "toolset": "gb.play",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_play_chord",
       "canonical": "gb_play_chord",
       "toolset": "gb.play",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_play_sequence",
       "canonical": "gb_play_sequence",
       "toolset": "gb.play",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_play_song",
-      "canonical": "gb_transport",
-      "toolset": "gb.core",
-      "status": "planned"
+      "canonical": "gb_play_sequence",
+      "toolset": "gb.play",
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_record_sequence",
       "canonical": "gb_record_notes_to_new_track",
       "toolset": "gb.play",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_send_cc",
       "canonical": "gb_send_cc",
       "toolset": "gb.play",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_pitch_bend",
       "canonical": "gb_pitch_bend",
       "toolset": "gb.play",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_all_notes_off",
       "canonical": "gb_all_notes_off",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_export_song",
       "canonical": "gb_export_song",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_import_midi",
-      "canonical": "gb_open_midi_as_new_project",
-      "toolset": "gb.core",
-      "status": "planned",
+      "canonical": "gb_midi_info",
+      "toolset": "gb.compose",
+      "status": "implemented",
       "note": "GarageBand opens a .mid as a new project and ignores CC7 and CC10."
     },
     {
@@ -356,294 +356,294 @@
       "tool": "gb_imported_events",
       "canonical": "gb_midi_info",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_play_imported",
       "canonical": "gb_play_midi_file",
       "toolset": "gb.play",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_record_imported",
       "canonical": "gb_record_notes_to_new_track",
       "toolset": "gb.play",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_search_freesound",
       "canonical": "gb_search_freesound",
       "toolset": "gb.network",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_download_sample",
       "canonical": "gb_download_sample",
       "toolset": "gb.network",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_check_permissions",
       "canonical": "gb_check_permissions",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_ui_state",
       "canonical": "gb_ui_snapshot",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_screenshot",
       "canonical": "gb_screenshot",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_search_loops",
       "canonical": "gb_search_loops",
       "toolset": "gb.loops",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_add_loop",
       "canonical": "gb_add_loop",
       "toolset": "gb.loops",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_set_track_volume",
       "canonical": "gb_set_track",
       "toolset": "gb.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_set_track_pan",
       "canonical": "gb_set_track",
       "toolset": "gb.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_set_master_volume",
       "canonical": "gb_set_master_volume",
       "toolset": "gb.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_toggle_smart_controls",
       "canonical": "gb_show_smart_controls",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_list_smart_controls",
       "canonical": "gb_list_smart_controls",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_set_smart_control",
       "canonical": "gb_set_smart_control",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_launch",
       "canonical": "gb_launch",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_new_project",
       "canonical": "gb_new_project",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_open_project",
       "canonical": "gb_open_project",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_save_project",
       "canonical": "gb_save_project",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_close_project",
       "canonical": "gb_close_project",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_list_projects",
       "canonical": "gb_list_projects",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_get_tempo",
       "canonical": "gb_get_project_settings",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_set_tempo",
       "canonical": "gb_set_project_settings",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_add_software_instrument_track",
       "canonical": "gb_add_track",
       "toolset": "gb.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_add_track",
       "canonical": "gb_add_track",
       "toolset": "gb.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_delete_selected_track",
       "canonical": "gb_delete_track",
       "toolset": "gb.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_list_tracks",
       "canonical": "gb_list_tracks",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_select_track",
       "canonical": "gb_select_track",
       "toolset": "gb.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_set_track_instrument",
       "canonical": "gb_set_sound",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_mute_selected_track",
       "canonical": "gb_set_track",
       "toolset": "gb.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_solo_selected_track",
       "canonical": "gb_set_track",
       "toolset": "gb.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_go_to_beginning",
       "canonical": "gb_transport",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_set_playhead",
       "canonical": "gb_transport",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_play",
       "canonical": "gb_transport",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_stop",
       "canonical": "gb_transport",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_record",
       "canonical": "gb_transport",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_toggle_cycle",
       "canonical": "gb_set_cycle",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_toggle_metronome",
       "canonical": "gb_set_metronome",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_toggle_count_in",
       "canonical": "gb_set_count_in",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_undo",
       "canonical": "gb_undo",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "visualfart/garageband-mcp",
       "tool": "gb_redo",
       "canonical": "gb_undo",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",

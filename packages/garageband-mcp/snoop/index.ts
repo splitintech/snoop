@@ -1,21 +1,39 @@
 // snoop-garageband-mcp as a library: the tool definitions and a server factory. bin: server.ts.
 import { type Context, defaultContext } from "./context.js";
 import { createRegistry, type Registry, type ToolDefinition } from "./registry.js";
+import { composeTools } from "./tools/compose.js";
 import { coreTools } from "./tools/core.js";
-import { editingTools } from "./tools/editing.js";
-import { offlineTools } from "./tools/offline.js";
+import { loopTools } from "./tools/loops.js";
+import { mixingTools } from "./tools/mixing.js";
+import { networkTools } from "./tools/network.js";
+import { playTools } from "./tools/play.js";
+import { soundTools } from "./tools/sounds.js";
+import { trackTools } from "./tools/tracks.js";
+import { uiTools } from "./tools/ui.js";
 
 export const VERSION = "0.0.0";
 
 export const INSTRUCTIONS =
-  "snoop-garageband-mcp drives GarageBand on this Mac. Call gb_status first. " +
-  "To change a song that is open in GarageBand, edit it in place with gb_set_project_settings, gb_set_track, gb_set_sound, gb_add_track " +
-  "and gb_delete_track; do not make a new MIDI file and reopen it for that. To start a new song, write MIDI with gb_create_midi or " +
-  "gb_create_bgm and open it with gb_open_midi_as_new_project. Tools that drive GarageBand's window need the Accessibility permission " +
-  "for the app running this server, and run one at a time. Files are written to the output folder and never overwrite an existing file.";
+  "snoop-garageband-mcp drives GarageBand on this Mac. Call gb_status first, and gb_check_permissions if a tool reports missing access. " +
+  "To change a song that is open in GarageBand, edit it in place (gb_set_project_settings, gb_set_track, gb_set_sound, gb_add_track, " +
+  "gb_record_notes_to_new_track, gb_delete_track); do not make a new MIDI file and reopen it for that. To start a new song, write MIDI " +
+  "with gb_create_midi or gb_create_bgm and open it with gb_open_midi_as_new_project, or use gb_new_project. Track numbers come from " +
+  "gb_list_tracks; read them again before acting, because the user or a MIDI controller can change the selection. Tools that drive " +
+  "GarageBand's window need the Accessibility permission for the app running this server, and run one at a time. Files are written to " +
+  "the output folder and never overwrite an existing file.";
 
 export function toolDefinitions(ctx: Context): ToolDefinition[] {
-  return [...coreTools(ctx), ...editingTools(ctx), ...offlineTools(ctx)];
+  return [
+    ...coreTools(ctx),
+    ...trackTools(ctx),
+    ...mixingTools(ctx),
+    ...soundTools(ctx),
+    ...loopTools(ctx),
+    ...composeTools(ctx),
+    ...playTools(ctx),
+    ...uiTools(ctx),
+    ...networkTools(ctx),
+  ];
 }
 
 export function createGarageBandRegistry(options: { env?: NodeJS.ProcessEnv; context?: Context; lock?: <T>(task: () => Promise<T>) => Promise<T> } = {}): Registry {

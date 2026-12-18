@@ -1,0 +1,93 @@
+// gb.sounds: the Library (browse, choose, search) and Smart Controls.
+// Built on yuta-ron/garageband-mcp src/index.ts at 3f2e8c80dee073b4aac0efeb0fb921d23f0c389b (MIT) and
+// visualfart/garageband-mcp src/tools/{tracks,mix}.ts at 832e59fbf7738a69da63c415b8bd77ba874f359f (MIT).
+import * as z from "zod/v4";
+import type { Context } from "../context.js";
+import { requireProject } from "../gb/state.js";
+import { defineTool, type ToolDefinition } from "../registry.js";
+import { soundPath, trackNumber } from "../schemas.js";
+
+export function soundTools(ctx: Context): ToolDefinition[] {
+  const { gb } = ctx;
+  return [
+    defineTool({
+      name: "gb_list_sounds",
+      description:
+        "List GarageBand's Library for a track of the open project: the categories, or what is inside one. Entries marked category open by adding " +
+        "them to path; the rest are sounds. Sounds marked needsDownload are not installed. Selects the track.",
+      input: z.object({
+        track: trackNumber,
+        path: z.array(z.string()).optional().describe('Such as ["Synthesizer", "Pad"]. Omit for the top level'),
+      }),
+      risk: "read",
+      ui: true,
+      handler: async ({ track, path }) => gb.listSounds(track, path ?? []),
+    }),
+
+    defineTool({
+      name: "gb_set_sound",
+      description:
+        "Change the sound of a track in the open project; the notes are kept. Give a Library path from gb_list_sounds, or search words: then the " +
+        "Library is searched and the sound named by choose, or else the best match for the words, is chosen. For a request about character, " +
+        "such as a sparkling or a soft sound, browse gb_list_sounds, choose one that fits, and say which one you chose.",
+      input: z.object({
+        track: trackNumber,
+        path: soundPath.optional(),
+        search: z.string().min(2).optional().describe('Words to search the Library for, such as "fingerstyle bass"'),
+        choose: z.string().min(1).optional().describe("With search: the exact sound to choose from the results"),
+      }),
+      risk: "write",
+      ui: true,
+      handler: async ({ track, path, search, choose }) => {
+        if (path) return gb.setSound(track, path);
+        if (!search) throw new Error("Give a Library path or search words.");
+        await requireProject(ctx);
+        return ctx.helper.call("snoop.findSound", { track, query: search, choose: choose ?? search });
+      },
+    }),
+
+    defineTool({
+      name: "gb_show_smart_controls",
+      description: "Show or hide the Smart Controls pane, which holds the knobs that shape the selected track's sound. Reads back what it shows.",
+      input: z.object({ visible: z.boolean().default(true), track: trackNumber.optional().describe("Select this track first") }),
+      risk: "write",
+      ui: true,
+      handler: async ({ visible, track }) => {
+        await requireProject(ctx);
+        return ctx.helper.call("snoop.smartControls", { visible, ...(track ? { track } : {}) });
+      },
+    }),
+
+    defineTool({
+      name: "gb_list_smart_controls",
+      description:
+        "List the Smart Controls of a track's sound, with each control's kind, value and range. What appears depends on the sound: synths have " +
+        "cutoff, resonance and attack; others have tone or reverb. Opens the pane if needed.",
+      input: z.object({ track: trackNumber.optional().describe("Select this track first; default the selected track") }),
+      risk: "read",
+      ui: true,
+      handler: async ({ track }) => {
+        await requireProject(ctx);
+        return ctx.helper.call("snoop.smartControls", track ? { track } : {});
+      },
+    }),
+
+    defineTool({
+      name: "gb_set_smart_control",
+      description:
+        "Turn a Smart Control knob or switch by name (from gb_list_smart_controls), then read it back. Knob values are in the range the list " +
+        "shows; a switch is on at 1 and off at 0. Changes the sound of the track, not its notes.",
+      input: z.object({
+        control: z.string().min(2).describe("The control's name or a distinctive part of it"),
+        value: z.number(),
+        track: trackNumber.optional().describe("Select this track first; default the selected track"),
+      }),
+      risk: "write",
+      ui: true,
+      handler: async ({ control, value, track }) => {
+        await requireProject(ctx);
+        return ctx.helper.call("snoop.smartControls", { control, value, ...(track ? { track } : {}) });
+      },
+    }),
+  ];
+}
