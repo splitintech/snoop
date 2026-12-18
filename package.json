@@ -17,7 +17,7 @@
     "build:helper": "node scripts/build-helper.mjs",
     "build:bridge": "bash bridges/lmms-bridge/build.sh",
     "qualify:bridge": "node scripts/qualify-bridge.mjs",
-    "check": "npm run check:parity && npm run check:catalogue && npm run check:vendor && npm test",
+    "check": "npm run lint && npm run check:parity && npm run check:catalogue && npm run check:vendor && npm run build && npm run check:schemas && npm test",
     "check:parity": "node scripts/check-parity.mjs",
     "check:catalogue": "node scripts/generate-catalogue.mjs --check",
     "check:vendor": "node scripts/pack-spiderman.mjs --verify",
@@ -49,7 +49,10 @@
     "qualify:rehearsal": "npm run build && npm run studio:build && node scripts/phase9/rehearse.mjs",
     "qualify:session": "node scripts/phase9/live.mjs",
     "qualify:claude": "node scripts/phase9/live.mjs claude",
-    "release:gate": "node scripts/phase9/gate.mjs"
+    "release:gate": "npm run build && node scripts/phase9/gate.mjs",
+    "lint": "oxlint scripts tests packages apps/studio/src apps/studio/e2e apps/desktop",
+    "check:schemas": "node scripts/check-schemas.mjs",
+    "generate:schemas": "npm run build && node scripts/check-schemas.mjs --write"
   },
   "workspaces": [
     "packages/song",
@@ -70,6 +73,7 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "oxlint": "1.48.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.1"
   }

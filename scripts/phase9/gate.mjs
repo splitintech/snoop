@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { z } from "zod";
 import { operations, modes } from "../../apps/desktop/qualification.mjs";
+import { checkSchemas } from "../check-schemas.mjs";
 import { fingerprint } from "./source.mjs";
 
 export const drills = [
@@ -166,6 +167,7 @@ export async function save(name, value) {
 }
 export const drillHash = async () => sha(await readFile("tests/phase9-drills.test.mjs"));
 async function gate() {
+  await checkSchemas();
   const read = async (name) => JSON.parse(await readFile(join(evidence, name + ".json"), "utf8"));
   const records = {},
     missing = [];

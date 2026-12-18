@@ -212,7 +212,7 @@ Downloaded audio models: generation, stem separation, infill, transcription, lyr
 | `lmms.arrangement` | toolset | 14 | Patterns, sections, arrangement plans, energy curves, lint and quality reports. |
 | `lmms.samples` | toolset | 22 | Samples and clips, the sound catalogue, previews, tags, one-shots, stretching, chopping, loops and vocals. |
 | `lmms.mixing` | toolset | 17 | Mixer channels, effects, automation, LFOs, DJ effects and the pedal chain. |
-| `lmms.render` | toolset | 4 | Mastering, game audio, Fathom and theremin renders, configured VST3 stems. |
+| `lmms.render` | toolset | 4 | Mastering, game audio, Fathom and theremin renders. |
 | `lmms.atelier` | toolset | 6 | Atelier instruments: list, describe, render and process. |
 | `lmms.review` | toolset | 12 | Audio analysis, auto balance, reference comparison, audition pages, taste and ranking. |
 | `lmms.live` | toolset | 13 | Edit the project open in LMMS. Needs the snoop-lmms-bridge plugin (GPL, bridges/lmms-bridge). |
@@ -417,7 +417,7 @@ Mixer channels, effects, automation, LFOs, DJ effects and the pedal chain.
 
 ### `lmms.render`
 
-Mastering, game audio, Fathom and theremin renders, configured VST3 stems.
+Mastering, game audio, Fathom and theremin renders.
 
 | Snoop tool | Status | Upstream sources |
 | --- | --- | --- |

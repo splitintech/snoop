@@ -31,7 +31,7 @@ const JOBS_DIR = "gen/jobs";
 const AUDIO_IN = [".wav", ".aif", ".aiff", ".flac"] as const;
 const TEMPO_TOLERANCE = 0.02;
 const LENGTH_TOLERANCE = 0.01; // as gb_stem prepare checks its file
-const GUIDE = "read gb://knowledge/generate (engines, install, times, licences)";
+const GUIDE = "read docs/garageband-production.md for engine setup and licence limits";
 
 /** ACE-Step's track names for lego / complete (acestep/constants.py TRACK_NAMES). */
 export const ACE_TRACKS = ["woodwinds", "brass", "fx", "synth", "strings", "percussion", "keyboard", "guitar", "bass", "drums", "backing_vocals", "vocals"] as const;

@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
+import { json, localEndpoint } from "@splitin/spiderman-provider-kit";
 import { z } from "zod";
 import type { Dispatcher } from "./engine.js";
 import type { Args, Spec } from "./tools.js";
@@ -155,23 +156,29 @@ export async function serveLocal(
 }
 
 export async function hostClient(localPort: number, mcpToken: string) {
-  const url = "http://127.0.0.1:" + port.min(1).parse(localPort);
-  const headers = { authorization: "Bearer " + token.parse(mcpToken), "content-type": "application/json" };
-  async function send(path: string, input?: Args) {
-    const res = await fetch(url + path, {
-      headers,
+  const endpoint = "http://127.0.0.1:" + port.min(1).parse(localPort);
+  const url = localEndpoint({ endpoint }, [new URL(endpoint).origin]);
+  const key = token.parse(mcpToken);
+  // Discovery uses the provider kit's bounded JSON reader and refuses redirects.
+  const tools: Spec[] = await json(fetch, url + "/v1/tools", "GET", key);
+  if (!Array.isArray(tools) || tools.some((tool) => typeof tool?.name !== "string" || !tool.inputSchema))
+    throw new Error("Invalid local tool catalogue");
+  // Preserve the host's detailed validation errors on a submitted action.
+  async function send(input: Args) {
+    const res = await fetch(url + "/v1/call", {
+      headers: { authorization: "Bearer " + key, "content-type": "application/json" },
       redirect: "error",
       signal: AbortSignal.timeout(125000),
-      ...(input ? { method: "POST", body: JSON.stringify(input) } : {}),
+      method: "POST",
+      body: JSON.stringify(input),
     });
     const result = await res.json();
     if (!res.ok) throw new Error((result as { error: string }).error);
     return result;
   }
-  const tools = (await send("/v1/tools")) as Spec[];
   return {
     list: () => tools,
     submit: async (name: string, args: Args = {}, idempotencyKey?: string) =>
-      (await send("/v1/call", { name, arguments: args, idempotencyKey })) as Args,
+      (await send({ name, arguments: args, idempotencyKey })) as Args,
   };
 }

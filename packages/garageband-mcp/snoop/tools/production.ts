@@ -198,7 +198,7 @@ export function productionTools(ctx: Context, env: NodeJS.ProcessEnv): ToolDefin
     gen(
       "start",
       "gb_generate_audio",
-      "Start local ACE-Step or MuLaCover generation. Poll gb_generate_audio_status with the returned job.",
+      "Start local ACE-Step or MuLaCover generation. MuLaCover weights and outputs are for non-commercial use only. Poll gb_generate_audio_status with the returned job.",
       "draft",
     ),
     gen(

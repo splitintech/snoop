@@ -40,7 +40,7 @@ for (const [server, entry, tool, args] of [
       assert.equal(response.state, "succeeded");
       assert.deepEqual(response.result, []);
     }
-    if (server === "garageband") assert.ok(response.helpers?.garageBand && response.helpers?.ax);
+    if (server === "garageband") assert.ok(response.helpers?.garageBand && response.helpers?.ax && response.helpers?.gmRender && response.helpers?.tabOcr);
     if (server === "lmms") assert.equal(typeof response.lmmsFound, "boolean");
     if (server === "akai") assert.ok(Array.isArray(response.ports));
     report.push({ server, tools: tools.length, tool, ok: true });

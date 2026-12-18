@@ -205,3 +205,20 @@ test("a private journal requires matching owner approval, records each result on
   await s.close();
   await assert.rejects(stat(scope), { code: "ENOENT" });
 });
+
+test("required tools cannot be left planned at group, command or Snoop level", async () => {
+  const { requiredTools } = await import("../scripts/check-schemas.mjs");
+  const { loadContracts } = await import("../scripts/check-parity.mjs");
+  const { parityMap } = loadContracts();
+  assert.equal(requiredTools(parityMap).size, 326);
+  const group = parityMap.tools.find((t) => t.actions);
+  group.status = "planned";
+  assert.throws(() => requiredTools(parityMap), /Unfinished tool/);
+  group.status = "implemented";
+  const command = Object.values(group.actions)[0];
+  command.status = "planned";
+  assert.throws(() => requiredTools(parityMap), /Unfinished command/);
+  command.status = "implemented";
+  parityMap.snoopTools[0].status = "planned";
+  assert.throws(() => requiredTools(parityMap), /Unfinished tool/);
+});

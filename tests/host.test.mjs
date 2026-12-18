@@ -273,7 +273,9 @@ test("HTTP binds IPv4 loopback, separates credentials and reviews the exact prop
   const api = await serveLocal(d);
   t.after(() => api.close());
   assert.match(api.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+  await assert.rejects(hostClient(api.port, "x".repeat(44)), /provider_auth_expired/);
   const scoped = await hostClient(api.port, api.mcpToken);
+  assert.ok(scoped.list().some((tool) => tool.name === "fire"));
   const receipt = await scoped.submit("fire", { port: "A" });
   const path = "/v1/actions/" + receipt.id;
   const req = (path, token, params, headers = {}, method = params ? "POST" : "GET") =>
@@ -348,9 +350,9 @@ test("unified stdio advertises core, sends list changes and enforces schemas and
   assert.ok(!core.some((x) => x.name === "akai_send_note"));
   assert.deepEqual((await call("snoop_capabilities")).result.providers, {
     song: 12,
-    garageband: 85,
+    garageband: 94,
     akai: 44,
-    lmms: 176,
+    lmms: 175,
   });
   assert.equal((await call("snoop_search_tools", { query: "gb_search_freesound" })).total, 0);
   assert.equal((await call("snoop_enable_toolset", { toolset: "gb.network" })).isError, true);
@@ -438,6 +440,10 @@ test("worker environments never receive host credentials and network gates are h
   const d = host.dispatcher;
   const tools = new Map(d.list().map((t) => [t.name, t]));
   assert.ok(tools.has("gb_search_freesound"));
+  for (const name of ["lmms_dj_effects", "lmms_rearrange_audio", "gb_prepare_stem", "gb_build_band_file"])
+    assert.equal(tools.get(name).job, true, name);
+  for (const name of ["gb_list_sounds", "gb_list_smart_controls"]) assert.equal(tools.get(name).risk, "write", name);
+  assert.ok(!tools.has("lmms_render_vst3_stems"));
   assert.equal(tools.get("lmms_publish_to_r2").risk, "destructive");
   assert.ok(!tools.has("akai_send_din"));
   await assert.rejects(d.submit("akai_send_note", { port: "A", note: 60 }));
@@ -496,4 +502,66 @@ test("changing an otherwise valid manifest after review stops dispatch", async (
   assert.equal(receipt.state, "failed");
   assert.match(receipt.message, /source_manifest_changed/);
   assert.equal(opened, false);
+});
+
+test("a Software Control press creates a distinct reviewed transport proposal", async (t) => {
+  const played = [];
+  const { d } = await fixture(t, [
+    app("akai_listen_controls", "write", async () => ({
+      truncated: false,
+      actions: [{ action: "play" }, { action: "stop" }],
+    })),
+    app("gb_transport", "write", async (q) => played.push(q.action), { provider: "garageband", toolset: "gb.core" }),
+  ]);
+  const listener = await d.submit("akai_listen_controls", { dispatch: true });
+  assert.equal(listener.state, "awaiting_approval");
+  const { proposal } = await success(d, await d.approve(listener.id, listener.inputDigest));
+  assert.equal(proposal.operation, "gb_transport");
+  assert.equal(proposal.state, "awaiting_approval");
+  assert.deepEqual(played, []);
+  await d.approve(proposal.id, proposal.inputDigest);
+  assert.deepEqual(played, ["play"]);
+});
+
+test("only a completed numeric mismatch permits one independent rerender, with both attempts retained", async (t) => {
+  const { reconstruct } = await import("../packages/host/dist/transfers.js");
+  const dir = await folder(t);
+  const mix = join(dir, "mix.wav"),
+    stem = join(dir, "stem.wav");
+  const pcm = Buffer.alloc(48000 * 4, 4);
+  await writeFile(mix, wave(pcm));
+  pcm.writeInt16LE(0, pcm.length - 2);
+  await writeFile(stem, wave(pcm));
+  const verify = async () => {};
+  const incorrect = async () => ({ mix, stems: [stem] });
+  const recovered = await reconstruct(true, verify, (n) =>
+    n === 1 ? incorrect() : Promise.resolve({ mix, stems: [mix] }),
+  );
+  assert.deepEqual(
+    recovered.attempts.map((a) => a.check.verified),
+    [false, true],
+  );
+  const rejected = await reconstruct(true, verify, incorrect);
+  assert.equal(rejected.attempts.length, 2);
+  assert.equal(rejected.check.verified, false);
+  assert.equal((await reconstruct(false, verify, incorrect)).attempts.length, 1);
+  let calls = 0;
+  await assert.rejects(
+    reconstruct(true, verify, async () => {
+      calls++;
+      throw new Error("timeout");
+    }),
+    /timeout/,
+  );
+  assert.equal(calls, 1);
+  await assert.rejects(
+    reconstruct(
+      true,
+      async () => {
+        throw new Error("changed");
+      },
+      incorrect,
+    ),
+    /changed/,
+  );
 });

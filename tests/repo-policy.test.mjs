@@ -48,7 +48,7 @@ test("JavaScript workspaces keep exactly the dependencies their security review 
 const REVIEWED_TS_WORKSPACES = {
   "apps/studio": ["@fontsource-variable/dm-sans", "@tauri-apps/api", "lucide-react", "react", "react-dom"],
   "packages/models": ["@napi-rs/keyring", "zod"],
-  "packages/host": ["@snoop/models", "@snoop/akai-mcp", "@snoop/ax", "@snoop/garageband-mcp", "@snoop/lmms-mcp", "@snoop/midi", "@snoop/song", "@splitin/spiderman-contracts", "@splitin/spiderman-core", "@splitin/spiderman-store-sqlite", "@splitin/spiderman-vault", "zod"],
+  "packages/host": ["@snoop/models", "@snoop/akai-mcp", "@snoop/ax", "@snoop/garageband-mcp", "@snoop/lmms-mcp", "@snoop/midi", "@snoop/song", "@splitin/spiderman-contracts", "@splitin/spiderman-core", "@splitin/spiderman-provider-kit", "@splitin/spiderman-store-sqlite", "@splitin/spiderman-vault", "zod"],
   "packages/snoop-mcp": ["@modelcontextprotocol/server", "@snoop/host", "zod"],
   "packages/akai-mcp": ["@modelcontextprotocol/server", "@snoop/ax", "@snoop/midi", "@snoop/song", "@xmldom/xmldom", "midi-file", "zod"],
   "packages/garageband-mcp": ["@modelcontextprotocol/server", "@snoop/ax", "@snoop/midi", "@snoop/song", "@xmldom/xmldom", "zod"],

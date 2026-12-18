@@ -100,7 +100,7 @@
     "lmms.render": {
       "server": "snoop-lmms-mcp",
       "availability": "toolset",
-      "description": "Mastering, game audio, Fathom and theremin renders, configured VST3 stems."
+      "description": "Mastering, game audio, Fathom and theremin renders."
     },
     "lmms.atelier": {
       "server": "snoop-lmms-mcp",

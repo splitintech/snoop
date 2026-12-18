@@ -1,0 +1,12 @@
+{
+  "plugins": ["eslint", "typescript"],
+  "categories": { "correctness": "error" },
+  "rules": { "no-control-regex": "off", "no-unused-vars": ["error", { "ignoreRestSiblings": true }] },
+  "overrides": [
+    {
+      "files": ["packages/lmms-mcp/**/*.mjs"],
+      "rules": { "no-unused-vars": "off", "no-constant-condition": "off", "no-unused-expressions": "off" }
+    }
+  ],
+  "ignorePatterns": ["**/derived/**", "**/dist/**", "**/target/**", "**/runtime/**", "**/node_modules/**"]
+}
