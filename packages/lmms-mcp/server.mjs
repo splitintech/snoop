@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+// Snoop's fork of SarutobiSasuke8/lmms-mcp (MIT), moved to MCP SDK v2. Tools register here under
+// their upstream names; snoop/registry.mjs serves them as lmms_<name>. See packages/lmms-mcp/SNOOP.md.
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
 import { z } from 'zod';
 import { execFile } from 'node:child_process';
@@ -12,7 +13,6 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { deflateSync, gunzipSync, inflateSync } from 'node:zlib';
 import midiPackage from '@tonejs/midi';
-import { createConnection } from 'node:net';
 import { renderFathom } from './fathom.mjs';
 import { generationStore } from './tools/generations.mjs';
 import { composerProfiles, composeProfile, describeProfile } from './composers.mjs';
@@ -21,15 +21,19 @@ import * as dsp from './audio.mjs';
 import { expandPattern, parseChord, voiceChord, bassNote, chordQualities } from './music.mjs';
 import { effectTypes, resolveParams, describeEffects } from './effects.mjs';
 import { lmmsDataDirectory, renderTimeoutMs, vst3SetupText, noteMapKey, checkNoteMap } from './tools/vst3-linux.mjs';
+import { lmmsExecutable, lmmsPluginDirectory, workspaceRoot } from './snoop/config.mjs';
+import { serializeProject, toLegacy } from './snoop/dialect.mjs';
+import * as lmmsCli from './snoop/lmms-cli.mjs';
+import { bridgeCall, bridgeStatus } from './snoop/live.mjs';
+import { createRegistry } from './snoop/registry.mjs';
 
 const run = promisify(execFile);
-const root = path.resolve(process.env.LMMS_WORKSPACE ?? process.cwd());
-const lmms = process.env.LMMS_EXECUTABLE ??
-  (process.platform === 'win32' ? 'C:/Program Files/LMMS/lmms.exe' : 'lmms');
+const root = workspaceRoot();
+const lmms = lmmsExecutable();
 const dataDirectory = lmmsDataDirectory(lmms);
 const presets = path.resolve(process.env.LMMS_PRESETS ?? path.join(dataDirectory, 'presets'));
 const samplesDirectory = path.resolve(process.env.LMMS_SAMPLES ?? path.join(dataDirectory, 'samples'));
-const pluginDirectory = path.resolve(process.env.LMMS_PLUGINS ?? path.join(path.dirname(lmms), 'plugins'));
+const pluginDirectory = lmmsPluginDirectory(lmms);
 const ffmpeg = process.env.LMMS_FFMPEG ?? 'ffmpeg';
 const instructions = [
   'LMMS MCP composes, edits, analyses and exports editable game audio using saved LMMS projects.',
@@ -37,7 +41,8 @@ const instructions = [
   'For a musical brief, list_composer_profiles and create_composer_sketch or create_project. Search and audition sounds with search_sounds and preview_sound.',
   'Edit and mix with apply_edits. Render before delivery, inspect levels and the loop seam with analyze_audio, then use export_game_audio for loops, layers and stingers.',
   'Preserve the editable MMP or MMPZ and its referenced samples. A beat is 48 ticks and a 4/4 bar is 192 ticks. Project bars start at zero.',
-  'Stock LMMS handles saved projects. Fathom rendering and Windows live control require optional local components.',
+  'Stock LMMS handles saved projects. Every edit writes a new project file; the input is never overwritten. Projects saved by LMMS 1.3 are read and written back in the 1.3 layout.',
+  'Fathom rendering needs an optional local component, and live control of the open LMMS window needs the snoop-lmms-bridge plugin (live tools report when it is missing).',
   'Use list_external_tools to discover optional VST3 instruments and related setup instructions.',
   'Arrangement rules: give every track a role (drums, bass, harmony, lead, counter, texture or fx). One lead melody at a time, with at most one counter-melody under it. Bass and harmony support the lead and stay out of its register. Build sections by repeating and varying one motif, and leave space.',
 ].join(' ');
@@ -58,7 +63,8 @@ async function runChecks(list, doc, project, strict) {
   return { arrangement };
 }
 const strictChecks = z.boolean().default(false).describe('Stop with an error, writing nothing, when an arrangement check reports an error.');
-const server = new McpServer({ name: 'lmms-project-tools', version: '0.9.1' }, { instructions });
+// Tool definitions, in registration order. snoop/registry.mjs turns them into an MCP server.
+const definitions = [];
 const projectName = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}\.mmpz?$/i);
 const compressed = name => name.toLowerCase().endsWith('.mmpz');
 const maxProjectBytes = 32 * 1024 * 1024;
@@ -147,20 +153,34 @@ function parse(source) {
   if (doc.documentElement.tagName !== 'lmms-project') throw new Error('Expected an LMMS project');
   return doc;
 }
+// A project saved by LMMS 1.3 is converted to the 1.2 layout this engine edits; serialize()
+// writes it back in the layout it came in (snoop/dialect.mjs).
+const sourceFiles = new WeakMap(); // document -> the file it was loaded from
+const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase(); // APFS ignores case
 async function load(project) {
   const filePath = path.join(root, project);
   const info = await lstat(filePath);
   if (!info.isFile() || info.size > maxProjectBytes) throw new Error('Expected a regular project file up to 32 MiB');
   const file = await readFile(filePath);
   if (file.length > maxProjectBytes) throw new Error('Project exceeds 32 MiB');
-  if (!compressed(project)) return parse(file.toString('utf8'));
-  if (file.length < 5 || file.readUInt32BE(0) > maxProjectBytes) throw new Error('Invalid compressed project size');
-  const source = inflateSync(file.subarray(4), { maxOutputLength: maxProjectBytes });
-  if (source.length !== file.readUInt32BE(0)) throw new Error('Compressed project size mismatch');
-  return parse(source.toString('utf8'));
+  let doc;
+  if (!compressed(project)) doc = parse(file.toString('utf8'));
+  else {
+    if (file.length < 5 || file.readUInt32BE(0) > maxProjectBytes) throw new Error('Invalid compressed project size');
+    const source = inflateSync(file.subarray(4), { maxOutputLength: maxProjectBytes });
+    if (source.length !== file.readUInt32BE(0)) throw new Error('Compressed project size mismatch');
+    doc = parse(source.toString('utf8'));
+  }
+  toLegacy(doc);
+  sourceFiles.set(doc, filePath);
+  return doc;
 }
+const serialize = doc => serializeProject(doc, { serialize: d => xml.serializeToString(d), clone: d => parse(xml.serializeToString(d)) });
 async function save(doc, output, overwrite = false) {
-  const source = Buffer.from(xml.serializeToString(doc), 'utf8');
+  if (sourceFiles.has(doc) && samePath(sourceFiles.get(doc), path.join(root, output))) {
+    throw new Error('output must be a new file name: Snoop never overwrites the project it reads');
+  }
+  const source = Buffer.from(serialize(doc), 'utf8');
   if (source.length > maxProjectBytes) throw new Error('Project exceeds 32 MiB');
   let file = source;
   if (compressed(output)) {
@@ -290,8 +310,8 @@ const generations = generationStore(root, {
 
 const imagesKey = Symbol('images');
 const explain = error => error?.issues ? error.issues.map(issue => [issue.path.join('.'), issue.message].filter(Boolean).join(': ')).join('; ') : error.message;
-function tool(name, description, inputSchema, handler) {
-  server.registerTool(name, { description, inputSchema }, async args => {
+function tool(name, description, inputSchema, handler, { rewriteOutput = false } = {}) {
+  definitions.push({ name, description, inputSchema, rewriteOutput, handler: async args => {
     try {
       const result = await handler(args);
       let catalogue = {};
@@ -307,7 +327,13 @@ function tool(name, description, inputSchema, handler) {
     } catch (error) {
       return { isError: true, content: [{ type: 'text', text: explain(error) }] };
     }
-  });
+  } });
+}
+// Snoop never overwrites the project an edit reads.
+function distinctOutput(project, output) {
+  if (samePath(path.join(root, project), path.join(root, output))) {
+    throw new Error('output must be a new file name: Snoop never overwrites the project it reads');
+  }
 }
 // An edit is a change to a loaded project. Each one is a tool of its own and a step for apply_edits.
 const edits = {};
@@ -315,6 +341,7 @@ function edit(name, description, schema, apply, { checked = false } = {}) {
   edits[name] = { schema: z.object(schema), apply, description };
   tool(name, description + ' Writes a new project copy.', { project: projectName, output: projectName, ...schema, ...(checked ? { strict: strictChecks } : {}) },
     async ({ project, output, strict, ...args }) => {
+      distinctOutput(project, output);
       const doc = await load(project);
       const extra = await apply(doc, args);
       const checks = checked ? await runChecks(postSave, doc, output, strict) : {};
@@ -355,11 +382,11 @@ tool('list_external_tools', 'Discover optional renderer dependencies, VST3 instr
     otherTools: [
       { name: 'FFmpeg', use: 'OGG export', env: 'LMMS_FFMPEG', url: 'https://ffmpeg.org/download.html' },
       { name: 'Fathom Synth', use: 'Optional synth worklet', env: 'LMMS_FATHOM_WORKLET' },
-      { name: 'LMMS Agent Bridge', use: 'Optional live editing on Windows', env: 'LMMS_LIVE_PIPE', url: 'https://github.com/Jx9x/lmms-mcp-bridge' },
+      { name: 'snoop-lmms-bridge', use: 'Live editing of the project open in LMMS (Phase 7, from Jx9x/lmms-mcp-bridge)', env: 'SNOOP_LMMS_BRIDGE_SOCKET' },
       { name: 'FluidSynth', use: 'SF2/SF3 MIDI render via render_soundfont. Set LMMS_FLUIDSYNTH or have fluidsynth on PATH. See docs/soundfont.md.', url: 'https://github.com/FluidSynth/fluidsynth/releases' },
     ],
     setup: vst3SetupText() };
-});
+}, { rewriteOutput: true });
 tool('render_vst3_stems', 'Render named tracks from an editable format 1 MIDI export with configured VST3 instruments, up to 10 minutes, with an optional EQ, width, reverb and acoustic space (room, hall, church or cathedral) per track. Return aligned stereo WAVs, a mix and a reproducible assignment manifest. Leave a few seconds after the last note for the release and reverb tail.', {
   midi: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}\.mid$/i),
   outputDirectory: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/i),
@@ -461,7 +488,7 @@ tool('get_started', 'Read the LMMS MCP workflow and discover the local setup bef
   setup: {
     lmmsExecutable: lmms,
     fathomConfigured: Boolean(process.env.LMMS_FATHOM_WORKLET && existsSync(process.env.LMMS_FATHOM_WORKLET)),
-    liveToolsEnabled: process.platform === 'win32' && /^[a-zA-Z0-9_-]+$/.test(process.env.LMMS_LIVE_PIPE ?? ''),
+    liveBridge: bridgeStatus(),
     vst3PythonConfigured: Boolean(process.env.LMMS_VST3_PYTHON),
   },
   workflows: {
@@ -471,7 +498,7 @@ tool('get_started', 'Read the LMMS MCP workflow and discover the local setup bef
     deliver: ['export_game_audio', 'render_stems', 'export_midi', 'export_one_shots'],
     external: ['list_external_tools', 'render_vst3_stems'],
   },
-}));
+}), { rewriteOutput: true });
 tool('list_composer_profiles', 'Find composer studies by name, musical technique or game use.', {
   query: z.string().max(120).default(''),
 }, async ({ query }) => {
@@ -785,17 +812,17 @@ async function renderDoc(doc, { loop = true, prepared = false } = {}) {
   const temp = await mkdtemp(path.join(root, '.render-'));
   try {
     const project = path.join(temp, 'render.mmp'), rendered = path.join(temp, 'render.wav');
-    await writeFile(project, xml.serializeToString(copy));
+    // The project is written in its own layout (1.2 or 1.3), so LMMS never upgrades it twice.
+    await writeFile(project, serialize(copy));
     const remaining = nightlyDeadline === null ? Infinity : nightlyDeadline - Date.now();
     if (remaining <= 0) throw new Error('Recipe time budget exceeded');
     const timeout = Math.min(seconds * 1000, remaining);
     try {
-      await run(lmms, ['render', project, '-s', '48000', '-f', 'wav', ...(loop ? ['-l'] : []), '-o', rendered],
-        { cwd: root, timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+      // lmms-cli always passes -o with a fresh path: LMMS 1.3 overwrites the project without it.
+      await lmmsCli.render({ lmms, project, output: rendered, sampleRate: 48000, format: 'wav', loop, cwd: root, timeoutMs: timeout });
     } catch (error) {
       if (error.killed && timeout === remaining) throw new Error('Recipe time budget exceeded');
-      if (error.killed) throw new Error(`LMMS did not finish rendering within ${seconds} seconds. Set LMMS_RENDER_TIMEOUT_SECONDS to allow longer.`);
-      throw new Error(error.code === 'ENOENT' ? `LMMS was not found at ${lmms}. Set LMMS_EXECUTABLE.` : 'LMMS render failed: ' + String(error.message).split('\n')[0]);
+      throw new Error(error.message);
     }
     return await readFile(rendered);
   } finally {
@@ -812,13 +839,15 @@ async function pool(items, limit, work) {
 }
 const parallelRenders = Math.max(1, Math.min(4, Number(process.env.LMMS_PARALLEL_RENDERS) || 3));
 let ffmpegFound;
+// OGG needs ffmpeg built with libvorbis; some builds (recent Homebrew ffmpeg among them) leave it out.
 async function hasFfmpeg() {
-  ffmpegFound ??= run(ffmpeg, ['-version'], { windowsHide: true }).then(() => true, () => false);
+  ffmpegFound ??= run(ffmpeg, ['-hide_banner', '-encoders'], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 })
+    .then(({ stdout }) => /\slibvorbis\s/.test(stdout), () => false);
   return ffmpegFound;
 }
 async function writeAudio(file, wav, overwrite = false) {
   if (!file.toLowerCase().endsWith('.ogg')) return writeFile(file, wav, { flag: overwrite ? 'w' : 'wx' });
-  if (!(await hasFfmpeg())) throw new Error('OGG output needs ffmpeg. Install it or set LMMS_FFMPEG to its path.');
+  if (!(await hasFfmpeg())) throw new Error('OGG output needs ffmpeg with the libvorbis encoder. Install such a build or set LMMS_FFMPEG to its path; WAV output works without it.');
   if (existsSync(file)) throw new Error('Output already exists');
   const temp = await mkdtemp(path.join(root, '.encode-'));
   try {
@@ -1679,12 +1708,19 @@ const toolContext = {
 };
 const toolModules = (await readdir(new URL('./tools/', import.meta.url)).catch(() => [])).filter(name => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).sort();
 for (const file of toolModules) await (await import(new URL('./tools/' + file, import.meta.url))).register(toolContext);
+// Snoop-written modules (ZipseLu ports and others) register the same way, before apply_edits collects the edits.
+const snoopContext = { ...toolContext, lmms, lmmsCli, serialize, samplesDirectory, presets, pluginDirectory, dataDirectory, distinctOutput };
+const snoopModules = (await readdir(new URL('./snoop/tools/', import.meta.url)).catch(() => [])).filter(name => name.endsWith('.mjs') && !name.endsWith('.test.mjs')).sort();
+for (const file of snoopModules) await (await import(new URL('./snoop/tools/' + file, import.meta.url))).register(snoopContext);
 tool('apply_edits', 'Apply many edits to one project and save once. Use this for mixing passes and arrangement changes instead of one file per change. If any edit fails, nothing is written. Ops: ' + Object.keys(edits).join(', ') + '. Each edit takes the same arguments as the tool of that name, without project and output.', {
   project: projectName, output: projectName,
-  overwrite: z.boolean().default(false).describe('Allow replacing an existing output, including the source project itself.'),
-  edits: z.array(z.object({ op: z.enum(Object.keys(edits)), args: z.record(z.string(), z.any()).default({}) })).min(1).max(400),
+  overwrite: z.boolean().default(false).describe('Allow replacing an existing output file. The source project itself is never replaced.'),
+  edits: z.array(z.object({ op: z.enum([...Object.keys(edits), ...Object.keys(edits).map(name => 'lmms_' + name)]), args: z.record(z.string(), z.any()).default({}) })).min(1).max(400),
   strict: strictChecks,
-}, async ({ project, output, overwrite, edits: steps, strict }) => {
+}, async ({ project, output, overwrite, edits: requested, strict }) => {
+  distinctOutput(project, output);
+  // Ops may be given as the bare edit name or as the lmms_ tool name.
+  const steps = requested.map(step => ({ ...step, op: step.op.replace(/^lmms_/, '') }));
   const doc = await load(project);
   const results = [];
   for (const [index, { op, args }] of steps.entries()) {
@@ -1726,7 +1762,7 @@ tool('export_game_audio', 'Export a song for a game engine in one call: a seamle
   const info = songInfo(doc);
   if (!info.staticTempo) throw new Error('Game export needs a static tempo');
   if (introBars !== undefined && introBars >= info.lengthBars) throw new Error('introBars must be shorter than the song');
-  if (ogg && !(await hasFfmpeg())) throw new Error('OGG output needs ffmpeg. Install it or set LMMS_FFMPEG.');
+  if (ogg && !(await hasFfmpeg())) throw new Error('OGG output needs ffmpeg with the libvorbis encoder. Install such a build or set LMMS_FFMPEG; WAV output works without it.');
   const all = tracks(doc);
   const audible = all.map((t, index) => ({ t, index })).filter(({ t }) => !isControl(t) && t.getAttribute('muted') !== '1');
   const layerSets = layers.map(layer => new Set(layer.tracks.map(trackName => {
@@ -1896,36 +1932,10 @@ tool('export_midi', 'Export instrument patterns and arranged Beat/Bassline clips
   await writeFile(path.join(root, output), midi.toArray(), { flag: 'wx' });
   return { file: output, pitchMode, tracks: midi.tracks.map(track => ({ name: track.name, notes: track.notes.length })) };
 });
-const livePipe = process.env.LMMS_LIVE_PIPE;
-if (process.platform === 'win32' && livePipe && /^[a-zA-Z0-9_-]+$/.test(livePipe)) {
-  function bridgeCall(command, args = {}) {
-    const request = JSON.stringify({ cmd: command, args }) + '\n';
-    if (Buffer.byteLength(request) > 65536) throw new Error('Live command exceeds the bridge request limit');
-    return new Promise((resolve, reject) => {
-      const socket = createConnection('\\\\.\\pipe\\' + livePipe);
-      let response = '';
-      socket.setEncoding('utf8');
-      socket.setTimeout(5000, () => socket.destroy(new Error('LMMS live bridge timed out')));
-      socket.on('error', reject);
-      socket.on('end', () => reject(new Error('LMMS live bridge disconnected before it replied')));
-      socket.on('connect', () => socket.write(request));
-      socket.on('data', chunk => {
-        response += chunk;
-        if (response.length > 16 * 1024 * 1024) return socket.destroy(new Error('LMMS live response is too large'));
-        const end = response.indexOf('\n');
-        if (end < 0) return;
-        socket.destroy();
-        try {
-          const result = JSON.parse(response.slice(0, end));
-          if (result.ok !== true) throw new Error(result.error ?? result.message ?? 'LMMS rejected transport');
-          resolve(result);
-        } catch (error) {
-          reject(error);
-        }
-      });
-    });
-  }
-  tool('live_transport', 'Control playback in the open LMMS session using a separately installed LMMS Agent Bridge.', {
+// Live tools edit the project open in the LMMS window through the snoop-lmms-bridge plugin
+// (snoop/live.mjs). They are always listed; without the bridge they explain what is missing.
+{
+  tool('live_transport', 'Control playback in the open LMMS session through the snoop-lmms-bridge plugin.', {
     action: z.enum(['play', 'pause', 'stop', 'seek']), position: z.number().int().nonnegative().optional(),
   }, async args => {
     if ((args.action === 'seek') !== (args.position !== undefined)) throw new Error('Provide position only for seek');
@@ -2018,4 +2028,9 @@ if (process.platform === 'win32' && livePipe && /^[a-zA-Z0-9_-]+$/.test(livePipe
     ...clip, points, mode: z.enum(['replace', 'upsert']).optional(), progression,
   }, async args => bridgeCall('set_automation_points', args));
 }
-await server.connect(new StdioServerTransport());
+
+// ---------- MCP server ----------
+export const engine = { definitions, edits, instructions, toolContext };
+export const registry = createRegistry({ definitions, instructions, serverName: 'snoop-lmms-mcp', version: '0.0.0' });
+export const createServer = () => registry.createServer();
+if (import.meta.main) serveStdio(() => createServer());

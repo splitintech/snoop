@@ -3,8 +3,8 @@ import { copyFile, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from './snoop/test-client.mjs';
+import { StdioClientTransport } from './snoop/test-client.mjs';
 import midiPackage from '@tonejs/midi';
 
 const workspace = await mkdtemp(path.join(tmpdir(), 'lmms-export-check-'));

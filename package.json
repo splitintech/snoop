@@ -26,7 +26,8 @@
   "workspaces": [
     "packages/song",
     "packages/midi",
-    "packages/ax"
+    "packages/ax",
+    "packages/lmms-mcp"
   ],
   "devDependencies": {
     "@types/node": "^24.0.0",

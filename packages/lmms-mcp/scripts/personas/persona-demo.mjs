@@ -11,9 +11,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildCue, cuePersonas, cueProject } from './persona-cues.mjs';
 import { articulationContrast, measureWav } from './persona-measure.mjs';
 import { getPersona } from '../../tools/personas.mjs';
+import { lmmsExecutable } from '../../snoop/config.mjs';
 
 export function lmmsAvailable(env = process.env) {
-  const executable = env.LMMS_EXECUTABLE ?? (process.platform === 'win32' ? 'C:/Program Files/LMMS/lmms.exe' : 'lmms');
+  const executable = lmmsExecutable(env);
   if (path.isAbsolute(executable)) return existsSync(executable);
   const windows = process.platform === 'win32';
   const result = spawnSync(windows ? 'where.exe' : '/bin/sh',
@@ -30,8 +31,7 @@ export function sampledRequirements(env = process.env) {
 }
 
 async function connect(workspace, env) {
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const { StdioClientTransport } = await import('@modelcontextprotocol/sdk/client/stdio.js');
+  const { Client, StdioClientTransport } = await import('../../snoop/test-client.mjs');
   const client = new Client({ name: 'lmms-mcp-persona-demo', version: '0.1.0' });
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('../../server.mjs', import.meta.url))], env: { ...env, LMMS_WORKSPACE: workspace } }));
   const call = async (name, args) => {
