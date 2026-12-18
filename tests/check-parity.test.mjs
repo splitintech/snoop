@@ -12,8 +12,8 @@ test("the committed contracts match the upstream code in this repository", () =>
   const { errors, summary } = checkParity(loadContracts());
   assert.deepEqual(errors, []);
   assert.equal(summary.upstreams, 8);
-  assert.equal(summary.upstreamTools, 342);
-  assert.equal(summary.mapped + summary.excluded, 342);
+  assert.equal(summary.upstreamTools, 366);
+  assert.equal(summary.mapped + summary.excluded, 366);
 });
 
 test("each extractor finds tool names in its upstream's style", () => {
