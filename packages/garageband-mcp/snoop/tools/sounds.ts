@@ -1,9 +1,10 @@
 // gb.sounds: the Library (browse, choose, search) and Smart Controls.
 // Built on yuta-ron/garageband-mcp src/index.ts at 3f2e8c80dee073b4aac0efeb0fb921d23f0c389b (MIT) and
 // visualfart/garageband-mcp src/tools/{tracks,mix}.ts at 832e59fbf7738a69da63c415b8bd77ba874f359f (MIT).
+import { patches, patchFields } from "../gb/inventory.js";
 import * as z from "zod/v4";
 import type { Context } from "../context.js";
-import { requireProject } from "../gb/state.js";
+import { requireNoDialog, requireProject } from "../gb/state.js";
 import { defineTool, type ToolDefinition } from "../registry.js";
 import { soundPath, trackNumber } from "../schemas.js";
 
@@ -13,15 +14,19 @@ export function soundTools(ctx: Context): ToolDefinition[] {
     defineTool({
       name: "gb_list_sounds",
       description:
-        "List GarageBand's Library for a track of the open project: the categories, or what is inside one. Entries marked category open by adding " +
+        "Set inventory=true to scan local patches without a project. Otherwise list GarageBand's Library for a track of the open project: the categories, or what is inside one. Entries marked category open by adding " +
         "them to path; the rest are sounds. Sounds marked needsDownload are not installed. Selects the track.",
       input: z.object({
-        track: trackNumber,
+        ...patchFields, inventory:z.boolean().default(false), track: trackNumber.optional(),
         path: z.array(z.string()).optional().describe('Such as ["Synthesizer", "Pad"]. Omit for the top level'),
       }),
       risk: "read",
       ui: true,
-      handler: async ({ track, path }) => gb.listSounds(track, path ?? []),
+      handler: async q => {
+        if(q.inventory) return patches(q);
+        if(!q.track) throw new Error("Supply track or inventory=true.");
+        return gb.listSounds(q.track,q.path??[]);
+      },
     }),
 
     defineTool({
@@ -39,10 +44,20 @@ export function soundTools(ctx: Context): ToolDefinition[] {
       risk: "write",
       ui: true,
       handler: async ({ track, path, search, choose }) => {
+        await requireNoDialog(ctx);
         if (path) return gb.setSound(track, path);
         if (!search) throw new Error("Give a Library path or search words.");
         await requireProject(ctx);
-        return ctx.helper.call("snoop.findSound", { track, query: search, choose: choose ?? search });
+        if (choose) {
+          const hits = z.object({ results: z.array(z.object({
+            name: z.string(), category: z.boolean().optional(), needsDownload: z.boolean().optional(),
+          })) }).parse(await ctx.helper.call("snoop.findSound", { track, query: search }));
+          const matches = hits.results.filter(r => !r.category && r.name.toLowerCase() === choose.toLowerCase());
+          if (matches.length !== 1 || matches[0]?.needsDownload)
+            throw new Error("Expected exactly one installed sound with that name. Check the Library.");
+          await requireNoDialog(ctx);
+        }
+        return ctx.helper.call("snoop.findSound", { track, query: search, choose: choose ?? search, ...(choose ? { exact: true } : {}) });
       },
     }),
 

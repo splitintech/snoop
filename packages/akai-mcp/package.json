@@ -1,0 +1,35 @@
+{
+  "name": "@snoop/akai-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MIDI capture, performance, MPK mini IV and MPC Beats tools for Snoop",
+  "license": "MIT",
+  "type": "module",
+  "os": [
+    "darwin"
+  ],
+  "engines": {
+    "node": ">=24.13.0 <25"
+  },
+  "bin": {
+    "snoop-akai-mcp": "dist/snoop/server.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/snoop/index.d.ts",
+      "import": "./dist/snoop/index.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test ../../tests/akai.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "@snoop/ax": "0.0.0",
+    "@snoop/midi": "0.0.0",
+    "@snoop/song": "0.0.0",
+    "@xmldom/xmldom": "0.9.12",
+    "zod": "^4.6.7",
+    "midi-file": "^1.2.4"
+  }
+}

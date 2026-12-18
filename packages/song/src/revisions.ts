@@ -19,7 +19,7 @@ export const ManifestSchema = z.object({
   parent: z.number().int().min(1).nullable(),
   createdAt: z.iso.datetime(),
   note: z.string().max(2000).optional(),
-  files: z.array(z.object({ path: z.string(), sha256: Sha256, bytes: z.number().int().min(0) })),
+  files: z.array(z.object({ path: RelativePath, sha256: Sha256, bytes: z.number().int().min(0) })),
   parts: z.array(
     z.object({ id: Slug, state: PartStateSchema, file: RelativePath.optional(), detail: z.string().max(500).optional() }),
   ),
@@ -36,6 +36,8 @@ export interface NewRevision {
   files?: RevisionFile[];
   /** Defaults to the latest existing revision, or none for the first. */
   parent?: number | null;
+  /** Compare and append. Pass null to require a new song. */
+  expectedLatest?: number | null;
   note?: string;
   /** Mark parts missing, for example a GarageBand track whose export failed. */
   missing?: Record<string, string>;
@@ -147,7 +149,11 @@ export async function createRevision(input: NewRevision): Promise<Revision> {
     const parent = input.parent !== undefined ? input.parent : await latestRevision(input.songsDir, song.id);
 
     for (let attempt = 0; attempt < 20; attempt++) {
-      const number = ((await latestRevision(input.songsDir, song.id)) ?? 0) + 1;
+      const latest = await latestRevision(input.songsDir, song.id);
+      if (input.expectedLatest !== undefined && latest !== input.expectedLatest) {
+        throw new RevisionError("invalid", "Stale revision. Inspect the latest song and plan again.");
+      }
+      const number = (latest ?? 0) + 1;
       const manifest: Manifest = {
         schema: MANIFEST_SCHEMA,
         song: song.id,

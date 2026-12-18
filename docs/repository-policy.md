@@ -40,3 +40,7 @@ Snoop's own changes to upstream code go in Snoop's packages, not in the subtree 
 | jeffwoods/mpc-mcp | `f8fbd594128842f7159476d1f1fda0d94a1646f9` |
 | simply-audio/droplets | `e2cb7ebebab8edce46399e33a16819379b0ce81d` |
 | splitintech/spiderman | `e1aba2b728db3d1321365f793fdce272d4b00e8e` (vendored tarballs) |
+
+## Optional LMMS plugin
+
+Keep the [Jx9x port](../bridges/lmms-bridge/README.md) and its licence under `bridges/lmms-bridge`. Its baseline is `5e6f57b1c3dc63c3330b559633b2a565a3557ceb`. Record upstream revisions and adapted files there and in [third-party notices](../THIRD_PARTY_NOTICES.md). Keep native builds, dependency archives and extracted headers in the ignored build directory. The plugin loads into LMMS and communicates with the MIT server only by local socket. Legal review is required before binary distribution.

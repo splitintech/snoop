@@ -46,7 +46,12 @@ test("JavaScript workspaces keep exactly the dependencies their security review 
 // TypeScript workspaces built on upstream code keep the dependencies their security review approved
 // (docs/security-review.md).
 const REVIEWED_TS_WORKSPACES = {
-  "packages/garageband-mcp": ["@modelcontextprotocol/server", "@snoop/ax", "@snoop/midi", "zod"],
+  "apps/studio": ["@fontsource-variable/dm-sans", "@tauri-apps/api", "lucide-react", "react", "react-dom"],
+  "packages/models": ["@napi-rs/keyring", "zod"],
+  "packages/host": ["@snoop/models", "@snoop/akai-mcp", "@snoop/ax", "@snoop/garageband-mcp", "@snoop/lmms-mcp", "@snoop/midi", "@snoop/song", "@splitin/spiderman-contracts", "@splitin/spiderman-core", "@splitin/spiderman-store-sqlite", "@splitin/spiderman-vault", "zod"],
+  "packages/snoop-mcp": ["@modelcontextprotocol/server", "@snoop/host", "zod"],
+  "packages/akai-mcp": ["@modelcontextprotocol/server", "@snoop/ax", "@snoop/midi", "@snoop/song", "@xmldom/xmldom", "midi-file", "zod"],
+  "packages/garageband-mcp": ["@modelcontextprotocol/server", "@snoop/ax", "@snoop/midi", "@snoop/song", "@xmldom/xmldom", "zod"],
 };
 
 test("TypeScript workspaces built on upstream code keep exactly the dependencies their review approved", () => {
@@ -65,9 +70,8 @@ test("the GarageBand server never compiles Swift on the user's machine", () => {
   assert.match(readFileSync(join(root, "scripts/build-helper.mjs"), "utf8"), /"garageband-mcp", "native", "helper\.swift"/);
 });
 
-test("upstream subtrees that have not passed the security review are not workspaces", () => {
-  const { workspaces } = json("package.json");
-  for (const upstream of ["packages/akai-mcp"]) {
-    assert.ok(!workspaces.includes(upstream), upstream);
-  }
+test("the Akai workspace compiles only Snoop TypeScript and keeps upstream reference files out of the runtime", () => {
+  assert.deepEqual(json("packages/akai-mcp/tsconfig.json").include, ["snoop"]);
+  assert.deepEqual(json("packages/akai-mcp/package.json").bin, {"snoop-akai-mcp":"dist/snoop/server.js"});
+  assert.ok(json("package.json").workspaces.every(name => !name.includes("/derived/")));
 });

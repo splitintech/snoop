@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { McpServer, type ToolAnnotations } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
+import { AxError, ScriptError } from "@snoop/ax";
 import { withLock } from "../src/lock.js";
 import { flag } from "./config.js";
 
@@ -15,7 +16,9 @@ interface ToolsetFile {
   tools: Record<string, string>;
 }
 
-export const TOOLSETS: ToolsetFile = JSON.parse(readFileSync(new URL("../../snoop/toolsets.json", import.meta.url), "utf8"));
+export const TOOLSETS: ToolsetFile = JSON.parse(
+  readFileSync(new URL("../../snoop/toolsets.json", import.meta.url), "utf8"),
+);
 
 /** How a tool affects the user's work; maps to Spiderman's risk levels in Phase 5. */
 export type Risk = "read" | "draft" | "write" | "destructive";
@@ -89,6 +92,10 @@ function toContent(value: unknown): Content[] {
 }
 
 export interface Registry {
+  bindings: (ToolDefinition & {
+    toolset: string;
+    invoke(args: unknown): Promise<{ content: Content[]; isError?: boolean }>;
+  })[];
   tools: { name: string; toolset: string; risk: Risk; ui: boolean; description: string }[];
   hidden: { name: string; toolset: string }[];
   createServer(): McpServer;
@@ -108,16 +115,45 @@ export function createRegistry(options: {
     seen.add(definition.name);
     const toolset = TOOLSETS.tools[definition.name];
     if (!toolset) {
-      throw new Error(`${definition.name} has no toolset. Map it in contracts/parity-map.json and run npm run generate:catalogue.`);
+      throw new Error(
+        `${definition.name} has no toolset. Map it in contracts/parity-map.json and run npm run generate:catalogue.`,
+      );
     }
     return { ...definition, toolset };
   });
   const allowed = toolsetPolicy(env);
   const enabled = all.filter((tool) => allowed(tool.toolset));
 
+  const bindings = enabled.map((tool) => ({
+    ...tool,
+    invoke: async (args: unknown) => {
+      try {
+        const run = () => (tool.handler as (a: unknown) => Promise<unknown>)(args);
+        const value = tool.ui ? await lock(run) : await run();
+        return { content: toContent(value) };
+      } catch (error) {
+        const uncertain =
+          error instanceof AxError
+            ? error.uncertain
+            : tool.risk !== "read" &&
+              ((error instanceof ScriptError && error.code === "timeout") ||
+                (error instanceof Error && /did not respond in time/.test(error.message)));
+        const prefix = uncertain
+          ? "uncertain: inspect GarageBand before retrying. "
+          : error instanceof AxError
+            ? error.code + ": "
+            : "";
+        return {
+          isError: true,
+          content: [{ type: "text" as const, text: prefix + (error instanceof Error ? error.message : String(error)) }],
+        };
+      }
+    },
+  }));
+
   function createServer(): McpServer {
     const server = new McpServer({ name: "snoop-garageband", version }, { instructions });
-    for (const tool of enabled) {
+    for (const tool of bindings) {
       server.registerTool(
         tool.name,
         {
@@ -131,22 +167,21 @@ export function createRegistry(options: {
             ...(tool.escalate ? { "snoop/riskWhen": { argument: tool.escalate.when, risk: tool.escalate.risk } } : {}),
           },
         },
-        async (args: unknown) => {
-          try {
-            const run = () => (tool.handler as (a: unknown) => Promise<unknown>)(args);
-            const value = tool.ui ? await lock(run) : await run();
-            return { content: toContent(value) };
-          } catch (error) {
-            return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }] };
-          }
-        },
+        tool.invoke,
       );
     }
     return server;
   }
 
   return {
-    tools: enabled.map((tool) => ({ name: tool.name, toolset: tool.toolset, risk: tool.risk, ui: Boolean(tool.ui), description: tool.description })),
+    bindings,
+    tools: enabled.map((tool) => ({
+      name: tool.name,
+      toolset: tool.toolset,
+      risk: tool.risk,
+      ui: Boolean(tool.ui),
+      description: tool.description,
+    })),
     hidden: all.filter((tool) => !allowed(tool.toolset)).map((tool) => ({ name: tool.name, toolset: tool.toolset })),
     createServer,
   };

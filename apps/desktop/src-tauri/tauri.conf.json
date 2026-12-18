@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Snoop",
+  "version": "0.0.0",
+  "identifier": "com.splitin.snoop",
+  "build": {
+    "beforeDevCommand": "npm run studio:dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "frontendDist": "../../studio/dist"
+  },
+  "app": {
+    "windows": [
+      { "title": "Snoop", "width": 1260, "height": 826, "minWidth": 830, "minHeight": 610, "dragDropEnabled": false }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "category": "Music",
+    "shortDescription": "Create and revise music in a local Snoop workspace",
+    "icon": ["icons/icon.icns", "icons/icon.png"],
+    "macOS": {
+      "minimumSystemVersion": "27.0",
+      "signingIdentity": "-",
+      "hardenedRuntime": false,
+      "entitlements": "Entitlements.plist"
+    }
+  }
+}

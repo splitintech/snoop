@@ -58,7 +58,7 @@ Checked against real `lmms upgrade` output (`snoop/test/fixtures/make-fixtures.m
 
 ## Live tools
 
-The 13 `lmms_live_*` tools edit the project open in the LMMS window. LMMS has no control API, so they need snoop-lmms-bridge, a GPL plug-in planned for Phase 7 in `bridges/lmms-bridge`. Until it is installed and `SNOOP_LMMS_BRIDGE_SOCKET` points at its socket, each live tool returns an error that says so. Edit saved files instead and open the result with `lmms_open_in_lmms`, which opens a copy.
+The 13 `lmms_live_*` tools control the open project through the optional [macOS plugin](../../bridges/lmms-bridge/README.md). Launch LMMS with `LMMS_PLUGIN_DIR` pointing at the local build and give both processes the same private `SNOOP_LMMS_BRIDGE_SOCKET` and absolute `LMMS_WORKSPACE`. Inspect the project first and pass its current token to edits. Live edits stay in memory until you save. Without the plugin, use the saved-project tools and `lmms_open_in_lmms` to open a copy.
 
 ## Snoop's files in this package
 
@@ -93,5 +93,5 @@ Tests that need LMMS, ffmpeg with libvorbis or Fathom Atelier skip when it is mi
 | `OGG output needs ffmpeg with the libvorbis encoder` | Some ffmpeg builds, recent Homebrew ones among them, leave libvorbis out. Install one that has it and set `LMMS_FFMPEG`, or render WAV. |
 | `output must be a new file name` | Pick a new `output`; Snoop never replaces the project it reads. |
 | `… has changed since` from `lmms_undo` | A file in the edit history was changed outside Snoop, so undo cannot prove it is going back to the right one. |
-| A `lmms_live_*` tool says the bridge is required | Expected until Phase 7. |
+| A `lmms_live_*` tool says the bridge is required | Check Tools → Snoop LMMS Bridge in the target instance, the shared socket path and the permissions on its parent directory. |
 | The server takes several seconds to start | Normal on a cold or external disk the first time; later starts are quicker. |

@@ -47,8 +47,8 @@ const instructions = [
   'For a musical brief, list_composer_profiles and create_composer_sketch or create_project. Search and audition sounds with search_sounds and preview_sound.',
   'Edit and mix with apply_edits. Render before delivery, inspect levels and the loop seam with analyze_audio, then use export_game_audio for loops, layers and stingers.',
   'Preserve the editable MMP or MMPZ and its referenced samples. A beat is 48 ticks and a 4/4 bar is 192 ticks. Project bars start at zero.',
-  'Stock LMMS handles saved projects. Every edit writes a new project file; the input is never overwritten. Projects saved by LMMS 1.3 are read and written back in the 1.3 layout.',
-  'Fathom rendering needs an optional local component, and live control of the open LMMS window needs the snoop-lmms-bridge plugin (live tools report when it is missing).',
+  'Stock LMMS handles saved projects. Each offline edit writes a new file and preserves its input. Projects saved by LMMS 1.3 are read and written back in the 1.3 layout.',
+  'Fathom rendering needs an optional local component, and live control of the open LMMS window needs the snoop-lmms-bridge plugin over a private Unix socket. Inspect before editing. Live edits remain unsaved until you save in LMMS.',
   'Use list_external_tools to discover optional VST3 instruments and related setup instructions.',
   'Arrangement rules: give every track a role (drums, bass, harmony, lead, counter, texture or fx). One lead melody at a time, with at most one counter-melody under it. Bass and harmony support the lead and stay out of its register. Build sections by repeating and varying one motif, and leave space.',
 ].join(' ');
@@ -394,7 +394,7 @@ tool('list_external_tools', 'Discover optional renderer dependencies, VST3 instr
     otherTools: [
       { name: 'FFmpeg', use: 'OGG export', env: 'LMMS_FFMPEG', url: 'https://ffmpeg.org/download.html' },
       { name: 'Fathom Synth', use: 'Optional synth worklet', env: 'LMMS_FATHOM_WORKLET' },
-      { name: 'snoop-lmms-bridge', use: 'Live editing of the project open in LMMS (Phase 7, from Jx9x/lmms-mcp-bridge)', env: 'SNOOP_LMMS_BRIDGE_SOCKET' },
+      { name: 'snoop-lmms-bridge', use: 'Live editing of the project open in LMMS (macOS arm64 plugin from Jx9x/lmms-mcp-bridge)', env: 'SNOOP_LMMS_BRIDGE_SOCKET' },
       { name: 'FluidSynth', use: 'SF2/SF3 MIDI render via render_soundfont. Set LMMS_FLUIDSYNTH or have fluidsynth on PATH. See docs/soundfont.md.', url: 'https://github.com/FluidSynth/fluidsynth/releases' },
     ],
     setup: vst3SetupText() };
@@ -1997,7 +1997,7 @@ tool('export_midi', 'Export instrument patterns and arranged Beat/Bassline clips
     solo: z.boolean().optional(), fx_channel: index.optional(),
   }, async args => bridgeCall('update_track', args));
   tool('live_update_clip', 'Rename, move or resize a clip in the open song. Changes are unsaved.', {
-    ...clip, name: z.string().min(1).max(256).optional(), new_pos_ticks: index.optional(), length_ticks: index.optional(),
+    ...clip, name: z.string().min(1).max(256).optional(), new_pos_ticks: index.optional(), length_ticks: index.min(1).optional(),
   }, async args => bridgeCall('update_clip', args));
   tool('live_replace_notes', 'Replace the notes in an open clip. An empty list clears the clip. Changes are unsaved.', {
     ...patternSelector, notes: z.array(z.object({
@@ -2044,7 +2044,7 @@ tool('export_midi', 'Export instrument patterns and arranged Beat/Bassline clips
     name: z.string().min(1).max(256).optional(), instrument: z.string().min(1).max(120).optional(),
     volume: z.number().min(0).max(200).optional(),
   }, async args => bridgeCall('create_track', args));
-  tool('live_load_instrument_file', 'Load a workspace preset or sample into an existing live instrument track.', {
+  tool('live_load_instrument_file', 'Load a trusted workspace preset or sample into a live instrument track. Both processes need the same LMMS_WORKSPACE. Audition the result in LMMS.', {
     ...track, file: z.string().regex(/^[a-z0-9][a-z0-9 _-]{0,99}\.(xpf|wav|ogg|flac|sf2|gig|xiz)$/i),
     container: z.enum(['song', 'bb']).optional(),
   }, async ({ file, ...args }) => {

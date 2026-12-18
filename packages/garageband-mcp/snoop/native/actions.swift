@@ -10,7 +10,7 @@
 import Cocoa
 
 struct SnoopTimed: Decodable { let seconds: Double; let bytes: [UInt8] }
-struct SnoopTrackChange: Decodable { let track: Int; let mute: Bool?; let solo: Bool? }
+struct SnoopTrackChange: Decodable { let track: Int; let mute: Bool?; let solo: Bool?; let expectedName: String? }
 
 struct SnoopRequest: Decodable {
   let action: String
@@ -27,6 +27,7 @@ struct SnoopRequest: Decodable {
   let timed: [SnoopTimed]?
   let query: String?
   let choose: String?
+  let exact: Bool?
   let control: String?
   let value: Double?
   let visible: Bool?
@@ -118,6 +119,9 @@ func snoopTracks() throws -> Any {
   for change in snoop.changes ?? [] {
     let all = try rows()
     guard change.track >= 1 && change.track <= all.count else { throw Failure("There is no track \(change.track).") }
+    if let expected = change.expectedName, trackName(all[change.track - 1]) != expected {
+      throw Failure("Track identity changed during stem export.")
+    }
     for (key, wanted) in [("mute", change.mute), ("solo", change.solo)] {
       guard let on = wanted else { continue }
       let element = try need(snoopRowSwitch(all[change.track - 1], key))
@@ -197,14 +201,15 @@ func snoopFindSound() throws -> Any {
   guard let wanted = snoop.choose else { return ["results": results] }
   let sounds = found.filter { !$0.0.folder }
   let lower = wanted.lowercased()
-  guard let (entry, column) = sounds.first(where: { $0.0.name.lowercased() == lower }) ?? sounds.first(where: { $0.0.name.lowercased().contains(lower) })
+  let matches = sounds.filter { $0.0.name.lowercased() == lower }
+  if snoop.exact == true && matches.count > 1 { throw Failure("Multiple sounds have this name. Choose a Library path.") }
+  guard let (entry, column) = matches.first ?? (snoop.exact == true ? nil : sounds.first(where: { $0.0.name.lowercased().contains(lower) }))
   else { throw Failure("No sound called \"\(wanted)\" in the results. Found: \(sounds.map(\.0.name).joined(separator: ", "))") }
   if entry.downloadable { throw Failure("\"\(entry.name)\" is not installed. Choose another sound, or download it in GarageBand first.") }
   choose(entry, column)
   wait(0.5)
-  if let dialog = dialogs().first {
-    if let cancel = all(dialog).first(where: { named($0, "cancel") }) { try press(cancel) }
-    throw Failure("GarageBand asked something when choosing this sound (it may need a download). It was cancelled.")
+  if !dialogs().isEmpty {
+    throw Failure("An unexpected dialog appeared while selecting a sound. Inspect GarageBand before retrying.")
   }
   return ["chose": entry.name, "results": results, "tracks": try snoopTrackStates()]
 }

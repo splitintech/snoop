@@ -61,3 +61,14 @@ test("downloads by address take only https MIDI and audio files, within the size
   assert.match(await client.fail("gb_download_sample", {}), /Freesound id or a url/);
   await client.close();
 });
+
+test("the network opt-in allows a public tab image and refuses private addresses, credentials and ports before fetching",async t=>{
+  const {client,fake}=await connect({env:ON,fetch:()=>new Response(new Uint8Array([137,80,78,71]))});
+  t.after(()=>client.close());
+  const result=await client.call<{saved:string}>("gb_download_sample",{url:"https://example.org/guitar.png"});
+  assert.equal(result.saved,join(fake.root,"downloads","guitar.png"));
+  for(const target of ["127.0.0.1","2130706433","169.254.169.254","10.1.1.1","192.168.1.3","[::1]","host.local","name@example.org","example.org:444"]){
+    assert.match(await client.fail("gb_download_sample",{url:"https://"+target+"/guitar.png"}),/public/);
+  }
+  assert.equal(fake.fetches.length,1);
+});

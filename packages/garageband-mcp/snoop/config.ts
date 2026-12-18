@@ -1,7 +1,7 @@
 // Snoop's settings for the GarageBand server: where its files go, which toolsets it lists.
-import { mkdirSync } from "node:fs";
+import { lstatSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export const GARAGEBAND_APP = "/Applications/GarageBand.app";
 export const GARAGEBAND_BUNDLE = "com.apple.garageband10";
@@ -29,6 +29,15 @@ export function insideRoot(root: string, name: string, what = "name"): string {
   const full = resolve(root, name);
   const rel = relative(root, full);
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error(`The ${what} must stay inside ${root}`);
+  // A pre-existing link, including a dangling one, could redirect the next mkdir or save.
+  // The configured root itself may be a link to the owner's external drive.
+  let component = root;
+  for (const part of rel.split(sep)) {
+    component = join(component, part);
+    const stat = lstatSync(component, { throwIfNoEntry: false });
+    if (!stat) break;
+    if (stat.isSymbolicLink()) throw new Error("The " + what + " must stay inside the output folder without following symbolic links.");
+  }
   return full;
 }
 

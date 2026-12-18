@@ -2,7 +2,7 @@
 // database are real: they never drive the app.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { midiToSong } from "@snoop/midi";
@@ -26,7 +26,7 @@ test("tools that drive GarageBand run under the lock; offline tools do not", asy
 test("the GarageBand call happens inside the lock", async () => {
   let insideLock = false;
   let held = false;
-  const fake = await fakeGarageBand();
+  const fake = await fakeGarageBand({ state: PROJECT });
   const registry = createGarageBandRegistry({
     env: {},
     context: { ...fake.ctx, gb: { ...fake.ctx.gb, setSong: async (s) => ((insideLock = held), { tempo: s.tempo ?? 120, masterVolume: 100 }) } },
@@ -66,7 +66,7 @@ test("gb_open_midi_as_new_project opens a MIDI file from the output folder and w
   const result = await client.call<{ opened: string; project: { name: string } }>("gb_open_midi_as_new_project", { path: "song.mid" });
   assert.equal(result.opened, join(fake.root, "song.mid"));
   assert.equal(result.project.name, "song");
-  assert.deepEqual(fake.names(), ["openMidi", "getStatus"]);
+  assert.deepEqual(fake.names(), ["getStatus", "openMidi", "getStatus"]);
   await client.close();
 });
 
@@ -85,8 +85,22 @@ test("gb_open_midi_as_new_project gives up after 30 seconds and names the likely
   const { client, fake } = await connect({ gb: { getStatus: async () => (polls++, { running: true, documents: [] }), openMidi: async () => {} } });
   await writeFile(join(fake.root, "song.mid"), Buffer.from("MThd"));
   assert.match(await client.fail("gb_open_midi_as_new_project", { path: "song.mid" }), /within 30 seconds.*dialog/);
-  assert.equal(polls, 60);
+  assert.equal(polls, 61, "One preflight check and sixty polls");
   await client.close();
+});
+
+test("exports and saved screenshots refuse output folders redirected by a symlink", async t => {
+  const { client, fake } = await connect({ state: PROJECT });
+  t.after(() => client.close());
+  const destination = join(fake.root, "other");
+  await mkdir(destination);
+  await mkdir(join(fake.root, "mix"));
+  await symlink(destination, join(fake.root, "mix", "redirect"));
+  await symlink(destination, join(fake.root, "screenshots"));
+  assert.match(await client.fail("gb_export_song", { title: "track", folder: "mix/redirect/sub" }), /symbolic links/);
+  assert.match(await client.fail("gb_screenshot", { save: "view" }), /symbolic links/);
+  assert.ok(!fake.names().includes("exportSong"));
+  assert.deepEqual(await readdir(destination), []);
 });
 
 test("gb_export_song writes into the output folder, or a folder inside it, in the format asked for", async () => {
@@ -114,7 +128,7 @@ test("settings, mix and sound tools pass their arguments to GarageBand and retur
 });
 
 test("a tempo GarageBand did not take is reported, not returned as success", async () => {
-  const { client } = await connect({ gb: { setSong: async () => ({ tempo: 120, masterVolume: 100 }) } });
+  const { client } = await connect({ state: PROJECT, gb: { setSong: async () => ({ tempo: 120, masterVolume: 100 }) } });
   assert.match(await client.fail("gb_set_project_settings", { tempo: 96 }), /120 BPM after setting 96/);
   await client.close();
 });

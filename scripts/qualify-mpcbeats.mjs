@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { wave, decodeAudio, RATE } from "@snoop/song";
+import { qualify } from "./qualification.mjs";
+
+await qualify("akai", async ({ call, live, root, report, blocked }) => {
+  const { installed, running, version } = await call("mpcbeats_status");
+  const maps = await call("mpcbeats_controller_map");
+  report("MPC Beats", { installed, running, version, maps: maps.maps.length, mpkMiniIV: maps.mpkMiniIV });
+  const parts = Object.fromEntries(
+    Array.from({ length: 8 }, (_, i) => [
+      "Part " + (i + 1),
+      [{ note: 48 + i, start: i, length: 0.75, channel: i + 1 }],
+    ]),
+  );
+  const { midi } = await call("akai_write_midi_file", { title: "Eight tracks", parts, bpm: 120 });
+  const pcm = Buffer.alloc(RATE * 4);
+  for (let frame = 0; frame < RATE; frame++) {
+    const sample = Math.round(4000 * Math.sin((2 * Math.PI * 220 * frame) / RATE));
+    pcm.writeInt16LE(sample, frame * 4);
+    pcm.writeInt16LE(sample, frame * 4 + 2);
+  }
+  const path = join(root, "tone.wav");
+  await writeFile(path, wave(pcm), { flag: "wx" });
+  const bundle = await call("mpcbeats_export_bundle", {
+    title: "Import",
+    midi,
+    audio: [{ path }, { path, startSeconds: 1 }],
+  });
+  assert.deepEqual(await readFile(join(bundle.folder, bundle.midi)), await readFile(midi));
+  assert.equal(bundle.parts.length, 8);
+  for (const item of bundle.audio) {
+    const decoded = await decodeAudio(join(bundle.folder, item.file));
+    assert.equal(decoded.frames, bundle.frames);
+    assert.ok(decoded.pcm.subarray(0, item.startFrame * 4).every((b) => !b));
+    assert.deepEqual(decoded.pcm.subarray(item.startFrame * 4, (item.startFrame + RATE) * 4), pcm);
+  }
+  report("Bundle", { parts: bundle.parts.length, frames: bundle.frames, aligned: bundle.audio.length });
+  if (!installed) return blocked("Install MPC Beats or set MPC_BEATS_APP to the app bundle.");
+  if (!running && !live) return blocked("Use --live to launch MPC Beats and probe Accessibility.");
+  if (!running) await call("mpcbeats_launch");
+  const probe = await call("mpcbeats_ax_probe");
+  report("Accessibility", probe);
+  if (!probe.measured || !probe.windows || !probe.nodes)
+    return blocked("Open MPC Beats and grant Accessibility to measure its controls.");
+  if (!maps.mpkMiniIV) return blocked("Verify the MPK mini IV MIDI mapping in MPC Beats.");
+  if (live)
+    console.log(
+      "Import the files from",
+      bundle.folder,
+      "and check the eight tracks and one-second stereo offset in MPC Beats.",
+    );
+  report(
+    "Qualification scope",
+    "Bundle, mapping files and AX only. In-app import and physical playback require separate observation.",
+  );
+});

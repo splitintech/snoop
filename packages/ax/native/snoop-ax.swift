@@ -13,6 +13,7 @@
 
 import ApplicationServices
 import Cocoa
+import ImageIO
 
 let PROTOCOL = 1
 
@@ -223,6 +224,134 @@ func performAction(_ request: Request) throws -> Any {
   return ["path": p, "action": action]
 }
 
+/// Any attribute value as JSON, for reading one element in full. Elements become their role,
+/// arrays are shortened, and long strings are cut.
+func plain(_ v: AnyObject, depth: Int = 0) -> Any {
+  if CFGetTypeID(v) == CFBooleanGetTypeID() { return (v as! CFBoolean) == kCFBooleanTrue }
+  if let n = v as? NSNumber { return n.doubleValue }
+  if let s = v as? String { return s.count > 500 ? String(s.prefix(500)) + "…" : s }
+  if let u = v as? URL { return u.absoluteString }
+  if CFGetTypeID(v) == AXUIElementGetTypeID() {
+    let e = v as! AXUIElement
+    return ["element": text(e, "AXRole") ?? "", "title": text(e, "AXTitle") ?? text(e, "AXDescription") ?? ""]
+  }
+  if CFGetTypeID(v) == AXValueGetTypeID() {
+    let value = v as! AXValue
+    switch AXValueGetType(value) {
+    case .cgPoint:
+      var p = CGPoint.zero
+      if AXValueGetValue(value, .cgPoint, &p) { return ["x": Double(p.x), "y": Double(p.y)] }
+    case .cgSize:
+      var s = CGSize.zero
+      if AXValueGetValue(value, .cgSize, &s) { return ["width": Double(s.width), "height": Double(s.height)] }
+    case .cgRect:
+      var r = CGRect.zero
+      if AXValueGetValue(value, .cgRect, &r) { return ["x": Double(r.origin.x), "y": Double(r.origin.y), "width": Double(r.width), "height": Double(r.height)] }
+    case .cfRange:
+      var r = CFRange()
+      if AXValueGetValue(value, .cfRange, &r) { return ["location": r.location, "length": r.length] }
+    default: break
+    }
+    return "AXValue"
+  }
+  if let list = v as? [AnyObject] {
+    if depth > 0 { return ["count": list.count] }
+    return ["count": list.count, "items": list.prefix(20).map { plain($0, depth: depth + 1) }]
+  }
+  return String(describing: CFCopyTypeIDDescription(CFGetTypeID(v)) as String)
+}
+
+/// One element in full: every attribute and its value, which ones can be set, and its actions.
+func inspect(_ request: Request) throws -> Any {
+  let (_, element, p) = try target(request)
+  var node = describe(element, path: p, includeActions: true)
+  var names: CFArray?
+  var attributes: [String: Any] = [:]
+  var settable: [String] = []
+  if AXUIElementCopyAttributeNames(element, &names) == .success, let list = names as? [String] {
+    for name in list.sorted() {
+      if name != "AXParent", name != "AXTopLevelUIElement", name != "AXWindow", let value = attr(element, name) {
+        attributes[name] = plain(value)
+      }
+      var can: DarwinBoolean = false
+      if AXUIElementIsAttributeSettable(element, name as CFString, &can) == .success, can.boolValue { settable.append(name) }
+    }
+  }
+  for (key, name) in [("min", "AXMinValue"), ("max", "AXMaxValue")] {
+    if let n = attr(element, name) as? NSNumber { node[key] = n.doubleValue }
+  }
+  node["attributes"] = attributes
+  node["settable"] = settable
+  return node
+}
+
+/// Draws a grid and numbered boxes on a PNG, in the points of the area it shows, and writes a new PNG.
+/// The image may have more pixels than points (a Retina capture); the scale is worked out from
+/// the width and height given in points.
+func annotate(_ request: Request) throws -> Any {
+  let input = try string(request, "input"), output = try string(request, "output")
+  let pointsWide = try double(request, "width"), pointsHigh = try double(request, "height")
+  guard pointsWide > 0, pointsHigh > 0 else { throw Failure("bad-request", "width and height must be above 0") }
+  guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: input) as CFURL, nil),
+    let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+  else { throw Failure("bad-request", "Could not read the image at \(input)") }
+  let w = image.width, h = image.height
+  let sx = Double(w) / pointsWide, sy = Double(h) / pointsHigh
+  guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  else { throw Failure("internal", "Could not make a drawing context") }
+  ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+  // Draw with the origin at the top left, as screen points are.
+  ctx.translateBy(x: 0, y: CGFloat(h))
+  ctx.scaleBy(x: 1, y: -1)
+  NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+  let font = NSFont.monospacedSystemFont(ofSize: CGFloat(11 * sy), weight: .bold)
+  func label(_ s: String, at p: CGPoint, background: NSColor) {
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
+    let size = (s as NSString).size(withAttributes: attributes)
+    let box = CGRect(x: p.x, y: max(0, p.y - size.height - 2 * sy), width: size.width + 6 * sx, height: size.height + 2 * sy)
+    background.setFill()
+    NSBezierPath(rect: box).fill()
+    (s as NSString).draw(at: CGPoint(x: box.minX + 3 * sx, y: box.minY + sy), withAttributes: attributes)
+  }
+  let step = (request["gridStep"] as? NSNumber)?.doubleValue ?? 0
+  if step >= 25 {
+    ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.3).cgColor)
+    ctx.setLineWidth(CGFloat(sx))
+    var x = 0.0
+    while x <= pointsWide {
+      ctx.strokeLineSegments(between: [CGPoint(x: x * sx, y: 0), CGPoint(x: x * sx, y: Double(h))])
+      label(String(Int(x)), at: CGPoint(x: x * sx + 2, y: 16 * sy), background: NSColor.black.withAlphaComponent(0.45))
+      x += step
+    }
+    var y = step
+    while y <= pointsHigh {
+      ctx.strokeLineSegments(between: [CGPoint(x: 0, y: y * sy), CGPoint(x: Double(w), y: y * sy)])
+      label(String(Int(y)), at: CGPoint(x: 2, y: y * sy), background: NSColor.black.withAlphaComponent(0.45))
+      y += step
+    }
+  }
+  let boxes = request["boxes"] as? [[String: Any]] ?? []
+  let blue = NSColor(calibratedRed: 0.21, green: 0.64, blue: 1, alpha: 0.95)
+  for box in boxes {
+    guard let x = (box["x"] as? NSNumber)?.doubleValue, let y = (box["y"] as? NSNumber)?.doubleValue,
+      let bw = (box["width"] as? NSNumber)?.doubleValue, let bh = (box["height"] as? NSNumber)?.doubleValue
+    else { continue }
+    let rect = CGRect(x: x * sx, y: y * sy, width: bw * sx, height: bh * sy)
+    ctx.setStrokeColor(blue.cgColor)
+    ctx.setLineWidth(CGFloat(2 * sx))
+    ctx.stroke(rect)
+    label(String(describing: box["label"] ?? ""), at: CGPoint(x: rect.minX, y: rect.minY), background: NSColor.black.withAlphaComponent(0.75))
+  }
+  NSGraphicsContext.current = nil
+  guard let drawn = ctx.makeImage(),
+    let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: output) as CFURL, "public.png" as CFString, 1, nil)
+  else { throw Failure("internal", "Could not write \(output)") }
+  CGImageDestinationAddImage(destination, drawn, nil)
+  if !CGImageDestinationFinalize(destination) { throw Failure("internal", "Could not write \(output)") }
+  return ["output": output, "width": w, "height": h, "boxes": boxes.count]
+}
+
 let MENU_SHIFT = 1, MENU_OPTION = 2, MENU_CONTROL = 4, MENU_NO_COMMAND = 8
 
 func menuItems(_ menu: AXUIElement, depth: Int, maxDepth: Int) -> [[String: Any]] {
@@ -431,6 +560,8 @@ let commands: [String: (Request) throws -> Any] = [
   "press": press,
   "setValue": setValue,
   "action": performAction,
+  "inspect": inspect,
+  "annotate": annotate,
   "menus": menus,
   "clickMenu": clickMenu,
   "windows": windows,

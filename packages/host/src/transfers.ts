@@ -1,0 +1,213 @@
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { join, resolve, relative, isAbsolute } from "node:path";
+import { decodeAudio, RATE, tickToSeconds, wave, Slug, revisionName, type Song } from "@snoop/song";
+import { songToMidi } from "@snoop/midi";
+import { z } from "zod";
+import type { Args } from "./tools.js";
+
+export const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+export type Call = (name: string, args: Args) => Promise<unknown>;
+export type Roots = { songs: string; lmms: string; garageband: string; akai: string };
+export async function contained(root: string, path: string) {
+  const dir = await realpath(root);
+  const file = await realpath(resolve(root, path));
+  const rel = relative(dir, file);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("File outside workspace");
+  return file;
+}
+export async function checkedBytes(root: string, path: string, sha?: string) {
+  const file = await contained(root, path);
+  const info = await lstat(file);
+  if (!info.isFile() || info.size > 512 * 1024 * 1024) throw new Error("Not a regular file under 512 MiB");
+  const data = await readFile(file);
+  if (sha && hash(data) !== sha) throw new Error("Source hash mismatch");
+  return data;
+}
+export async function checkStems(mix: string, stems: string[]) {
+  const first = await decodeAudio(mix);
+  const sum = new Int32Array(first.frames * 2);
+  for (const file of stems) {
+    const audio = await decodeAudio(file);
+    if (audio.frames !== first.frames)
+      return { verified: false, aligned: false, frames: first.frames, residualDb: null };
+    for (let i = 0; i < sum.length; i++) sum[i]! += audio.pcm.readInt16LE(i * 2);
+  }
+  let signal = 0,
+    error = 0;
+  for (let i = 0; i < sum.length; i++) {
+    const x = first.pcm.readInt16LE(i * 2);
+    signal += x * x;
+    error += (x - sum[i]!) ** 2;
+  }
+  const residualDb = signal ? 10 * Math.log10(Math.max(error / signal, 1e-15)) : null;
+  return { verified: residualDb !== null && residualDb <= -60, aligned: true, frames: first.frames, residualDb };
+}
+export const source = z.strictObject({ songId: Slug, revision: z.int().positive() });
+export const selection = source.extend({ partIds: z.array(source.shape.songId).min(1).max(128).optional() });
+type Selected = z.infer<typeof selection>;
+export type Target = "midi" | "lmms" | "mpc" | "garageband" | "mix" | "stems";
+const output = (path: string, data: Uint8Array | string) => writeFile(path, data, { flag: "wx" });
+export async function transfer(
+  roots: Roots,
+  call: Call,
+  revision: { song: Song; dir: string; manifest: { revision: number } },
+  which: Selected,
+  target: Target,
+  verify: () => Promise<void>,
+) {
+  const song = revision.song;
+  const ids = which.partIds ?? song.parts.map((p) => p.id);
+  const parts = song.parts.filter((p) => ids.includes(p.id));
+  if (!parts.length || parts.length !== ids.length) throw new Error("Select unique parts in this revision");
+  const audio = parts.filter((p) => p.kind === "audio");
+  const midiParts = parts.filter((p) => p.kind === "midi");
+  const playable = midiParts.some((p) => p.notes.length);
+  if (!playable && (!audio.length || !["mix", "stems", "lmms"].includes(target)))
+    throw new Error("Select at least one playable MIDI part");
+  if (target === "mpc" && (midiParts.length > 8 || audio.length > 2))
+    throw new Error("MPC Beats supports up to 8 MIDI and 2 audio parts. Select partIds.");
+  if ((target === "midi" || target === "garageband") && audio.length && which.partIds)
+    throw new Error("MIDI transfer cannot include explicitly selected audio");
+  const songDir = join(roots.songs, song.id);
+  const transfers = join(songDir, "transfers");
+  const root = join(transfers, revisionName(which.revision));
+  for (const path of [transfers, root]) {
+    await mkdir(path, { recursive: true });
+    if ((await lstat(path)).isSymbolicLink()) throw new Error("Unsafe transfer directory");
+    await contained(songDir, path);
+  }
+  const folder = await mkdtemp(join(root, target + "-"));
+  const files: { path: string; sha256: string; bytes: number }[] = [];
+  async function record(path: string, base = folder) {
+    const data = await checkedBytes(base, path);
+    files.push({ path, sha256: hash(data), bytes: data.length });
+  }
+  const sequence = join(folder, "sequence.mid");
+  const bytes = songToMidi(song, ids);
+  await output(sequence, bytes);
+  await record(sequence);
+  let result: unknown;
+  const omitted: string[] = song.parts.filter((p) => !ids.includes(p.id)).map((p) => p.id);
+  if (target === "midi" || target === "garageband") {
+    omitted.push(...audio.map((p) => p.id));
+    if (target === "garageband") result = await call("gb_open_midi_as_new_project", { path: sequence });
+  } else if (target === "mpc") {
+    const clips = audio.map((p) => ({
+      path: join(revision.dir, p.file),
+      startSeconds: tickToSeconds(song, p.startTick),
+    }));
+    const bundle = z
+      .object({
+        folder: z.string(),
+        midi: z.string(),
+        sha256: z.string(),
+        audio: z.array(z.object({ file: z.string(), sha256: z.string(), startFrame: z.int() }).passthrough()),
+      })
+      .passthrough()
+      .parse(await call("mpcbeats_export_bundle", { title: song.id, midi: sequence, audio: clips }));
+    for (const file of [bundle.midi, ...bundle.audio.map((a) => a.file), "manifest.json"])
+      await record(join(bundle.folder, file), roots.akai);
+    if (bundle.sha256 !== hash(bytes) || bundle.audio.length !== clips.length)
+      throw new Error("Bundle content mismatch");
+    await checkedBytes(roots.akai, join(bundle.folder, bundle.midi), bundle.sha256);
+    for (const [i, clip] of bundle.audio.entries()) {
+      if (clip.startFrame !== Math.round(clips[i]!.startSeconds * RATE)) throw new Error("Bundle timing mismatch");
+      await checkedBytes(roots.akai, join(bundle.folder, clip.file), clip.sha256);
+    }
+    result = bundle;
+  } else {
+    const prefix = "snoop-" + randomUUID();
+    const workspace = roots.lmms;
+    const local = (name: string) => join(workspace, name);
+    await mkdir(workspace, { recursive: true });
+    const input = prefix + ".mid";
+    await output(local(input), bytes);
+    let project = prefix + ".mmp";
+    const meter = song.meters[0]!;
+    const imported = playable
+      ? await call("lmms_import_midi", { midi: input, output: project, timing: "seconds" })
+      : await call("lmms_create_project", {
+          output: project,
+          bpm: song.tempos[0]!.bpm,
+          timeSignature: meter.numerator + "/" + meter.denominator,
+        });
+    await checkedBytes(workspace, input, hash(bytes));
+    const audioTracks = [];
+    for (const [i, p] of audio.entries()) {
+      const clip = await decodeAudio(await contained(revision.dir, p.file));
+      const offset = Math.round(tickToSeconds(song, p.startTick) * RATE);
+      const name = prefix + "-" + i + ".wav";
+      await output(local(name), wave(clip.pcm, offset + clip.frames, offset));
+      await record(local(name), workspace);
+      const track = prefix + "-track-" + i + ".mmp",
+        next = prefix + "-clip-" + i + ".mmp";
+      const added = z
+        .object({ index: z.number() })
+        .parse(await call("lmms_add_sample_track", { project, output: track, name: p.name }));
+      const clipInfo = await call("lmms_add_sample_clip", {
+        project: track,
+        output: next,
+        track: added.index,
+        file: name,
+        bar: 0,
+      });
+      audioTracks.push({ id: p.id, startFrame: offset, clipInfo });
+      project = next;
+    }
+    const readback = z
+      .array(
+        z.object({ name: z.string(), patterns: z.array(z.object({ notes: z.number() }).passthrough()) }).passthrough(),
+      )
+      .parse(await call("lmms_inspect_project", { project }));
+    if (
+      readback.length < audio.length ||
+      audio.some((p, i) => readback[readback.length - audio.length + i]?.name !== p.name)
+    )
+      throw new Error("Audio track readback failed");
+    const count = readback.flatMap((t) => t.patterns).reduce((total, p) => total + p.notes, 0);
+    if (count !== midiParts.reduce((total, p) => total + p.notes.length, 0))
+      throw new Error("LMMS note count changed during transfer");
+    const copyRender = async (file: string, name: string) => {
+      const path = join(folder, name);
+      await output(path, await checkedBytes(workspace, file));
+      await record(path);
+      return path;
+    };
+    await record(local(project), workspace);
+    const projectHash = files.at(-1)!.sha256;
+    let render;
+    if (target === "mix" || target === "stems") {
+      const name = prefix + ".wav";
+      await call("lmms_render_mix", { project, output: name });
+      const mix = await copyRender(name, "mix.wav");
+      render = { mix };
+      if (target === "stems") {
+        const stemDir = prefix + "-stems";
+        const reply = z
+          .object({ stems: z.array(z.object({ file: z.string() })).min(1) })
+          .parse(await call("lmms_render_stems", { project, outputDirectory: stemDir }));
+        const stems = [];
+        for (const [i, stem] of reply.stems.entries())
+          stems.push(await copyRender(join(workspace, stemDir, stem.file), "stem-" + (i + 1) + ".wav"));
+        render = { mix, stems, check: await checkStems(mix, stems) };
+      }
+      await checkedBytes(workspace, project, projectHash);
+    }
+    result = { project: local(project), imported, readback, audioTracks, render };
+  }
+  await checkedBytes(folder, sequence, hash(bytes));
+  await verify();
+  const manifest = {
+    songId: song.id,
+    revision: which.revision,
+    target,
+    parts: parts.filter((p) => !omitted.includes(p.id)).map((p) => p.id),
+    omitted,
+    files,
+    result,
+  };
+  const path = join(folder, "manifest.json");
+  await output(path, JSON.stringify(manifest, null, 2) + "\n");
+  return { ...manifest, sequence, manifest: path };
+}

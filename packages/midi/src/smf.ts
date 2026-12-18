@@ -40,7 +40,10 @@ function toTrack(placed: Placed[], endTick: number): MidiEvent[] {
  * A format 1 Standard MIDI File: track 0 holds tempo, meter and key; each MIDI part gets
  * its own named track with its channel and GM program. Audio parts are left out.
  */
-export function songToMidi(song: Song, partIds?: string[]): Uint8Array {
+export function songToMidi(song: Song, partIds?: string[], extras: {
+  controls?: Record<string, { tick: number; controller: number; value: number }[]>;
+  markers?: { tick: number; text: string }[];
+} = {}): Uint8Array {
   const conductor: Placed[] = [{ tick: 0, order: 0, event: { type: "trackName", meta: true, text: song.title } as never }];
   for (const t of song.tempos) {
     conductor.push({ tick: t.tick, order: 1, event: { type: "setTempo", meta: true, microsecondsPerBeat: Math.round(60_000_000 / t.bpm) } as never });
@@ -53,12 +56,20 @@ export function songToMidi(song: Song, partIds?: string[]): Uint8Array {
     conductor.push({ tick: k.tick, order: 3, event: { type: "keySignature", meta: true, key, scale: k.mode === "major" ? 0 : 1 } as never });
   }
 
+  for (const { tick, text } of extras.markers ?? []) {
+    conductor.push({ tick, order: 4, event: { type: "marker", meta: true, text } as never });
+  }
   const parts = song.parts.filter((p): p is MidiPart => p.kind === "midi" && (!partIds || partIds.includes(p.id)));
   const tracks = [toTrack(conductor, song.lengthTicks)];
   for (const part of parts) {
     const placed: Placed[] = [{ tick: 0, order: 0, event: { type: "trackName", meta: true, text: part.name } as never }];
     if (part.instrument.gmProgram !== undefined) {
       placed.push({ tick: 0, order: 1, event: { type: "programChange", channel: part.channel, programNumber: part.instrument.gmProgram } as never });
+    }
+    for (const { tick, controller, value } of extras.controls?.[part.id] ?? []) {
+      if (![controller, value].every(n => Number.isInteger(n) && n >= 0 && n < 128) ||
+          !Number.isSafeInteger(tick) || tick < 0 || tick > song.lengthTicks) throw new RangeError("Invalid MIDI controller event");
+      placed.push({ tick, order: 1, event: { type: "controller", channel: part.channel, controllerType: controller, value } as never });
     }
     let end = song.lengthTicks;
     for (const note of part.notes) {

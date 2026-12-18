@@ -1,6 +1,8 @@
 // Everything a tool needs from the outside world, gathered in one object so tests can replace it.
 // The defaults are yuta-ron's GarageBand modules (src/), the GarageBand helper with Snoop's actions,
 // @snoop/ax for menus, windows, screenshots and pointer events, and @snoop/midi for live MIDI.
+import { publicDownload } from "./gb/download.js";
+import { recognize } from "./gb/tab.js";
 import * as ax from "@snoop/ax";
 import { addTrack, deleteTrack, listSounds, setSong, setSound } from "../src/edit.js";
 import { exportSong } from "../src/export.js";
@@ -50,6 +52,8 @@ export type Ax = Pick<
   | "clickMenu"
   | "windows"
   | "snapshot"
+  | "inspect"
+  | "annotate"
   | "press"
   | "setValue"
   | "performAction"
@@ -71,7 +75,8 @@ export interface Context {
   helper: Helper;
   ax: Ax;
   midi: LiveMidi;
-  fetch: typeof fetch;
+  ocr: typeof recognize;
+  fetch: typeof publicDownload;
   /** Waits; replaced by a no-op in tests. */
   sleep(ms: number): Promise<void>;
 }
@@ -84,8 +89,9 @@ export function defaultContext(env: NodeJS.ProcessEnv = process.env): Context {
     loops: { searchLoops, loopCategories, exportLoops },
     helper: gbHelper(env),
     ax,
+    ocr: recognize,
     midi: liveMidi(),
-    fetch: (...args) => fetch(...args),
+    fetch: publicDownload,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
 }

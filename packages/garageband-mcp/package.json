@@ -22,6 +22,8 @@
     "@modelcontextprotocol/server": "2.5.0",
     "@snoop/ax": "0.0.0",
     "@snoop/midi": "0.0.0",
+    "@snoop/song": "0.0.0",
+    "@xmldom/xmldom": "0.9.12",
     "zod": "^4.6.7"
   }
 }

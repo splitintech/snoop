@@ -1,0 +1,210 @@
+// Verify the packaged files in isolation. No personal state, credentials or permission requests.
+import { fingerprint } from "./phase9/source.mjs";
+import { detach } from "./phase9/image.mjs";
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { createHash } from "node:crypto";
+import { mkdtemp, mkdir, readFile, readdir, rm, access, writeFile, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+
+const bundle = fileURLToPath(new URL("../apps/desktop/src-tauri/target/release/bundle/", import.meta.url));
+const images = process.argv[2]
+  ? []
+  : (await readdir(join(bundle, "dmg"))).filter((file) => /^Snoop_.*_aarch64\.dmg$/.test(file));
+if (!process.argv[2]) assert.equal(images.length, 1, "Pass the path to one local Snoop DMG");
+const image = process.argv[2] ? resolve(process.argv[2]) : join(bundle, "dmg", images[0]);
+const scratch = await mkdtemp(join(tmpdir(), "snoop-dmg-"));
+const mount = join(scratch, "volume");
+const app = join(mount, "Snoop.app");
+const resources = join(app, "Contents/Resources/runtime");
+const out = join(scratch, "stdout.log"),
+  err = join(scratch, "stderr.log");
+const run = (cmd, args, timeout = 120000) => execFileSync(cmd, args, { encoding: "utf8", timeout }).trim();
+const env = {
+  HOME: scratch,
+  TMPDIR: scratch,
+  PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
+  SNOOP_EPHEMERAL: "1",
+  SNOOP_SONGS_DIR: join(scratch, "songs"),
+  SNOOP_STATE_DIR: join(scratch, "state"),
+};
+
+async function probe() {
+  const node = join(resources, "node");
+  const manifest = JSON.parse(await readFile(join(resources, "runtime.json"), "utf8"));
+  assert.equal(manifest.sourceSha256, await fingerprint(), "DMG differs from current Snoop sources");
+  assert.match(manifest.node, /^v24\./);
+  for (const path of [
+    "node",
+    "node_modules/@snoop/ax/bin/snoop-ax",
+    "node_modules/@snoop/garageband-mcp/bin/gb-helper",
+    "node_modules/@snoop/garageband-mcp/bin/tab-ocr",
+  ])
+    await access(join(resources, path), constants.X_OK);
+  for (const path of ["NODE-LICENSE", "notices/@fontsource-variable-dm-sans-LICENSE", "notices/lucide-react-LICENSE"])
+    await access(join(resources, path));
+  // A mounted volume has no workspace node_modules ancestor.
+  execFileSync(node, ["-e", 'require("@julusian/midi");require("@napi-rs/keyring");'], {
+    cwd: resources,
+    env,
+    timeout: 15000,
+  });
+  const session = { mode: "mcp", id: "0".repeat(32) };
+  await writeFile(join(scratch, "session.json"), JSON.stringify(session), { flag: "wx", mode: 0o600 });
+  const scope = join(scratch, "client.json");
+  const child = spawn(node, [join(resources, "sidecar.mjs")], {
+    cwd: scratch,
+    env: { ...env, SNOOP_EPHEMERAL: "0", SNOOP_QUALIFICATION_DIR: scratch },
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const exit = once(child, "exit");
+  const timer = setTimeout(() => child.kill("SIGKILL"), 60000);
+  try {
+    const [line] = await Promise.race([once(createInterface({ input: child.stdout }), "line"), exit]);
+    assert.equal(typeof line, "string", "Sidecar did not start");
+    const { token, port } = JSON.parse(line);
+    assert.ok(
+      /^[a-f0-9]{64}$/.test(token) && Number.isInteger(port) && port > 0 && port <= 65535,
+      "Invalid startup handshake",
+    );
+    const url = "http://127.0.0.1:" + port + "/v1/";
+    assert.deepEqual(JSON.parse(await readFile(join(scratch, "started.json"), "utf8")), session);
+    assert.equal((await stat(scope)).mode & 0o777, 0o600);
+    const client = JSON.parse(await readFile(scope, "utf8"));
+    assert.equal(port, client.port);
+    assert.ok(client.token !== token && /^[a-f0-9]{64}$/.test(client.token));
+    const rejected = await fetch(url + "actions", { headers: { authorization: "Bearer " + client.token } });
+    assert.equal(rejected.status, 403);
+    const denied = await fetch(url + "tools", { redirect: "error" });
+    assert.ok([401, 403].includes(denied.status));
+    async function request(route, body) {
+      const r = await fetch(url + route, {
+        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        redirect: "error",
+        signal: AbortSignal.timeout(30000),
+        ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+      });
+      assert.ok(r.ok, route + " failed");
+      return r.json();
+    }
+    const tools = await request("tools");
+    const checks = {};
+    for (const name of [
+      "snoop_list_songs",
+      "lmms_environment",
+      "akai_detect_mpk",
+      "mpcbeats_status",
+      "akai_midi_ports",
+      "snoop_capabilities",
+    ]) {
+      assert.ok(tools.some((t) => t.name === name));
+      const r = await request("call", { name });
+      assert.equal(r.state, "succeeded", name);
+      if (name === "snoop_list_songs") assert.deepEqual(r.result, []);
+      checks[name] = r.state;
+    }
+    return {
+      sourceSha256: manifest.sourceSha256,
+      scopeVerified: true,
+      node: manifest.node,
+      packages: manifest.modules.length,
+      tools: tools.length,
+      checks,
+    };
+  } finally {
+    child.stdin.end();
+    const [code] = await exit;
+    clearTimeout(timer);
+    assert.equal(code, 0, "Sidecar must stop on parent pipe closure");
+    await assert.rejects(access(scope), { code: "ENOENT" });
+  }
+}
+// Correlate only this launch. Some macOS configurations redact log entries.
+// Return observations, never raw system logs, paths, PIDs or consent decisions.
+function attribution(pid) {
+  try {
+    const entries = run(
+      "/usr/bin/log",
+      [
+        "show",
+        "--info",
+        "--last",
+        "3m",
+        "--style",
+        "compact",
+        "--predicate",
+        'process == "tccd" AND eventMessage CONTAINS "com.splitin.snoop" AND eventMessage CONTAINS "pid=' + pid + ',"',
+      ],
+      30000,
+    ).split("\n");
+    const match = (...terms) =>
+      entries.some((line) => terms.every((term) => line.includes(term))) ? "com.splitin.snoop" : "unobserved";
+    return {
+      accessibility: match("kTCCServiceAccessibility", "Sub:{com.splitin.snoop}"),
+      helperResponsible: match("responsible={TCCDProcess: identifier=com.splitin.snoop", "identifier=dev.snoop.ax"),
+      appleEvents: match(
+        "accessing={TCCDProcess: identifier=com.splitin.snoop",
+        "requesting={TCCDProcess: identifier=com.apple.appleeventsd",
+      ),
+    };
+  } catch {
+    return { status: "unobserved" };
+  }
+}
+let attached = false;
+try {
+  await mkdir(mount);
+  run("/usr/bin/hdiutil", ["verify", image]);
+  run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount, image]);
+  attached = true;
+  run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
+  const identifier = run("/usr/bin/plutil", [
+    "-extract",
+    "CFBundleIdentifier",
+    "raw",
+    join(app, "Contents/Info.plist"),
+  ]);
+  assert.equal(identifier, "com.splitin.snoop");
+  assert.ok(
+    run("/usr/bin/plutil", [
+      "-extract",
+      "NSAppleEventsUsageDescription",
+      "raw",
+      join(app, "Contents/Info.plist"),
+    ]).includes("Automation"),
+  );
+  const result = await probe();
+  // LaunchServices assigns the bundle identity. The app exits after the actual WebView has initialized.
+  run("/usr/bin/open", ["-n", "-W", "-g", "--stdout", out, "--stderr", err, app, "--args", "--smoke-test"]);
+  const log = await readFile(out, "utf8");
+  const launchPid = Number(log.match(/Snoop smoke PID (\d+)/)?.[1]);
+  assert.ok(launchPid > 0, "No confirmation of app launch");
+  assert.ok(
+    log.includes("Snoop WebView connected to " + result.tools + " tools"),
+    "Packaged studio did not confirm readiness",
+  );
+  console.log(
+    JSON.stringify(
+      {
+        identifier,
+        sha256: createHash("sha256")
+          .update(await readFile(image))
+          .digest("hex"),
+        ...result,
+        signatureVerified: true,
+        webviewReady: true,
+        passiveAttribution: attribution(launchPid),
+      },
+      null,
+      2,
+    ),
+  );
+} finally {
+  if (attached) await detach(mount);
+  await rm(scratch, { recursive: true, force: true });
+}

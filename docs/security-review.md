@@ -63,7 +63,7 @@ The checklist below was run for `packages/lmms-mcp` before it joined the root wo
 - **Edit history.** `<workspace>/.snoop/history.jsonl` records the workspace-relative source and output of each save with their SHA-256. It holds no song content. `lmms_undo` re-hashes both files before copying and refuses if either has changed.
 - **LMMS.** Every render and upgrade goes through `snoop/lmms-cli.mjs` with `execFile` and an argument array, and an `-o` path that must be new. `npm run qualify:lmms` confirms that an existing file is never written. `lmms_open_in_lmms` opens a copy of the project, detached, so LMMS's own saves cannot touch the original.
 - **Network.** `lmms.network` (`fetch_kit`, `publish_to_r2`, `list_r2_assets`) is still listed only with `SNOOP_ENABLE_LMMS_NETWORK`. The live tools connect only to the Unix socket named in `SNOOP_LMMS_BRIDGE_SOCKET`, and refuse if it is not a socket. They cap the request at 64 KiB and the reply at 16 MiB.
-- **Renders inside the song's revision folder** wait for the Snoop host (Phase 5). Until then renders go to the LMMS workspace.
+- **Renders** use fresh workspace names. The host copies verified WAVs into a separate transfer directory so the source revision stays unchanged.
 
 ## Before a package becomes a workspace
 
@@ -71,3 +71,60 @@ The checklist below was run for `packages/lmms-mcp` before it joined the root wo
 2. `npm audit --package-lock-only --omit=dev` shows no high or critical finding that applies to macOS.
 3. No `preinstall`, `install`, `postinstall` or `prepare` script.
 4. Its tools pass `npm run check:parity`.
+
+## GarageBand and Akai review, December 18, 2026
+
+The TypeScript entry points are built from Snoop sources. Python and Rust reference files remain outside the build. The package policy tests check the workspace dependency lists and reject installation hooks. npm runs with ignore-scripts enabled.
+
+* GarageBand uses prebuilt, signed helpers. Vision takes a bounded local file. MusicXML uses the existing pinned xmldom parser, rejects entity declarations and reads MXL members through a bounded unzip process without extracting files. Image downloads use the existing opt-in network tool. Treat downloaded media and OCR results as untrusted. A draft never opens a song unless requested.
+* GarageBand UI actions have a cross-process lock. Stems check project and track identity before changes, verify readback and attempt to restore only matching tracks. A lost app, timeout or crash can leave switches changed. Inspect before retrying. Screenshots can contain other windows. Restrict standalone access to trusted clients, particularly for clicks, keyboard input and multi-step plans.
+* Akai imports data from the pinned MIT project templates. The server never executes an MPC file. XML, gzip and file scans have limits. Output uses new directories and exclusive writes. File reads can include explicit absolute paths. Keep the output root under the owner's control. Path checks cannot protect against a concurrent local process swapping directories during a write.
+* MIDI changes and transport affect connected equipment immediately. Hardware configuration is guided only. The software cannot confirm a cable, an external receiver, or the device's DIN source from an output port name. MPC Beats lifecycle and input operations need a trusted local client. Qualification must use a disposable project.
+* The optional download path pins each HTTPS connection to a public IPv4 address and refuses redirects and credentials in URLs. Freesound authorization is confined to the API host. Droplets uses a fixed loopback endpoint and refuses redirects.
+* The blank Drum and Keygroup XPM templates come from jeffwoods/mpc-mcp at `f8fbd594128842f7159476d1f1fda0d94a1646f9` under its MIT licence. Their original Git blobs are `5e7f16cfafce6abbbfbefcc8a9ff09b554684727` and `a7d9b802cbb56b755523f0146a637164f1ec7a82`. The program builder verifies SHA-256 before decompression.
+* A clean offline install succeeded. The production lockfile audit (`npm audit --package-lock-only --omit=dev`) reported zero vulnerabilities on December 18, 2026.
+
+## Phase 5 local host and unified MCP
+
+- The two private workspaces use the existing Zod and MCP versions, Snoop packages and the four pinned Spiderman tarballs. The transitive Keychain binding ships prebuilt binaries. Install scripts stay disabled. The root policy suite checks the dependency lists.
+- Each app registry receives an allowlisted worker environment. Only owner-enabled network adapters receive their own service credentials. The host bearer tokens are excluded. Workers share the macOS user and filesystem privileges of the host and provide no OS sandbox.
+- The IPv4 loopback API checks Host and bearer credentials on each request, rejects Origin headers and limits JSON bodies. The scoped credential permits tool discovery and submission. Owner routes reserve preview, decisions and policies. MCP has no route to approve or to mint grants.
+- Spiderman validates the operation again before dispatch. Overwrite flags, in-place tagging and generic GarageBand UI actions require individual approval. Resource grants are limited by exact destination, count and expiry. A direct and a generic tool call use the same dispatch path.
+- Persistent state uses SQLite with one active host per database and an encrypted Spiderman vault. The Keychain profile is bound to the state directory. Inputs, outputs, plans and error details expire after 24 hours. Receipt metadata, resource policies, revision files and app outputs have separate lifetimes. Protect these local folders as studio data.
+- The engine commits a job ticket before starting long work. Startup marks interrupted work uncertain and cancels unexecuted proposals. The host does not replay them. Verify real app state after an interruption.
+- See the [host guide](host.md) for trust boundaries and the [qualification record](qualification.md#phase-5-local-host) for the limits of the checks.
+
+## Phase 6 model access
+
+- The models workspace depends on the existing pinned Keychain binding and Zod. There are no provider SDKs, install hooks or automatic model downloads. An offline install adds a workspace link without introducing new third-party versions.
+- Profile creation, listing, discovery, selection, removal, chat and slash commands require the owner bearer. The host accepts explicit endpoint settings. Cloud presets use fixed origins. Custom servers use HTTPS or HTTP on loopback. Requests have a deadline and size limits and refuse redirects, URL credentials, fragments and queries.
+- Each stored API key uses a fresh macOS Keychain entry under `net.splitin.snoop.models`. The encrypted settings contain the inspected endpoint and key reference. The CLI reads a key from a pipe. Provider error bodies and HTTP headers stay out of model receipts.
+- The setup probe uses synthetic values and has no dispatcher. The host withholds tools from chat-only profiles, rejects unoffered calls, validates a batch before invocation, and stops on a pending decision, uncertain outcome or failed action. Model text never enters the slash command parser.
+- Recent conversational context stays in host memory. Remote profiles receive prompts and offered schemas. By default the host returns limited receipt metadata to remote providers. Full result sharing is an owner setting. Redaction and size limits reduce disclosure but cannot detect every private string in arbitrary app content. For sensitive work, choose a trusted endpoint and a narrow tool list.
+- The [tests](../tests/models.test.mjs) use disposable credentials, HTTP fixtures and a real Spiderman host. The [qualification record](qualification.md#phase-6-models) lists what still needs live testing.
+
+## Phase 7 LMMS plugin
+
+The optional [GPL plugin](../bridges/lmms-bridge/README.md) runs inside LMMS. It listens only when explicitly configured. The server and plugin check a private, owner-controlled parent directory and a Unix socket with restricted permissions. The plugin checks the peer UID, refuses existing paths, limits active clients to eight and bounds requests and replies. Each connection carries one command. A missing acknowledgement on a write produces an uncertain result with no automatic retry.
+
+The host requires approval for live changes. **Any process running as the owner can access the socket directly.** This includes the standalone server. Enable the bridge only in a trusted account. The protocol exposes a fixed set of operations. It checks tokens, model IDs, native ranges, workspace paths and preset types before applying edits. Use trusted instrument files because native decoders and plugins run with LMMS privileges. Avoid rearranging tracks or clips manually during a sequence of calls. The project token cannot detect every manual edit.
+
+Build inputs are pinned by SHA-256. The native component stays outside npm workspaces, and the local ad hoc signature provides no distribution approval. Binary release remains subject to legal review.
+
+## Phase 8 desktop shell
+
+The React WebView has local scripts, fonts and styles. It renders model output as text. The production CSP permits the Tauri IPC transport and blocks direct web connections, frames, form submissions and plugins. The main window has no filesystem, shell or HTTP plugin permissions. The native commands are limited to host requests, checks for the two named Automation targets and Accessibility, two fixed System Settings links and smoke-test readiness.
+
+The Rust client validates route, HTTP verb, action ID and model ID before it attaches the owner credential. It uses IPv4 loopback with redirects and proxies disabled. Node sends the port and a fresh owner token over a pipe. The token stays out of the renderer, command line and environment. The child inherits an explicit set of paths and locale settings. The host continues to own Keychain access, result sharing, risk enforcement and audit records. API keys entered in a password field pass through IPC to the host. Testing an endpoint can send data or incur provider costs. Use only trusted endpoints.
+
+Approval displays the engine preview and returns the matching digest. A changed digest or unclear result requires fresh inspection. The renderer is a trusted owner interface. Treat a compromised WebView as an owner compromise. The app starts with passive permission checks. Only the explicit Automation request can ask for consent during onboarding.
+
+The reviewed Studio dependencies are React, React DOM, Lucide, DM Sans and the Tauri API. Vite, the Tauri CLI, TypeScript, Playwright and axe are build or test tools. The staging script reads the npm lock, copies production modules and explicitly listed LMMS assets, and refuses unexpected runtime symlinks and nested dependency overrides. The optional GPL LMMS binary is excluded. The development DMG uses an ad hoc signature with hardened runtime disabled. Verify a separate signed, hardened and notarized build and its privacy prompts before distribution.
+
+## Phase 9 qualification, 2026-12-18
+
+The optional desktop journal requires an explicit `--qualify` launch and an owner-only session directory. LaunchServices passes its location through a single environment variable. Model profiles, credentials and host state use the ephemeral host. The MCP client receives a scoped capability in a private file with mode 0600. The parent still receives the owner credential over the startup pipe. The sidecar removes the scoped file on normal shutdown. An abnormal exit can leave private session files behind. The credential expires with the host.
+
+The HTTP observer distinguishes tool submissions from authenticated chat, scoped MCP calls and owner approvals. It never receives the chat text or a model key. Private receipts contain exact arguments and file locations. They stay in the session folder. Only the allowlisted fields in the sanitized summary belong in Git. Keep the screenshots, Claude configuration, raw receipts and audio private. Screenshot hashes, port detection and client launch records support human review. They cannot prove physical device identity or image contents on their own.
+
+The launcher requires a trusted, locally built image. Its checks cover signature integrity, bundle identifier, source digest and image bytes. Ad hoc signing provides no publisher identity. Both workflows have read-only permissions and no distribution step.

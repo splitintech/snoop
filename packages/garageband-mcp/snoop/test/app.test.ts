@@ -11,10 +11,11 @@ import type { AxNode } from "@snoop/ax";
 import { connect, PROJECT } from "./harness.js";
 
 test("gb_launch starts GarageBand when it is not running and reports the project chooser", async () => {
-  const { client, fake } = await connect({ state: { running: false, chooser: true } });
+  const { client, fake, locked } = await connect({ state: { running: false, chooser: true } });
   const result = await client.call<{ running: boolean; chooser: boolean }>("gb_launch");
   assert.equal(result.running, true);
   assert.equal(result.chooser, true);
+  assert.equal(locked.length, 1, "Launch and activation share the GarageBand lock.");
   assert.ok(fake.axCalls.some((c) => c.name === "launch"));
   assert.deepEqual(fake.names(), [], "documents are not asked for while the chooser blocks Apple Events");
   await client.close();
@@ -192,7 +193,7 @@ test("gb_set_sound searches the Library when given words instead of a path", asy
   assert.equal(result.chose, "Fingerstyle Bass");
   assert.deepEqual(fake.helperCalls.at(-1)?.payload, { track: 2, query: "fingerstyle bass", choose: "fingerstyle bass" });
   await client.call("gb_set_sound", { track: 2, search: "bass", choose: "Muted Bass" });
-  assert.deepEqual(fake.helperCalls.at(-1)?.payload, { track: 2, query: "bass", choose: "Muted Bass" });
+  assert.deepEqual(fake.helperCalls.at(-1)?.payload, { track: 2, query: "bass", choose: "Muted Bass", exact: true });
   assert.match(await client.fail("gb_set_sound", { track: 2 }), /path or search words/);
   await client.close();
 });
@@ -294,4 +295,36 @@ test("gb_check_permissions says what is missing and how to fix it", async () => 
   assert.equal(second.garageBand.version, "10.4.15");
   assert.deepEqual(second.fix, ["Allow the app running this server in System Settings > Privacy & Security > Accessibility."]);
   await untrusted.client.close();
+});
+
+test("live loop search, selection and a custom drag are separate and bounded", async t => {
+  const nodes = WINDOW.map(n => n.role === "AXWindow" ? { ...n, position: { x: 10, y: 20 } } : n);
+  const { client, fake } = await connect({ state: { ...PROJECT, nodes } });
+  t.after(() => client.close());
+  const result = await client.call<{ visible: { name: string }[] }>("gb_search_loops", { browser: true, text: "Funky" });
+  assert.equal(result.visible[0]?.name, "Funky Bass 01");
+  const name = "Funky Bass 01";
+  await client.call("gb_add_loop", { name, selectOnly: true });
+  assert.equal(fake.axCalls.at(-1)?.name, "click");
+  assert.equal(fake.axCalls.some(c => c.name === "drag"), false);
+  const destination = { x: 320, y: 130 };
+  assert.match(await client.fail("gb_add_loop", { name, destination }), /acknowledge/);
+  assert.match(await client.fail("gb_add_loop", { name, destination: { x: 20, y: 2 }, acknowledgeContentInstallRisk: true }), /outside/);
+  await client.call("gb_add_loop", { name, destination, acknowledgeContentInstallRisk: true });
+  assert.deepEqual(fake.axCalls.at(-1)?.args[1], { x: 330, y: 150 });
+});
+
+test("desktop readiness never requests Automation in the background", async (t) => {
+  let requests = 0;
+  const { client } = await connect({
+    env: { SNOOP_AX_HELPER: "/bin/sh", SNOOP_GB_HELPER: "/bin/sh" },
+    state: { running: true },
+    gb: { getStatus: async () => { requests++; return { running: true, documents: [] }; } },
+  });
+  t.after(() => client.close());
+  const check = await client.call<{ automation: string }>("gb_check_permissions", { passive: true });
+  assert.equal(check.automation, "unknown");
+  assert.equal(requests, 0);
+  await client.call("gb_check_permissions");
+  assert.equal(requests, 1);
 });

@@ -33,8 +33,8 @@ export const EXTRACTORS = {
   },
 };
 
-const PREFIX_TO_TOOLSET = { gb: "gb.", lmms: "lmms.", akai: "akai.", snoop: "snoop." };
-const CANONICAL = /^(gb|lmms|akai|snoop)_[a-z0-9_]+$/;
+const PREFIX_TO_TOOLSET = { gb: "gb.", lmms: "lmms.", akai: "akai.", mpcbeats: "akai.", snoop: "snoop." };
+const CANONICAL = /^(gb|lmms|akai|mpcbeats|snoop)_[a-z0-9_]+$/;
 const STATUSES = new Set(["planned", "implemented", "excluded"]);
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "test", "tests", "__tests__", "fixtures"]);
 
@@ -120,7 +120,7 @@ export function checkParity({ root = repoRoot, upstreamTools, parityMap, scan = 
 
   const checkTarget = (where, canonical, toolset) => {
     if (typeof canonical !== "string" || !CANONICAL.test(canonical)) {
-      errors.push(`${where}: canonical "${canonical}" must look like gb_, lmms_, akai_ or snoop_ followed by snake_case`);
+      errors.push(`${where}: canonical "${canonical}" must look like gb_, lmms_, akai_, mpcbeats_ or snoop_ followed by snake_case`);
       return;
     }
     if (!Object.hasOwn(toolsets, toolset)) {
@@ -167,7 +167,10 @@ export function checkParity({ root = repoRoot, upstreamTools, parityMap, scan = 
     else {
       const actions = Object.entries(entry.actions ?? {});
       if (!actions.length) errors.push(`${where}: actions is empty`);
-      for (const [action, target] of actions) checkTarget(`${where} (${action})`, target?.canonical, target?.toolset);
+      for (const [action, target] of actions) {
+        if (target?.status !== undefined && !["planned","implemented"].includes(target.status)) errors.push(where+" invalid action status");
+        checkTarget(`${where} (${action})`, target?.canonical, target?.toolset);
+      }
     }
   }
 

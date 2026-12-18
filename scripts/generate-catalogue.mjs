@@ -13,6 +13,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const target = join(root, "docs", "tool-catalogue.md");
 // Servers that exist so far, and where each reads its toolset map.
 const SERVER_TOOLSETS = [
+  ["akai.", join(root, "packages", "akai-mcp", "snoop", "toolsets.json")],
   ["gb.", join(root, "packages", "garageband-mcp", "snoop", "toolsets.json")],
   ["lmms.", join(root, "packages", "lmms-mcp", "snoop", "toolsets.json")],
 ];
@@ -33,7 +34,7 @@ export function buildCatalogue(parityMap) {
     for (const t of targets) {
       const tool = tools.get(t.canonical) ?? { toolset: t.toolset, sources: [], statuses: new Set() };
       tool.sources.push(t.source);
-      tool.statuses.add(entry.status);
+      tool.statuses.add(t.status ?? entry.status);
       tools.set(t.canonical, tool);
     }
   }
@@ -62,7 +63,7 @@ export function buildCatalogue(parityMap) {
     "",
     ...Object.entries(parityMap.availability).map(([name, text]) => `- **${name}**: ${text}`),
     "",
-    "Tools that Snoop adds itself are listed in `snoopTools` in the contract and marked \"New in Snoop\" below. Snoop's cross-app tools (`snoop_*`) and the new Akai and MPC Beats tools join them as they are built.",
+    "Tools that Snoop adds itself are listed in `snoopTools` in the contract and marked \"New in Snoop\" below. Snoop's cross-app tools (`snoop_*`) join them in the host phase.",
     "",
   ];
 

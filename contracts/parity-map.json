@@ -151,6 +151,11 @@
       "server": "snoop-akai-mcp",
       "availability": "toolset",
       "description": "Drive the Droplets live-play plugin. Needs Droplets running in a host."
+    },
+    "akai.beats": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "MPC Beats application status, lifecycle, bundles and controller inspection."
     }
   },
   "tools": [
@@ -650,483 +655,483 @@
       "tool": "garageband_status",
       "canonical": "gb_status",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_capabilities",
       "canonical": "gb_capabilities",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_self_test",
       "canonical": "gb_self_test",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_recipes",
       "canonical": "gb_recipes",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_run_plan",
       "canonical": "gb_run_plan",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_launch",
       "canonical": "gb_launch",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_open",
       "canonical": "gb_open_project",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_render_preview",
       "canonical": "gb_render_preview",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_dismiss_save_prompt",
       "canonical": "gb_dismiss_dialog",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_list_menus",
       "canonical": "gb_list_menus",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_menu_map",
       "canonical": "gb_menu_map",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_find_menu_items",
       "canonical": "gb_menu_map",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_click_menu",
       "canonical": "gb_click_menu",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_click_menu_search",
       "canonical": "gb_click_menu",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_snapshot",
       "canonical": "gb_ui_snapshot",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_find_ui_elements",
       "canonical": "gb_ui_find",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_controls_summary",
       "canonical": "gb_ui_snapshot",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_wait_ui",
       "canonical": "gb_ui_wait",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_click_ui",
       "canonical": "gb_ui_click",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_click_ui_search",
       "canonical": "gb_ui_click",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_search_info",
       "canonical": "gb_ui_find",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_search_details",
       "canonical": "gb_ui_find",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_search_set",
       "canonical": "gb_ui_set_value",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_search_action",
       "canonical": "gb_ui_action",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_info_path",
       "canonical": "gb_ui_find",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_details_path",
       "canonical": "gb_ui_find",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_click_ui_path",
       "canonical": "gb_ui_click",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_set_ui_value",
       "canonical": "gb_ui_set_value",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_ui_action_path",
       "canonical": "gb_ui_action",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_project_settings",
       "canonical": "gb_get_project_settings",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_project_setting_options",
       "canonical": "gb_get_project_settings",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_set_project_settings",
       "canonical": "gb_set_project_settings",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_list_tracks",
       "canonical": "gb_list_tracks",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_select_track",
       "canonical": "gb_select_track",
       "toolset": "gb.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_set_track",
       "canonical": "gb_set_track",
       "toolset": "gb.mixing",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_list_regions",
       "canonical": "gb_list_regions",
       "toolset": "gb.tracks",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_smart_controls",
       "canonical": "gb_list_smart_controls",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_set_smart_control",
       "canonical": "gb_set_smart_control",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_library_search",
       "canonical": "gb_library_search",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_library_select",
       "canonical": "gb_set_sound",
       "toolset": "gb.sounds",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_loop_search",
       "canonical": "gb_search_loops",
       "toolset": "gb.loops",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_loop_select",
       "canonical": "gb_add_loop",
       "toolset": "gb.loops",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_loop_drag",
       "canonical": "gb_add_loop",
       "toolset": "gb.loops",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_screenshot",
       "canonical": "gb_screenshot",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_annotated_screenshot",
       "canonical": "gb_annotated_screenshot",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_window_rect",
       "canonical": "gb_window_rect",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_window_click",
       "canonical": "gb_window_click",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_window_drag",
       "canonical": "gb_window_drag",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_type_text",
       "canonical": "gb_type_text",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_shortcut",
       "canonical": "gb_shortcut",
       "toolset": "gb.ui",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_transport",
       "canonical": "gb_transport",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_export_dialog",
       "canonical": "gb_export_song",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_export_song",
       "canonical": "gb_export_song",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_audio_info",
       "canonical": "gb_audio_info",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_midi_info",
       "canonical": "gb_midi_info",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_tab_to_midi",
       "canonical": "gb_tab_to_midi",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_arrange_tab_to_midi",
       "canonical": "gb_tab_to_midi",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_image_to_tab",
       "canonical": "gb_image_to_tab",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_image_to_midi",
       "canonical": "gb_image_to_midi",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_arrange_image_to_midi",
       "canonical": "gb_image_to_midi",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_score_to_midi",
       "canonical": "gb_score_to_midi",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_score_spec_schema",
       "canonical": "gb_score_spec_schema",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_validate_score_spec",
       "canonical": "gb_validate_score_spec",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_score_spec_to_midi",
       "canonical": "gb_score_spec_to_midi",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_make_music",
       "canonical": "gb_make_music",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_make_from_score",
       "canonical": "gb_make_music",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_make_from_score_spec",
       "canonical": "gb_make_music",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_make_from_tab",
       "canonical": "gb_make_music",
       "toolset": "gb.compose",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "extao15/garageband-llm-bridge",
       "tool": "garageband_permissions",
       "canonical": "gb_check_permissions",
       "toolset": "gb.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1153,7 +1158,8 @@
           "toolset": "gb.core"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1164,7 +1170,8 @@
           "toolset": "gb.core"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1195,7 +1202,8 @@
           "toolset": "gb.tracks"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1230,7 +1238,8 @@
           "toolset": "gb.core"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1249,7 +1258,8 @@
           "toolset": "gb.mixing"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1276,7 +1286,7 @@
           "toolset": "gb.sounds"
         }
       },
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1295,7 +1305,8 @@
           "toolset": "gb.ui"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1334,7 +1345,8 @@
           "toolset": "gb.models"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1349,7 +1361,8 @@
           "toolset": "gb.compose"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1368,7 +1381,8 @@
           "toolset": "gb.models"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1391,7 +1405,8 @@
           "toolset": "gb.models"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "svedki/gb-mcp",
@@ -1399,34 +1414,41 @@
       "actions": {
         "audio": {
           "canonical": "gb_analyze_audio",
-          "toolset": "gb.compose"
+          "toolset": "gb.compose",
+          "status": "implemented"
         },
         "against_song": {
           "canonical": "gb_analyze_audio",
-          "toolset": "gb.compose"
+          "toolset": "gb.compose",
+          "status": "implemented"
         },
         "compare": {
           "canonical": "gb_compare_audio",
-          "toolset": "gb.compose"
+          "toolset": "gb.compose",
+          "status": "implemented"
         },
         "master": {
           "canonical": "gb_analyze_audio",
-          "toolset": "gb.compose"
+          "toolset": "gb.compose",
+          "status": "implemented"
         },
         "takes": {
           "canonical": "gb_compare_audio",
-          "toolset": "gb.compose"
+          "toolset": "gb.compose",
+          "status": "implemented"
         },
         "map": {
           "canonical": "gb_analyze_audio",
-          "toolset": "gb.compose"
+          "toolset": "gb.compose",
+          "status": "implemented"
         },
         "lyrics": {
           "canonical": "gb_check_lyrics",
           "toolset": "gb.models"
         }
       },
-      "status": "planned"
+      "status": "planned",
+      "reason": "Remaining svedki project, model and song-engine operations require modules outside Phase 3. Recheck before the v1 gate."
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
@@ -1639,91 +1661,91 @@
       "tool": "live_transport",
       "canonical": "lmms_live_transport",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_inspect",
       "canonical": "lmms_live_inspect",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_update_track",
       "canonical": "lmms_live_update_track",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_update_clip",
       "canonical": "lmms_live_update_clip",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_replace_notes",
       "canonical": "lmms_live_replace_notes",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_update_effect",
       "canonical": "lmms_live_update_effect",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_parameters",
       "canonical": "lmms_live_parameters",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_set_parameters",
       "canonical": "lmms_live_set_parameters",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_create_track",
       "canonical": "lmms_live_create_track",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_load_instrument_file",
       "canonical": "lmms_live_load_instrument_file",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_add_automation",
       "canonical": "lmms_live_add_automation",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_read_automation",
       "canonical": "lmms_live_read_automation",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
       "tool": "live_edit_automation",
       "canonical": "lmms_live_edit_automation",
       "toolset": "lmms.live",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "SarutobiSasuke8/lmms-mcp",
@@ -2767,251 +2789,317 @@
       "tool": "midi_ports",
       "canonical": "akai_midi_ports",
       "toolset": "akai.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "play_notes",
       "canonical": "akai_play_notes",
       "toolset": "akai.output",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "stop_playback",
       "canonical": "akai_stop_playback",
       "toolset": "akai.output",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "send_note",
       "canonical": "akai_send_note",
       "toolset": "akai.output",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "send_control",
       "canonical": "akai_send_control",
       "toolset": "akai.output",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "send_program_change",
       "canonical": "akai_send_program_change",
       "toolset": "akai.output",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "transport",
       "canonical": "akai_transport",
       "toolset": "akai.output",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "midi_panic",
       "canonical": "akai_midi_panic",
       "toolset": "akai.core",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "start_recording",
       "canonical": "akai_start_recording",
       "toolset": "akai.capture",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "stop_recording",
       "canonical": "akai_stop_recording",
       "toolset": "akai.capture",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "write_midi_file",
       "canonical": "akai_write_midi_file",
       "toolset": "akai.files",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "read_midi_file",
       "canonical": "akai_read_midi_file",
       "toolset": "akai.files",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "read_mpc_sequence",
       "canonical": "akai_read_mpc_sequence",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "scan_mpc_folder",
       "canonical": "akai_scan_mpc_folder",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "inspect_project",
       "canonical": "akai_inspect_mpc_project",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "check_project_for_standalone",
       "canonical": "akai_check_mpc_project",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "summarize_program",
       "canonical": "akai_summarize_program",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "read_drum_pads",
       "canonical": "akai_read_drum_pads",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "build_drum_program",
       "canonical": "akai_build_drum_program",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "read_keygroup_zones",
       "canonical": "akai_read_keygroup_zones",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "jeffwoods/mpc-mcp",
       "tool": "build_keygroup_program",
       "canonical": "akai_build_keygroup_program",
       "toolset": "akai.mpc",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "list_instances",
       "canonical": "akai_droplets_list_instances",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "set_instance_name",
       "canonical": "akai_droplets_set_instance_name",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "list_slots",
       "canonical": "akai_droplets_list_slots",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "queue_fugue",
       "canonical": "akai_droplets_queue_fugue",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "list_fugues",
       "canonical": "akai_droplets_list_fugues",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "get_fugue",
       "canonical": "akai_droplets_get_fugue",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "import_fugue",
       "canonical": "akai_droplets_import_fugue",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "cancel_fugue",
       "canonical": "akai_droplets_cancel_fugue",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "cancel_fugues_by_tag",
       "canonical": "akai_droplets_cancel_fugues_by_tag",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "clear_fugues",
       "canonical": "akai_droplets_clear_fugues",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "get_transport",
       "canonical": "akai_droplets_get_transport",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     },
     {
       "upstream": "simply-audio/droplets",
       "tool": "get_project_state",
       "canonical": "akai_droplets_get_project_state",
       "toolset": "akai.droplets",
-      "status": "planned"
+      "status": "implemented"
     }
   ],
   "snoopTools": [
     {
       "canonical": "gb_export_stems",
       "toolset": "gb.core",
-      "status": "planned",
+      "status": "implemented",
       "description": "Export one audio file per track, each at the length of the mix, by soloing tracks in turn."
     },
     {
       "canonical": "gb_language_check",
       "toolset": "gb.core",
-      "status": "planned",
+      "status": "implemented",
       "description": "Report whether GarageBand's interface is in English, which the UI tools need."
     },
     {
       "canonical": "gb_midi_controller_status",
       "toolset": "gb.core",
-      "status": "planned",
+      "status": "implemented",
       "description": "Read which MIDI controller GarageBand has selected in Settings > Audio/MIDI, such as the MPK mini IV."
+    },
+    {
+      "canonical": "akai_detect_mpk",
+      "toolset": "akai.core",
+      "status": "implemented",
+      "description": "Identify the five MPK mini IV MIDI ports and their directions."
+    },
+    {
+      "canonical": "akai_listen_controls",
+      "toolset": "akai.capture",
+      "status": "implemented",
+      "description": "Collect a bounded window of Software Control messages without touching the DAW port."
+    },
+    {
+      "canonical": "akai_settings_guide",
+      "toolset": "akai.core",
+      "status": "implemented",
+      "description": "Guide on-device settings and check observed MIDI messages."
+    },
+    {
+      "canonical": "akai_send_din",
+      "toolset": "akai.output",
+      "status": "implemented",
+      "description": "Play a bounded note or phrase on the MPK mini IV DIN output after confirming DINsrc is USB."
+    },
+    {
+      "canonical": "akai_studio_instruments",
+      "toolset": "akai.core",
+      "status": "implemented",
+      "description": "Detect registered Studio Instrument Collection Audio Units."
+    },
+    {
+      "canonical": "mpcbeats_status",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Check for an installed or running MPC Beats bundle."
+    },
+    {
+      "canonical": "mpcbeats_launch",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Launch MPC Beats and verify the process."
+    },
+    {
+      "canonical": "mpcbeats_quit",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Ask MPC Beats to quit without dismissing save prompts."
+    },
+    {
+      "canonical": "mpcbeats_controller_map",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Inspect local controller maps for an MPK mini IV mapping."
+    },
+    {
+      "canonical": "mpcbeats_ax_probe",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Measure accessible MPC Beats windows, controls and menus."
+    },
+    {
+      "canonical": "mpcbeats_export_bundle",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Export up to eight MIDI parts and time-aligned stereo WAVs for MPC Beats."
     }
   ]
 }

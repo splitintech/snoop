@@ -17,6 +17,15 @@ export async function requireTrusted(ctx: Context): Promise<void> {
   }
 }
 
+/** Never press a dialog button on behalf of an unrelated operation. */
+export async function requireNoDialog(ctx: Context) {
+  if ((await windowTitles(ctx)).some(title => CHOOSER.test(title)))
+    throw new Error("Dismiss the GarageBand project chooser before continuing.");
+  const { nodes, truncated } = await ctx.ax.snapshot(GARAGEBAND_BUNDLE, { maxDepth: 3, maxNodes: 5000 });
+  const dialog = nodes.some(n => n.role === "AXSheet" || n.subrole === "AXDialog" || n.subrole === "AXSystemDialog");
+  if (dialog || truncated) throw new Error("Inspect GarageBand for an unexpected dialog before continuing.");
+}
+
 /** The project GarageBand has open. Throws when it is not running or has no project. */
 export async function requireProject(ctx: Context) {
   const status = await ctx.gb.getStatus();

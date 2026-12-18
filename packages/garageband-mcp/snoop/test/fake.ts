@@ -6,7 +6,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import type { AxNode, MenuItem } from "@snoop/ax";
+import { AxError, type Target, type AxNode, type MenuItem } from "@snoop/ax";
 import type { MidiBackend } from "@snoop/midi";
 import { GARAGEBAND_BUNDLE } from "../config.js";
 import type { Ax, Context, GarageBand } from "../context.js";
@@ -204,7 +204,7 @@ export async function fakeGarageBand(options: FakeOptions = {}): Promise<Fake> {
     "snoop.addTrack": (p) => ({ added: addTrack(p.kind === "drummer" ? "Kyle" : p.kind === "audio" ? "Audio 1" : "Classic Electric Piano"), tracks: states() }),
     "snoop.findSound": (p) => {
       if (typeof p.track === "number") select(p.track);
-      return { chose: "Fingerstyle Bass", results: [{ name: "Fingerstyle Bass" }, { name: "Muted Bass" }], tracks: states() };
+      return { ...(p.choose ? { chose: "Fingerstyle Bass" } : {}), results: [{ name: "Fingerstyle Bass" }, { name: "Muted Bass" }], tracks: states() };
     },
     "snoop.smartControls": (p) => {
       if (typeof p.track === "number") select(p.track);
@@ -265,6 +265,15 @@ export async function fakeGarageBand(options: FakeOptions = {}): Promise<Fake> {
     snapshot: async (_app: string, opts: { path?: number[] } = {}) => {
       const prefix = opts.path ?? [];
       return { nodes: state.nodes.filter((n) => prefix.every((v, i) => n.path[i] === v)), truncated: false };
+    },
+    inspect: async (_app: string, target: Target) => {
+      const node = state.nodes.find(n => n.path.join(".") === target.path.join("."));
+      if (!node || Object.entries(target.expect ?? {}).some(([k,v]) => node[k as keyof AxNode] !== v)) throw new AxError("stale", "Element changed.");
+      return { ...node, actions: node.actions ?? [], attributes: {}, settable: [] };
+    },
+    annotate: async (_input: string, output: string, area: { boxes: unknown[] }) => {
+      await writeFile(output, testPng());
+      return { output, width: 32, height: 32, boxes: area.boxes.length };
     },
     press: async (_app: string, target: { path: number[] }) => ({ path: target.path }),
     setValue: async (_app: string, target: { path: number[] }, value: string | number | boolean) => ({ path: target.path, value }),

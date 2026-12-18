@@ -1,0 +1,177 @@
+import { credentials, type Credentials } from "@snoop/models";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdir, realpath } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { resolveSongsDir } from "@snoop/song";
+import { SqliteStore } from "@splitin/spiderman-store-sqlite";
+import { EncryptedVault, masterKey } from "@splitin/spiderman-vault";
+import { digest } from "@splitin/spiderman-core";
+import { appPort } from "./apps.js";
+import { Dispatcher } from "./engine.js";
+import { songTools } from "./songs.js";
+import type { Args, Port, Tool } from "./tools.js";
+export type { Args, Port, Tool, Spec } from "./tools.js";
+export { schema } from "./tools.js";
+export { serveLocal, hostClient } from "./http.js";
+export type Client = Pick<Dispatcher, "list" | "submit">;
+export type Host = Awaited<ReturnType<typeof createHost>>;
+type Options = {
+  modelKeys?: Credentials;
+  env?: NodeJS.ProcessEnv;
+  ports?: Port[];
+  key?: Buffer;
+  now?: () => number;
+  ephemeral?: boolean;
+};
+
+export async function createHost(options: Options = {}) {
+  const env = options.env ?? process.env;
+  const now = options.now ?? Date.now;
+  const expand = (path: string) => resolve(resolveSongsDir(path, env));
+  const songs = resolve(resolveSongsDir(undefined, env));
+  const roots = {
+    songs,
+    lmms: expand(env.LMMS_WORKSPACE || join(songs, "lmms")),
+    garageband: expand(env.GARAGEBAND_MCP_DIR || join(songs, "garageband")),
+    akai: expand(env.SNOOP_AKAI_DIR || join(songs, "akai")),
+  };
+  const config = {
+    ...env,
+    SNOOP_SONGS_DIR: songs,
+    LMMS_WORKSPACE: roots.lmms,
+    GARAGEBAND_MCP_DIR: roots.garageband,
+    SNOOP_AKAI_DIR: roots.akai,
+  };
+  const ephemeral = options.ephemeral ?? env.SNOOP_EPHEMERAL === "1";
+  let state = expand(env.SNOOP_STATE_DIR || join(homedir(), "Library", "Application Support", "Snoop"));
+  if (!ephemeral) {
+    await mkdir(state, { recursive: true, mode: 0o700 });
+    state = await realpath(state);
+  }
+  const store = new SqliteStore(ephemeral ? ":memory:" : join(state, "host.sqlite"));
+  const lock = { pid: process.pid, nonce: randomUUID() };
+  const ports: Port[] = [];
+  let acquired = false;
+  async function release() {
+    await Promise.allSettled(ports.map((p) => p.close()));
+    try {
+      if (acquired)
+        await store.transaction(async (tx) => {
+          if ((await tx.get<typeof lock>("runtime", "host"))?.nonce === lock.nonce) await tx.remove("runtime", "host");
+        });
+    } finally {
+      await store.close();
+    }
+  }
+  try {
+    await store.transaction(async (tx) => {
+      const active = await tx.get<typeof lock>("runtime", "host");
+      if (active) {
+        let alive = true;
+        try {
+          process.kill(active.pid, 0);
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === "ESRCH") alive = false;
+        }
+        if (alive) throw new Error("Snoop host already running. Connect with SNOOP_MCP_TOKEN.");
+      }
+      await tx.put("runtime", "host", "local", lock);
+    });
+    acquired = true;
+    const vault = new EncryptedVault(
+      store,
+      options.key ?? (ephemeral ? randomBytes(32) : masterKey("snoop-" + digest(state).slice(0, 16), true)),
+      now,
+    );
+    if (options.ports) ports.push(...options.ports);
+    else {
+      // Start independently, but account for every worker before releasing the
+      // state lock on a partial startup failure. Preserve registry order.
+      const apps = ["garageband", "akai", "lmms"] as const;
+      const loaded = await Promise.allSettled(apps.map((app) => appPort(app, config)));
+      for (const result of loaded) if (result.status === "fulfilled") ports.push(result.value);
+      const failure = loaded.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
+    }
+    const apps = ports.flatMap((p) => p.tools);
+    const byName = new Map(apps.map((t) => [t.name, t]));
+    // These calls are private steps in a fixed, approved song operation. No caller
+    // can supply a tool name or a nested request to a song handler.
+    const call = async (name: string, args: Args) => {
+      const tool = byName.get(name);
+      if (!tool) throw new Error("Required tool disabled: " + name);
+      await tool.validate(args);
+      return tool.run(args);
+    };
+    let dispatcher: Dispatcher;
+    const song = songTools(roots, vault, call, (id) => dispatcher.status(id), apps, now);
+    let taking = false;
+    const guard = (tool: Tool): Tool => {
+      if (!["snoop_capture_from_akai", "akai_start_recording", "akai_stop_recording"].includes(tool.name)) return tool;
+      return {
+        ...tool,
+        run: async (args) => {
+          if (taking) throw new Error("Another recording operation is active");
+          taking = true;
+          try {
+            return await tool.run(args);
+          } finally {
+            taking = false;
+          }
+        },
+      };
+    };
+    dispatcher = new Dispatcher(
+      store,
+      vault,
+      [...apps, ...song].map(guard),
+      options.modelKeys ?? credentials(ephemeral || !!options.key),
+      now,
+    );
+    await dispatcher.init();
+    const cleanup = setInterval(() => void vault.purge().catch(() => {}), 60000);
+    cleanup.unref();
+    let closing: Promise<void> | undefined;
+    return {
+      dispatcher,
+      models: dispatcher.models,
+      roots,
+      close() {
+        clearInterval(cleanup);
+        return (closing ??= dispatcher.drain().finally(release));
+      },
+    };
+  } catch (e) {
+    await release();
+    throw e;
+  }
+}
+export async function doctor(env = process.env) {
+  const host = await createHost({ env, ephemeral: true });
+  try {
+    const d = host.dispatcher;
+    const checks: Args = {};
+    for (const name of [
+      "snoop_capabilities",
+      "gb_check_permissions",
+      "akai_detect_mpk",
+      "akai_studio_instruments",
+      "mpcbeats_status",
+      "lmms_environment",
+    ]) {
+      try {
+        const receipt = await d.submit(name);
+        checks[name] =
+          receipt.state === "succeeded"
+            ? receipt.result
+            : { state: receipt.state, error: receipt.message ?? receipt.error };
+      } catch (e) {
+        checks[name] = { error: (e as Error).message };
+      }
+    }
+    return { platform: process.platform, arch: process.arch, roots: host.roots, tools: d.list().length, checks };
+  } finally {
+    await host.close();
+  }
+}

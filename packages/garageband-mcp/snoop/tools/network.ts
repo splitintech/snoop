@@ -2,6 +2,7 @@
 // Built on visualfart/garageband-mcp src/tools/import.ts at 832e59fbf7738a69da63c415b8bd77ba874f359f (MIT).
 // Snoop sends the Freesound key in the Authorization header (upstream put it in the URL), never sends it
 // to any other host, and downloads only over https into the output folder.
+import { validateAddress } from "../gb/download.js";
 import { extname } from "node:path";
 import * as z from "zod/v4";
 import { insideRoot } from "../config.js";
@@ -12,7 +13,7 @@ import { defineTool, type ToolDefinition } from "../registry.js";
 export const FREESOUND = "https://freesound.org/apiv2";
 const AUDIO_MAX_BYTES = 30 * 1024 * 1024;
 const MIDI_MAX_BYTES = 5 * 1024 * 1024;
-const DOWNLOADABLE = new Set([".mid", ".midi", ".wav", ".aif", ".aiff", ".mp3", ".m4a", ".caf", ".flac"]);
+const DOWNLOADABLE = new Set([".mid", ".midi", ".wav", ".aif", ".aiff", ".mp3", ".m4a", ".caf", ".flac", ".png", ".jpg", ".jpeg"]);
 
 export function networkTools(ctx: Context): ToolDefinition[] {
   const key = () => {
@@ -22,7 +23,8 @@ export function networkTools(ctx: Context): ToolDefinition[] {
   };
   const get = async (url: string, headers: Record<string, string> = {}) => {
     if (!url.startsWith("https://")) throw new Error("Only https:// addresses are downloaded.");
-    const res = await ctx.fetch(url, { headers, redirect: "follow", signal: AbortSignal.timeout(30_000) });
+    validateAddress(url);
+    const res = await ctx.fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(30_000) });
     if (res.url && !res.url.startsWith("https://")) throw new Error(`${url} redirected away from https.`);
     if (!res.ok) throw new Error(`The download failed: HTTP ${res.status} from ${new URL(url).host}.`);
     return res;
@@ -61,11 +63,11 @@ export function networkTools(ctx: Context): ToolDefinition[] {
       name: "gb_download_sample",
       description:
         "Download into the output folder: a Freesound sound by id (its high-quality MP3 preview, into samples/, with its license and the credit " +
-        "it needs), or a MIDI or audio file from an https address (into downloads/). Never overwrites. Drag audio into GarageBand's tracks " +
+        "it needs), or a MIDI, audio or tab image file from an https address (into downloads/). Never overwrites. Drag audio into GarageBand's tracks " +
         "area to use it; open MIDI with gb_open_midi_as_new_project or read it with gb_midi_info.",
       input: z.object({
         id: z.number().int().min(1).optional().describe("A Freesound sound id from gb_search_freesound"),
-        url: z.string().optional().describe("Instead of id: an https address of a .mid or audio file from an open-licensed source"),
+        url: z.string().optional().describe("Instead of id: an https address of a .mid, audio or tab image file from an open-licensed source"),
       }),
       risk: "draft",
       handler: async ({ id, url }) => {
@@ -91,7 +93,7 @@ export function networkTools(ctx: Context): ToolDefinition[] {
           throw new Error(`Not an address: ${url}`);
         }
         const ext = extname(address.pathname).toLowerCase();
-        if (!DOWNLOADABLE.has(ext)) throw new Error(`Only MIDI and audio files are downloaded (${[...DOWNLOADABLE].join(" ")}).`);
+        if (!DOWNLOADABLE.has(ext)) throw new Error(`Only MIDI and audio files or tab images are downloaded (${[...DOWNLOADABLE].join(" ")}).`);
         const data = await bytes(await get(address.href), ext === ".mid" || ext === ".midi" ? MIDI_MAX_BYTES : AUDIO_MAX_BYTES);
         const name = decodeURIComponent(address.pathname.split("/").pop() ?? "").slice(0, -ext.length) || "download";
         return { saved: await saveNew(insideRoot(ctx.root, "downloads"), name, ext, data), bytes: data.length, from: address.host };

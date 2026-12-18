@@ -24,6 +24,138 @@ Checks on real apps and hardware, with dated results. Unit tests prove the code;
 
 ### Not covered yet
 
-- **The live tools.** The 13 `lmms_live_*` tools need the Phase 7 bridge. Today they return a "bridge required" error, which `packages/lmms-mcp/snoop/test/server.test.mjs` checks.
 - **OGG output.** It needs ffmpeg with libvorbis, and the build Mac's ffmpeg has no libvorbis. WAV, which these checks use, does not need ffmpeg.
 - **Songs from GarageBand, the MPK or MPC Beats.** These arrive with Phases 3, 4 and 9.
+
+## GarageBand MCP, Phase 3
+
+| Check | Evidence on December 18, 2026 |
+| --- | --- |
+| Swift helpers | Built on Apple Silicon. The AX helper answers the protocol check and the GarageBand helper passes code signature verification. |
+| Server and actions | MCP tests use a simulated GarageBand for menus, settings, regions, dialog handling, Loop Browser gestures and project saves. They also check the UI lock, stale targets and partial plans. |
+| Local media | Tests read the installed Apple Loops database and convert a loop to WAV. The annotation test renders a synthetic Retina-sized PNG. |
+| Live GarageBand 10.4.15 | Pending. The test process lacks Accessibility permission. No project was opened or edited. Automation and Screen Recording access remain unverified. |
+
+The live qualification still needs a disposable MIDI import, tempo and sound changes, mix and per-track exports, and checks that the original files stayed unchanged. Keep these results separate from simulated UI tests.
+
+### GarageBand verification update
+
+Run `npm run qualify:garageband` for a stdio preflight and an offline MIDI draft. A missing prerequisite or a pending live run returns exit code 2. Close existing projects and complete first-run setup before `npm run qualify:garageband -- --live`. The live run edits a disposable import and leaves the results available for inspection. It checks tempo, patch selection, exported audio, aligned stems, restored switches and the source MIDI checksum.
+
+On December 18 the preflight listed 85 tools and wrote the MIDI draft. GarageBand 10.4.15 was installed. Accessibility was denied. A separate real Vision run read all 36 notes of a synthetic six-line guitar tab after separator correction. The tool returns the raw text for review. MusicXML and score tests read the MIDI back. WAV tests measure a generated sine wave, fit long and short stems, and exercise failure and restoration with a simulated UI. These tests do not certify the live app.
+
+## Akai and MPC Beats, Phase 4
+
+On December 18, 2026 all 44 handlers completed a test call, including the 12 Droplets adapters using a simulated plug-in. A real virtual CoreMIDI source reached the MCP recorder. Tests verify the raw timings and quantized notes independently. Simulated devices cover ambiguous ports, disconnects, transport, DIN routing and panic. Other tests read back drum and keygroup programs, sample references, sequence durations and project metadata.
+
+| Check | Result on the build Mac |
+| --- | --- |
+| `npm run qualify:akai` | No MPK ports or registered Studio Instrument Collection found. Physical recording, mapped controls and DIN are pending. |
+| `npm run qualify:mpcbeats` | Eight MIDI parts, original MIDI bytes and two aligned 186,000-frame WAVs verified. MPC Beats was absent. No controller map, live Accessibility measurement or in-app import verified. |
+| Droplets | The local protocol was exercised with simulated responses. Live plug-in playback is pending. |
+
+For hardware checks, connect one MPK mini IV, run `npm run qualify:akai -- --live`, play eight bars at 120 BPM and press the transport buttons when prompted. DIN is a separate physical loopback check. Set DINsrc to USB and connect DIN Out to a dedicated interface input with no MIDI thru. Include `--din-usb --return-port "exact interface input name"` on the live command to send a test note and confirm note-on, note-off and panic.
+
+With MPC Beats installed and a disposable project, run `npm run qualify:mpcbeats -- --live`. The script checks mapping files and measures the visible Accessibility controls. Verify the active mapping in MIDI Learn, import the saved bundle, and confirm eight parts and the one-second offset in the second WAV. The automated result covers file generation and inspection only.
+
+The three preflights use exit code 2 for blocked checks and 1 for failures. Add `--record /path/to/new.json` after npm's `--` to save a report. Live runs retain their temporary workspaces. Review reports for local paths before sharing.
+
+### Offline transfer between the two stdio servers
+
+On December 18 a synthetic six-line tab was read with the installed Vision helper. The GarageBand server generated MIDI with 36 guitar notes, six bass notes and 15 drum notes. The Akai server read back all three counts and the tempo. The bundle retained the MIDI bytes and aligned a 44.1 kHz mono test tone and its normalized copy to two 48 kHz stereo WAVs of 114,000 frames each. The second WAV had 12,000 frames of leading silence. File hashes matched the manifest and the source files were unchanged. Neither DAW was opened.
+
+The loudness tests compare short and gated signals with the LMMS meter, check a preview without file writes, then read back a 24-bit WAV at a target of −16 LUFS. Peak measurement uses 4× interpolation near high samples. Mastering applies constant gain capped by that estimate. This path leaves dynamic range intact and can undershoot the requested loudness.
+
+## Phase 5 local host
+
+On 2026-12-18, `npm run qualify:host` passed all six checks with Node 24.13.0 on Apple Silicon and LMMS 1.3.0-alpha.2. The [recorded results](evidence/host-qualification-2026-12-18.json) include the measured residual and registry counts. The script uses a temporary SQLite store, a disposable encryption key and the scoped loopback client. It cleans up the workspace. Use `-- --record <new-file.json>` to retain another report.
+
+| Check | Result |
+| --- | --- |
+| Plan, apply twice, status and export | One revision, three MIDI parts round-tripped |
+| GarageBand send | Held for an owner decision without opening the app |
+| LMMS mix and three stems | 743,226 frames at 48 kHz, aligned, −72.27 dB residual against a −60 dB threshold |
+| MPC Beats import bundle | Verified MIDI and WAV hashes, one-beat WAV offset |
+| LMMS project readback | Three MIDI tracks plus one committed audio track, then the selected audio track alone |
+| Source and transfer integrity | Both revisions unchanged, all listed transfer hashes matched |
+
+The automated host tests also exercise stdio notifications, owner-only decisions, bounded grants, vault expiry, restart reconciliation, capture and GarageBand collection with test adapters. The readiness check found GarageBand 10.4.15 without Accessibility access, no attached MPK mini IV and no MPC Beats installation at the configured path. Live GarageBand actions, physical capture, MPC Beats import and the production Keychain flow still require separate verification.
+
+## Phase 6 models
+
+On 2026-12-18, `npm run qualify:models` passed six checks on Node 24.13.0, macOS arm64. The [results](evidence/models-qualification-2026-12-18.json) use synthetic loopback HTTP providers and the real host. Both protocol adapters completed the nonce and tool-result checks. Identical prompts produced matching typed inputs, and the host deduplicated the GarageBand proposal. It was cancelled before dispatch. The unreliable provider could not run a tool. A slash command made no model requests.
+
+The integration suite also covers credential separation, failed re-probes, malformed and repeated calls, chat history boundaries, owner and MCP separation, the installed CLI and MIDI export without a model.
+
+No endpoint answered on the standard local ports during this run. Live model inference, paid cloud accounts and production Keychain storage remain unverified. To repeat against a loaded local model, follow the [live qualification instructions](models.md#owner-api-and-qualification). The broader in-app release checks remain in Phase 9.
+
+## Phase 7 LMMS live bridge
+
+On 2026-12-18, **all 13 live tools passed** through the standalone MCP server and the local plugin in LMMS 1.3.0-alpha.2 on macOS arm64 with Qt 5.15.19. See the [recorded checks](evidence/bridge-qualification-2026-12-18.json) and [build and launch instructions](../bridges/lmms-bridge/README.md).
+
+From a built checkout run `npm run build:bridge` and `npm run qualify:bridge`. To retain a new record append `-- --record docs/evidence/<unused-name>.json` to the qualification command. The script needs a logged-in graphical session. It sets a private plugin directory and temporary configuration for its own LMMS process.
+
+- The test read project metadata, arrangement and MIDI notes, then verified seek, play, pause, resume and stop.
+- It verified track updates, clip movement, note replacement and clearing, track and mixer effects, and parameter discovery across all five target types. It read back a tempo change after verifying that an invalid batch left tempo untouched.
+- It created instrument, sample, automation and pattern tracks and a pattern lane. It loaded a generated WAV and XPF preset and checked the selected plugin and retained track name. It read back linked automation after upsert and replacement.
+- The host read the same project token. A track rename stayed pending until the test approved the exact request, then appeared in LMMS. The original project bytes stayed unchanged.
+- The plugin refused ten malformed, stale or invalid requests. Separate socket tests cover unsafe endpoints, disconnections, invalid replies, timeouts, concurrent calls, and missing-plugin fallback.
+
+The test confirmed dummy audio and MIDI devices. Physical playback quality, hardware routing and every third-party loader remain unverified. The binary is for local testing pending legal review.
+
+## Phase 8 desktop
+
+See [the local disk image evidence](evidence/desktop-qualification-2026-12-18.json). The preview targets macOS 27 on Apple silicon. The bundle uses an ad hoc signature. Installers for other architectures, Developer ID distribution and notarization remain outside this local test.
+
+| Check | Scope |
+| --- | --- |
+| `npm run desktop:test` | Native method and path allowlist, startup credential validation, Apple Event descriptor layout and fixed privacy destinations. |
+| `npm run studio:test` | Production Web UI in Chromium against the actual host API and dispatcher, temporary song files, simulated devices and a loopback model. Seven scenarios cover commands, readiness and permission intent, song copies and exports, MIDI preparation, tools, model setup and chat, approval and rejection, a stale digest, an uncertain write and a browser without native IPC. Includes axe checks on selected screens and a minimum window check at 830 × 610. |
+| `npm run desktop:build` | Bundle JavaScript, Node 24, native MIDI and Keychain modules and three precompiled Swift helpers. Build the app and DMG. The build selects the macOS tools directory first because some Python distributions also install an incompatible `xattr`. |
+| `npm run qualify:desktop` | Verify and mount the image read-only, validate the signed app, load both native modules away from the checkout, reject anonymous requests, run six read-only probes, check sidecar shutdown and launch a new app through LaunchServices in disposable mode. The packaged WebView must report the same tool count as the bundled host. Inspect the Snoop-specific privacy attribution result. The image is detached at the end. |
+
+The smoke test uses ephemeral state and never requests an Automation grant. Attribution is a separate observation from user consent. If the log is unavailable or redacted, qualification reports `unobserved`. To verify consent with the owner present, open the built app from Finder and choose **Check devices**. Confirm that macOS names **Snoop** under Accessibility. With GarageBand running, choose **Request Automation** and verify the GarageBand and System Events targets under Snoop in Automation. Confirm both the app and bundled helper status after reopening. Check screen recording separately before testing screenshots. Repeat after a signing or identity change.
+
+Live model billing, persistent Keychain prompts, physical MIDI capture, GarageBand and MPC Beats control, and release acceptance require their own checks. The engineering DMG excludes the separately reviewed LMMS bridge binary.
+
+## Phase 9 release gate
+
+**2026-12-18 · Blocked.** Zero of three live runs have qualified. The [engineering results](evidence/phase9-qualification-2026-12-18.json) and [drill record](evidence/phase9/drills.json) are separate from the required live evidence. See [verification](verification.md) and [the operator procedure](release.md).
+
+| Required client | Live result | Remaining proof |
+| --- | --- | --- |
+| Snoop chat with a local model | Pending | A loaded tool-capable local model and the physical workflow |
+| Snoop chat with a remote API model | Pending | An owner-configured remote profile and the physical workflow |
+| Claude Code over MCP | Pending | Claude Code 2.1.285 is installed. An actual Claude Code session must complete the physical workflow. |
+
+Passive preflight detected GarageBand 10.4.15 and LMMS 1.3.0-alpha.2. There was no MPK mini IV music input. MPC Beats was absent. The terminal lacked Accessibility. Snoop.app consent for Accessibility and Automation remains unverified. No personal project, real model inference, physical performance, live GarageBand note edit or actual MPC Beats import was used for these results.
+
+### Engineering evidence
+
+The three final rehearsals used virtual MIDI and simulated GarageBand state, two generated WAVs and a simulated manual note change. Studio used the built UI with a loopback model fixture. The MCP client used the real stdio server. LMMS created projects and rendered the mix and four separate stems. The verifier checked the MPC bundle files and rehashed 45 original files per run. Each take contained 64 notes over eight bars. All final renders were 768,000 stereo frames at 48 kHz.
+
+| Rehearsal | Mix residual | Result |
+| --- | ---: | --- |
+| MCP test client | −65.24 dB | Passed |
+| Studio with OpenAI-compatible fixture | −65.31 dB | Passed |
+| Studio with Anthropic fixture | −65.33 dB | Passed |
+
+Earlier attempts failed between −42.81 and −40.09 dB. Sample inspection found gaps in the opening of one mix. The simulated audio was adjusted to start with the virtual performance. A subsequent concurrent run showed intermittent gaps within the first two seconds. The final isolated run passed. The cause of intermittent LMMS gaps remains unconfirmed. The test includes the entire render and always enforces −60 dB. A failure blocks that attempt.
+
+### Failure drills
+
+| Drill | Observed result |
+| --- | --- |
+| Stale revision | Creating a newer revision invalidated an approved transfer before any GarageBand call. Both revisions verified. |
+| Surprise dialog | Simulated sheet, project chooser and existing unsaved project prevented a MIDI open. No dialog was accepted. |
+| Duplicate prompt | Two identical concurrent proposals shared an ID. Only one approved dispatch reached the adapter. |
+| Killed render | A real LMMS process exceeded a deliberately short deadline. The host reported an unknown outcome, required inspection, preserved the revision and left no output WAV, success manifest or render scratch directory. |
+| Unplugged MPK | Closing a virtual CoreMIDI source during recording retained the raw messages with a disconnect marker and produced no partial MIDI. Physical cable behavior still needs confirmation. |
+| Missing patch | The simulated Library returned only partial matches. The tool stopped before requesting patch selection. The native helper also rejects ambiguous or downloadable choices. |
+
+### Candidate and checks
+
+* The ad hoc signed, unnotarized DMG has SHA-256 `ea12670ddb628e58317af140318b8a6fe9fcb867784f9102a32449bff25cf38a`. The source fingerprint is `d78f8b8a84c863b435ba2bcc550c02764684005a28d6f7512b514ecb074cb8f9`. The WebView and 317-tool host passed the read-only smoke test. The scoped client could read a single temporary song and received HTTP 403 on the owner route. Its token file disappeared after both normal sidecar shutdown and termination of the separate isolated app probe.
+* The four stdio servers listed 85 GarageBand, 44 Akai, 176 LMMS and 64 initially exposed unified tools. Each answered a read-only call. Separate host qualification passed with a −72.27 dB reconstruction and verified both source revisions.
+* `npm run check` passed 214 root and 478 LMMS tests. The default run skipped the native kill drill and five optional LMMS tests. All six drills passed in the explicit native run. All four Rust tests and seven Studio browser tests passed. Swift compilation, rustfmt and Clippy passed.
+* `npm run release:gate` returned 2 for missing local, API and MCP live records. Owner review and the release workflow remain outstanding. No tag or distribution was performed.

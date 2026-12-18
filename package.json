@@ -15,6 +15,8 @@
   "scripts": {
     "build": "tsc -b",
     "build:helper": "node scripts/build-helper.mjs",
+    "build:bridge": "bash bridges/lmms-bridge/build.sh",
+    "qualify:bridge": "node scripts/qualify-bridge.mjs",
     "check": "npm run check:parity && npm run check:catalogue && npm run check:vendor && npm test",
     "check:parity": "node scripts/check-parity.mjs",
     "check:catalogue": "node scripts/generate-catalogue.mjs --check",
@@ -22,17 +24,53 @@
     "test": "npm run build && node --test \"tests/**/*.test.mjs\" \"packages/{song,midi,ax}/dist/test/**/*.test.js\" \"packages/garageband-mcp/dist/{test,snoop/test}/*.test.js\" && npm test -w @snoop/lmms-mcp",
     "generate:catalogue": "node scripts/generate-catalogue.mjs",
     "pack:spiderman": "node scripts/pack-spiderman.mjs",
-    "qualify:lmms": "node scripts/qualify-lmms.mjs"
+    "qualify:garageband": "node scripts/qualify-garageband.mjs",
+    "qualify:lmms": "node scripts/qualify-lmms.mjs",
+    "qualify:akai": "node scripts/qualify-akai.mjs",
+    "qualify:mpcbeats": "node scripts/qualify-mpcbeats.mjs",
+    "doctor": "node packages/host/dist/cli.js doctor",
+    "local": "node packages/host/dist/cli.js local",
+    "mcp": "node packages/snoop-mcp/dist/server.js",
+    "qualify:host": "node scripts/qualify-host.mjs",
+    "models": "node packages/host/dist/cli.js models",
+    "chat": "node packages/host/dist/cli.js chat",
+    "command": "node packages/host/dist/cli.js command",
+    "qualify:models": "node scripts/qualify-models.mjs",
+    "studio:dev": "vite apps/studio --host 127.0.0.1 --strictPort",
+    "studio:build": "tsc -b apps/studio && vite build apps/studio",
+    "studio:test": "npm run build && playwright test --config apps/studio/playwright.config.ts",
+    "qualify:desktop": "node scripts/qualify-desktop.mjs",
+    "desktop:stage": "node scripts/stage-desktop.mjs",
+    "desktop:dev": "npm run build && npm run desktop:stage && cd apps/desktop && tauri dev",
+    "desktop:build": "npm run build && npm run studio:build && npm run desktop:stage && cd apps/desktop && PATH=/usr/bin:$PATH tauri build --config src-tauri/bundle.json",
+    "desktop:test": "cd apps/desktop/src-tauri && cargo test --locked",
+    "qualify:preflight": "node scripts/phase9/preflight.mjs",
+    "qualify:drills": "npm run build && node scripts/phase9/drills.mjs",
+    "qualify:rehearsal": "npm run build && npm run studio:build && node scripts/phase9/rehearse.mjs",
+    "qualify:session": "node scripts/phase9/live.mjs",
+    "qualify:claude": "node scripts/phase9/live.mjs claude",
+    "release:gate": "node scripts/phase9/gate.mjs"
   },
   "workspaces": [
     "packages/song",
     "packages/midi",
     "packages/ax",
     "packages/lmms-mcp",
-    "packages/garageband-mcp"
+    "packages/garageband-mcp",
+    "packages/akai-mcp",
+    "packages/models",
+    "packages/host",
+    "packages/snoop-mcp",
+    "apps/studio"
   ],
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.0",
+    "@playwright/test": "^1.58.0",
+    "@tauri-apps/cli": "2.12.4",
     "@types/node": "^24.0.0",
-    "typescript": "^7.0.2"
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.1"
   }
 }

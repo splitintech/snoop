@@ -1,11 +1,18 @@
 // snoop-garageband-mcp as a library: the tool definitions and a server factory. bin: server.ts.
 import { type Context, defaultContext } from "./context.js";
 import { createRegistry, type Registry, type ToolDefinition } from "./registry.js";
+import { analysisTools } from "./tools/analysis.js";
+import { inventoryTools } from "./gb/inventory.js";
+import { stemTools } from "./tools/stems.js";
+import { scoreTools } from "./tools/score.js";
 import { composeTools } from "./tools/compose.js";
+import { controlTools } from "./tools/controls.js";
 import { coreTools } from "./tools/core.js";
 import { loopTools } from "./tools/loops.js";
 import { mixingTools } from "./tools/mixing.js";
 import { networkTools } from "./tools/network.js";
+import { workflowTools } from "./tools/plans.js";
+import { projectTools } from "./tools/project.js";
 import { playTools } from "./tools/play.js";
 import { soundTools } from "./tools/sounds.js";
 import { trackTools } from "./tools/tracks.js";
@@ -22,25 +29,30 @@ export const INSTRUCTIONS =
   "GarageBand's window need the Accessibility permission for the app running this server, and run one at a time. Files are written to " +
   "the output folder and never overwrite an existing file.";
 
-export function toolDefinitions(ctx: Context): ToolDefinition[] {
-  return [
+export function toolDefinitions(ctx: Context, env = ctx.env): ToolDefinition[] {
+  const tools = [
     ...coreTools(ctx),
+    ...projectTools(ctx),
     ...trackTools(ctx),
     ...mixingTools(ctx),
     ...soundTools(ctx),
     ...loopTools(ctx),
     ...composeTools(ctx),
+    ...scoreTools(ctx, env),
+    ...analysisTools(ctx), ...inventoryTools(), ...stemTools(ctx),
     ...playTools(ctx),
     ...uiTools(ctx),
+    ...controlTools(ctx),
     ...networkTools(ctx),
   ];
+  return [...tools, ...workflowTools(ctx, tools, env)];
 }
 
 export function createGarageBandRegistry(options: { env?: NodeJS.ProcessEnv; context?: Context; lock?: <T>(task: () => Promise<T>) => Promise<T> } = {}): Registry {
   const env = options.env ?? process.env;
   const context = options.context ?? defaultContext(env);
   return createRegistry({
-    definitions: toolDefinitions(context),
+    definitions: toolDefinitions(context, env),
     instructions: INSTRUCTIONS,
     version: VERSION,
     env,

@@ -71,23 +71,29 @@ export function createRegistry({ definitions, instructions, serverName, version,
   const tools = enabled.map(tool => ({ name: tool.canonical, upstreamName: tool.name, toolset: tool.toolset, description: rewrite(tool.description) }));
   const hidden = all.filter(tool => !allowed(tool.toolset)).map(tool => ({ name: tool.canonical, toolset: tool.toolset }));
 
+  const bindings = enabled.map(tool => ({
+    name: tool.canonical, toolset: tool.toolset, description: rewrite(tool.description),
+    input: tool.inputSchema instanceof z.ZodType ? tool.inputSchema : z.object(tool.inputSchema ?? {}),
+    upstreamName: tool.name,
+    async invoke(args) {
+      const result = await tool.handler(args);
+      return result.isError || tool.rewriteOutput ? rewriteContent(result, rewrite) : result;
+    },
+  }));
+
   function createServer() {
     const server = new McpServer({ name: serverName, version }, { instructions: rewrite(instructions) });
-    for (const tool of enabled) {
-      const inputSchema = tool.inputSchema instanceof z.ZodType ? tool.inputSchema : z.object(tool.inputSchema ?? {});
-      server.registerTool(tool.canonical, {
-        description: rewrite(tool.description),
-        inputSchema,
-        _meta: { 'snoop/toolset': tool.toolset, 'snoop/upstream': tool.name },
-      }, async args => {
-        const result = await tool.handler(args);
-        return result.isError || tool.rewriteOutput ? rewriteContent(result, rewrite) : result;
-      });
+    for (const tool of bindings) {
+      server.registerTool(tool.name, {
+        description: tool.description,
+        inputSchema: tool.input,
+        _meta: { 'snoop/toolset': tool.toolset, 'snoop/upstream': tool.upstreamName },
+      }, tool.invoke);
     }
     return server;
   }
 
-  return { tools, hidden, rewrite, createServer };
+  return { tools, hidden, rewrite, bindings, createServer };
 }
 
 export const toolsetInfo = TOOLSETS;

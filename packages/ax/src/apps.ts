@@ -78,3 +78,15 @@ export async function screenshot(file: string, rect?: { x: number; y: number; wi
   await run("/usr/sbin/screencapture", ["-x", ...area, file], { timeout: 30_000 });
   return file;
 }
+
+/** Query the registered Audio Units without opening a host or instantiating any plug-in. */
+export async function audioUnits() {
+  const {stdout}=await run("/usr/bin/auval",["-a"],{timeout:30000,maxBuffer:8*1024*1024});
+  return stdout.split("\n").flatMap(line=>{
+    const m=/^(.{4}) (.{4}) (.{4})\s+-\s+([^:]+):\s*(.+)$/.exec(line);
+    if(!m)return [];
+    const [,type,subtype,code,manufacturer,name]=m;
+    return [{type,subtype,code,manufacturer:manufacturer!.trim(),name:name!.trim(),
+      kind:type==="aumu"?"instrument":type==="aumf"?"midi_effect":type==="augn"?"generator":type==="aufx"?"effect":"other"}];
+  });
+}

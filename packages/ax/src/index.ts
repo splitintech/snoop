@@ -80,6 +80,38 @@ export const setValue = (app: App, target: Target, value: string | number | bool
 export const performAction = (app: App, target: Target, action: string, options?: CallOptions) =>
   callHelper<{ path: number[]; action: string }>({ command: "action", app, ...target, action }, options);
 
+/** One element in full: every attribute with its value, the attributes that can be set, its actions, and min and max for sliders. */
+export interface ElementDetails extends AxNode {
+  actions: string[];
+  min?: number;
+  max?: number;
+  attributes: Record<string, unknown>;
+  settable: string[];
+}
+
+export const inspect = (app: App, target: Target, options?: CallOptions) =>
+  callHelper<ElementDetails>({ command: "inspect", app, ...target }, options);
+
+/** A numbered box to draw on a screenshot, in points from the image's top left corner. */
+export interface Box {
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Draws numbered boxes, and a grid every gridStep points, on a PNG of an area `width` by `height`
+ * points, and writes the result to `output`. Retina captures are scaled to match.
+ */
+export const annotate = (
+  input: string,
+  output: string,
+  area: { width: number; height: number; boxes: Box[]; gridStep?: number },
+  options?: CallOptions,
+) => callHelper<{ output: string; width: number; height: number; boxes: number }>({ command: "annotate", input, output, ...area }, options);
+
 export async function menus(app: App, options: CallOptions & { maxDepth?: number; topMenu?: string } = {}): Promise<MenuItem[]> {
   const { timeoutMs, env, ...rest } = options;
   return (await callHelper<{ menus: MenuItem[] }>({ command: "menus", app, ...rest }, { timeoutMs, env })).menus;

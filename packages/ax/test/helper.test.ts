@@ -3,7 +3,7 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { AxError, callHelper, press, snapshot } from "../src/index.js";
+import { AxError, annotate, callHelper, inspect, press, snapshot } from "../src/index.js";
 
 let dir: string;
 let env: NodeJS.ProcessEnv;
@@ -40,6 +40,13 @@ test("the wrappers send targets, expectations and options", async () => {
   assert.deepEqual(pressed.request, { command: "press", app: "com.apple.garageband10", path: [0, 2], expect: { role: "AXButton" } });
   const snap = (await snapshot("Finder", { env, maxDepth: 2 })) as unknown as { request: Record<string, unknown> };
   assert.deepEqual(snap.request, { command: "snapshot", app: "Finder", maxDepth: 2 });
+});
+
+test("inspect and annotate send their targets and areas", async () => {
+  const read = (await inspect("com.apple.garageband10", { path: [0, 1], expect: { role: "AXSlider" } }, { env })) as unknown as { request: Record<string, unknown> };
+  assert.deepEqual(read.request, { command: "inspect", app: "com.apple.garageband10", path: [0, 1], expect: { role: "AXSlider" } });
+  const drawn = (await annotate("/in.png", "/out.png", { width: 10, height: 20, boxes: [{ label: "1", x: 1, y: 2, width: 3, height: 4 }], gridStep: 50 }, { env })) as unknown as { request: Record<string, unknown> };
+  assert.deepEqual(drawn.request, { command: "annotate", input: "/in.png", output: "/out.png", width: 10, height: 20, boxes: [{ label: "1", x: 1, y: 2, width: 3, height: 4 }], gridStep: 50 });
 });
 
 test("helper errors keep their code", async () => {

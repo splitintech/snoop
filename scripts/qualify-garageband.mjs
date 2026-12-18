@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { decodeAudio } from "@snoop/song";
+import { qualify } from "./qualification.mjs";
+
+await qualify("garageband", async ({ call, live, report, blocked }) => {
+  const hash = async (path) =>
+    createHash("sha256")
+      .update(await readFile(path))
+      .digest("hex");
+  const info = await call("gb_check_permissions");
+  report("GarageBand", {
+    ...info.garageBand,
+    accessibility: info.accessibility,
+    automation: info.automation,
+    helpers: info.helpers,
+  });
+  const { midi } = await call("gb_score_spec_to_midi", {
+    spec: {
+      title: "Snoop Qualification",
+      bpm: 110,
+      parts: [
+        { name: "Piano", notes: ["C4", "E4", "G4", "C5"] },
+        { name: "Bass", program: 33, notes: ["C2:2", "G2:2"] },
+      ],
+    },
+  });
+  const original = await hash(midi);
+  report("MIDI draft", original);
+  if (!info.ready) return blocked(info.fix);
+  if (!live) return blocked("Use --live for the disposable project after closing all GarageBand projects.");
+  if (!info.garageBand.running) await call("gb_launch");
+  if ((await call("gb_status")).documents.length) return blocked("A project is already open.");
+  if (!(await call("gb_language_check")).english) return blocked("English menus required.");
+  const { project } = await call("gb_open_midi_as_new_project", { path: midi });
+  const verify = async () => {
+    const doc = (await call("gb_status")).documents[0];
+    assert.ok(doc && doc.name === project.name && doc.path === project.path, "project changed");
+    assert.equal(await hash(midi), original);
+  };
+  await verify();
+  await call("gb_set_project_settings", { tempo: 124 });
+  assert.equal((await call("gb_get_project_settings")).tempo, 124);
+  await verify();
+  await call("gb_set_sound", { track: 1, search: "Classic Electric Piano" });
+  await verify();
+  await call("gb_set_cycle", { on: false });
+  const { mix, stems, restored } = await call("gb_export_stems");
+  assert.equal(stems.length, 2);
+  assert.equal(restored, true);
+  const { frames, pcm } = await decodeAudio(mix);
+  const mixHash = await hash(mix);
+  assert.ok(frames > 0 && pcm.some((v) => v !== 0));
+  for (const stem of stems) {
+    const audio = await decodeAudio(stem.file);
+    assert.equal(audio.frames, frames);
+    assert.ok(audio.pcm.some((v) => v !== 0));
+  }
+  await verify();
+  assert.equal(await hash(mix), mixHash);
+  report("Tempo, sound, original MIDI, mix and aligned stems", { frames, stems: stems.length, restored });
+});

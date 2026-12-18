@@ -1,0 +1,29 @@
+name: Phase 9 release gate
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - run: test "$(uname -m)" = arm64
+      - run: npm ci
+      - name: Require dated live evidence and owner review for this source
+        run: npm run release:gate
+      - run: npm run build:helper
+      - run: npm run check
+      - run: node scripts/phase9/servers.mjs
+      - run: npm run desktop:test
+      - run: npx playwright install chromium
+      - run: npm run studio:test
+      - name: Verify the gate again after building
+        run: npm run release:gate

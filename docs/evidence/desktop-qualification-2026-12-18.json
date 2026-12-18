@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-18",
+  "platform": "macOS 27.2.1 arm64",
+  "rust": "1.90.0",
+  "tauri": "2.12.7",
+  "image": "Snoop_0.0.0_aarch64.dmg",
+  "signing": "ad hoc",
+  "notarized": false,
+  "tests": {
+    "rust": 4,
+    "playwright": 7,
+    "clippy": "passed",
+    "playwrightEnvironment": "Chromium, local host, loopback model and fixture devices"
+  },
+  "identifier": "com.splitin.snoop",
+  "sha256": "c53c45219f5f51400765af6f16776b00fc4c6eb9eb03087ab1e978cdb2cc739b",
+  "node": "v24.13.0",
+  "packages": 26,
+  "tools": 317,
+  "checks": {
+    "snoop_list_songs": "succeeded",
+    "lmms_environment": "succeeded",
+    "akai_detect_mpk": "succeeded",
+    "mpcbeats_status": "succeeded",
+    "akai_midi_ports": "succeeded",
+    "snoop_capabilities": "succeeded"
+  },
+  "signatureVerified": true,
+  "webviewReady": true,
+  "passiveAttribution": {
+    "accessibility": "com.splitin.snoop",
+    "helperResponsible": "com.splitin.snoop",
+    "appleEvents": "com.splitin.snoop"
+  },
+  "ownerConsent": {
+    "accessibility": "denied by system at check",
+    "automation": "no grant requested",
+    "screenRecording": "not exercised"
+  },
+  "remaining": [
+    "Owner consent and persistent Keychain interaction",
+    "Live model, DAW and hardware qualification",
+    "Distribution signing and notarization"
+  ]
+}

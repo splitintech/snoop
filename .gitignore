@@ -32,3 +32,8 @@ vendor/spiderman/.build/
 # Built Swift helpers (scripts/build-helper.mjs)
 packages/ax/bin/
 packages/garageband-mcp/bin/
+apps/desktop/src-tauri/runtime/
+apps/desktop/src-tauri/.runtime-*/
+apps/desktop/src-tauri/gen/
+test-results/
+playwright-report/

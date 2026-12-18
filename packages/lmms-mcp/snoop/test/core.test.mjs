@@ -1,7 +1,7 @@
 // Snoop's own layer under the LMMS server: defaults, the LMMS command line, tool naming and gating,
 // the live bridge transport and the edit history.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -95,6 +95,7 @@ test('live tools speak one JSON line each way with the bridge', async () => {
     });
   });
   await new Promise(resolve => server.listen(socket, resolve));
+  await chmod(socket, 0o600);
   try {
     const env = { [BRIDGE_ENV]: socket };
     assert.equal(bridgeStatus(env).configured, true);

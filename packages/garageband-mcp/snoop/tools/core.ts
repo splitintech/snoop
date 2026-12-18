@@ -5,7 +5,7 @@
 // 832e59fbf7738a69da63c415b8bd77ba874f359f (MIT).
 import { access, constants, mkdir, realpath } from "node:fs/promises";
 import { extname } from "node:path";
-import { helperPath } from "@snoop/ax";
+import { helperPath, normalizeLabel } from "@snoop/ax";
 import * as z from "zod/v4";
 import { EXPORT_FORMATS, type ExportFormat } from "../../src/export.js";
 import { isStored } from "../../src/project.js";
@@ -13,7 +13,7 @@ import { GARAGEBAND_APP, GARAGEBAND_BUNDLE, inputFile, insideRoot } from "../con
 import type { Context } from "../context.js";
 import { helperBinary } from "../gb/helper.js";
 import { SNOOP_UI } from "../gb/names.js";
-import { CHOOSER, isRunning, poll, requireNoProject, requireProject, requireTrusted, windowTitles } from "../gb/state.js";
+import { CHOOSER, isRunning, poll, requireNoDialog, requireNoProject, requireProject, requireTrusted, windowTitles } from "../gb/state.js";
 import { defineTool, type ToolDefinition } from "../registry.js";
 import { title } from "../schemas.js";
 
@@ -74,9 +74,9 @@ export function coreTools(ctx: Context): ToolDefinition[] {
       description:
         "Check what driving GarageBand needs on this Mac: Accessibility and Automation for the app running this server, GarageBand installed " +
         "and running, and Snoop's two helpers built. Says what to fix. Run this first.",
-      input: z.object({}),
+      input: z.object({ passive: z.boolean().optional().describe("Skip Apple Events so a background check never prompts for Automation.") }),
       risk: "read",
-      handler: async () => {
+      handler: async ({ passive }) => {
         const fix: string[] = [];
         const axHelper = await executable(helperPath(ctx.env));
         const gbHelper = await executable(helperBinary(ctx.env));
@@ -89,7 +89,7 @@ export function coreTools(ctx: Context): ToolDefinition[] {
         if (!version) fix.push(`Install GarageBand from the App Store (looked in ${GARAGEBAND_APP}).`);
         const running = axHelper ? await isRunning(ctx).catch(() => false) : false;
         let automation: "granted" | "denied" | "unknown" = "unknown";
-        if (running) {
+        if (running && !passive) {
           automation = await gb.getStatus().then(
             () => "granted" as const,
             (error: unknown) => (/denied|not allowed|-1743/i.test(String(error)) ? ("denied" as const) : ("unknown" as const)),
@@ -115,10 +115,11 @@ export function coreTools(ctx: Context): ToolDefinition[] {
       description: "Start GarageBand, or bring it to the front, and wait until it is running. Reports whether it shows the project chooser or a project.",
       input: z.object({}),
       risk: "write",
+      ui: true,
       handler: async () => {
         if (!(await isRunning(ctx))) await ctx.ax.launch(GARAGEBAND_BUNDLE, { activate: true });
         if (!(await poll(ctx, () => isRunning(ctx)))) throw new Error("GarageBand did not start within 30 seconds.");
-        await ctx.ax.bringToFront(GARAGEBAND_BUNDLE).catch(() => undefined);
+        await ctx.ax.bringToFront(GARAGEBAND_BUNDLE);
         const titles = await windowTitles(ctx);
         if (titles.some((t) => CHOOSER.test(t))) {
           return { running: true, chooser: true, windows: titles, next: "Create a project with gb_new_project, or open one with gb_open_project." };
@@ -197,6 +198,10 @@ export function coreTools(ctx: Context): ToolDefinition[] {
         const file = inputFile(ctx.root, path);
         if (![".mid", ".midi"].includes(extname(file).toLowerCase())) throw new Error(`Not a MIDI file: ${path}`);
         await access(file);
+        if (await isRunning(ctx)) {
+          await requireNoDialog(ctx);
+          await requireNoProject(ctx);
+        }
         await gb.openMidi(file);
         return { opened: file, project: await waitForProject(ctx, "a project") };
       },
@@ -241,28 +246,6 @@ export function coreTools(ctx: Context): ToolDefinition[] {
         const gone = await poll(ctx, async () => (await gb.getStatus()).documents.length === 0, { tries: 40 });
         if (!gone) throw new Error("GarageBand still has the project open. Check it for a dialog.");
         return { closed: project.path ?? project.name, discarded: true };
-      },
-    }),
-
-    defineTool({
-      name: "gb_get_project_settings",
-      description: "Read the open project's tempo and master volume. Works with GarageBand in the background.",
-      input: z.object({}),
-      risk: "read",
-      ui: true,
-      handler: async () => gb.setSong({}),
-    }),
-
-    defineTool({
-      name: "gb_set_project_settings",
-      description: "Set the open project's tempo, then read the settings back. Works with GarageBand in the background.",
-      input: z.object({ tempo: z.number().int().min(40).max(240) }),
-      risk: "write",
-      ui: true,
-      handler: async ({ tempo }) => {
-        const settings = (await gb.setSong({ tempo })) as { tempo: number };
-        if (settings.tempo !== tempo) throw new Error(`GarageBand shows ${settings.tempo} BPM after setting ${tempo}.`);
-        return settings;
       },
     }),
 
@@ -346,19 +329,30 @@ export function coreTools(ctx: Context): ToolDefinition[] {
       description:
         "Export the open project to an audio file in the output folder through Share > Export Song to Disk. Never overwrites: a number is added " +
         "if the name is taken. The file includes the reverb tail after the last bar. With the cycle area on, only the cycle area is exported. " +
-        "Waits until the file is complete.",
+        "Waits until the file is complete. Set dialogOnly to open the export dialog for manual setup.",
       input: z.object({
-        title,
+        dialogOnly: z.boolean().default(false),
+        title: title.optional(),
         format: z.enum(formats).default("wav"),
         folder: z.string().min(1).max(120).optional().describe("A folder inside the output folder, such as exports/demo"),
       }),
       risk: "draft",
       ui: true,
-      handler: async ({ title: name, format, folder }) => {
+      handler: async ({ title: name, format, folder, dialogOnly }) => {
+        if (!dialogOnly && !name) throw new Error("Give a title for the export.");
         await requireProject(ctx);
+        if (dialogOnly) {
+          await requireTrusted(ctx);
+          await ctx.ax.bringToFront(GARAGEBAND_BUNDLE);
+          const menus = await ctx.ax.menus(GARAGEBAND_BUNDLE, { maxDepth: 1 });
+          const menu = menus.find(m => m.title === "Share");
+          const item = menu?.items?.find(i => normalizeLabel(i.title) === "export song to disk...");
+          if (!menu || !item?.enabled) throw new Error("Export Song to Disk is unavailable.");
+          return ctx.ax.clickMenu(GARAGEBAND_BUNDLE, [menu.title, item.title]);
+        }
         const target = folder ? insideRoot(ctx.root, folder, "folder") : ctx.root;
         await mkdir(target, { recursive: true });
-        return { exported: await gb.exportSong(target, name, format) };
+        return { exported: await gb.exportSong(target, name!, format) };
       },
     }),
 

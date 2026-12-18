@@ -7,7 +7,7 @@ export interface MidiBackend {
   outputs(): string[];
   openOutput(name: string): RawOutput;
   openVirtualOutput(name: string): RawOutput;
-  openInput(name: string, onMessage: (bytes: number[]) => void): RawInput;
+  openInput(name: string, onMessage: (bytes: number[]) => void, options?: { timing?: boolean }): RawInput;
   openVirtualInput(name: string, onMessage: (bytes: number[]) => void): RawInput;
 }
 export interface RawOutput {
@@ -38,9 +38,9 @@ export function coreMidi(): MidiBackend {
       out.openVirtualPort(name);
       return { send: (bytes) => out.sendMessage(bytes), close: () => out.destroy() };
     },
-    openInput(name, onMessage) {
+    openInput(name, onMessage, options) {
       const input = new lib.Input();
-      input.ignoreTypes(true, true, true);
+      input.ignoreTypes(true, !options?.timing, true);
       input.on("message", (_delta, message) => onMessage(message));
       input.openPortByName(name);
       return { close: () => input.destroy() };
