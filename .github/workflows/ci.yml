@@ -16,6 +16,6 @@ jobs:
       - name: Assert Apple Silicon
         run: test "$(uname -m)" = arm64
       - run: npm ci
-      - name: Build the Swift Accessibility helper
+      - name: Build the Swift helpers
         run: npm run build:helper
       - run: npm run check

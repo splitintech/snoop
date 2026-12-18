@@ -43,9 +43,31 @@ test("JavaScript workspaces keep exactly the dependencies their security review 
   }
 });
 
+// TypeScript workspaces built on upstream code keep the dependencies their security review approved
+// (docs/security-review.md).
+const REVIEWED_TS_WORKSPACES = {
+  "packages/garageband-mcp": ["@modelcontextprotocol/server", "@snoop/ax", "@snoop/midi", "zod"],
+};
+
+test("TypeScript workspaces built on upstream code keep exactly the dependencies their review approved", () => {
+  const { workspaces } = json("package.json");
+  for (const [workspace, approved] of Object.entries(REVIEWED_TS_WORKSPACES)) {
+    assert.ok(workspaces.includes(workspace), `${workspace} is a workspace`);
+    const pkg = json(`${workspace}/package.json`);
+    assert.deepEqual(Object.keys(pkg.dependencies ?? {}).sort(), [...approved].sort(), `${workspace} dependencies`);
+    assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), [], `${workspace} has no dev dependencies of its own`);
+  }
+});
+
+test("the GarageBand server never compiles Swift on the user's machine", () => {
+  const edit = readFileSync(join(root, "packages/garageband-mcp/src/edit.ts"), "utf8");
+  assert.doesNotMatch(edit, /execFile\(\s*["'](xcrun|swiftc)["']/, "the helper is built ahead of time by npm run build:helper");
+  assert.match(readFileSync(join(root, "scripts/build-helper.mjs"), "utf8"), /"garageband-mcp", "native", "helper\.swift"/);
+});
+
 test("upstream subtrees that have not passed the security review are not workspaces", () => {
   const { workspaces } = json("package.json");
-  for (const upstream of ["packages/garageband-mcp", "packages/akai-mcp"]) {
+  for (const upstream of ["packages/akai-mcp"]) {
     assert.ok(!workspaces.includes(upstream), upstream);
   }
 });

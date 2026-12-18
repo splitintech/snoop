@@ -1,49 +1,27 @@
 {
-  "name": "garageband-mcp",
-  "version": "0.2.0",
-  "mcpName": "io.github.yuta-ron/garageband-mcp",
-  "description": "MCP server for composing in GarageBand and using its Apple Loops (macOS)",
+  "name": "@snoop/garageband-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "snoop-garageband-mcp: MCP server that composes for, drives and exports from GarageBand. Snoop's fork of yuta-ron/garageband-mcp with visualfart's, extao15's and svedki's tools merged in.",
   "license": "MIT",
-  "author": "yuta-ron",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/yuta-ron/garageband-mcp.git"
-  },
-  "keywords": [
-    "mcp",
-    "model-context-protocol",
-    "garageband",
-    "midi",
-    "music",
-    "macos"
-  ],
   "type": "module",
-  "os": [
-    "darwin"
-  ],
+  "os": ["darwin"],
   "engines": {
-    "node": ">=22.13"
+    "node": ">=24.13.0 <25"
   },
   "bin": {
-    "garageband-mcp": "dist/src/index.js"
+    "snoop-garageband-mcp": "dist/snoop/server.js"
   },
-  "files": [
-    "dist/src",
-    "native",
-    "examples",
-    "README.ja.md"
-  ],
+  "exports": {
+    ".": { "types": "./dist/snoop/index.d.ts", "import": "./dist/snoop/index.js" }
+  },
   "scripts": {
-    "build": "tsc",
-    "test": "tsc && node --test dist/test/*.test.js",
-    "prepare": "tsc"
+    "test": "node --test \"dist/test/*.test.js\" \"dist/snoop/test/*.test.js\""
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@snoop/ax": "0.0.0",
+    "@snoop/midi": "0.0.0",
     "zod": "^4.6.7"
-  },
-  "devDependencies": {
-    "@types/node": "^22.20.8",
-    "typescript": "^7.0.2"
   }
 }

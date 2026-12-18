@@ -1,4 +1,4 @@
 {
   "files": [],
-  "references": [{ "path": "packages/song" }, { "path": "packages/midi" }, { "path": "packages/ax" }]
+  "references": [{ "path": "packages/song" }, { "path": "packages/midi" }, { "path": "packages/ax" }, { "path": "packages/garageband-mcp" }]
 }

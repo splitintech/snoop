@@ -29,5 +29,6 @@ apps/desktop/src-tauri/binaries/
 # The tarballs and SHA256SUMS in vendor/spiderman are committed.
 vendor/spiderman/.build/
 
-# Built Swift helper (scripts/build-helper.mjs)
+# Built Swift helpers (scripts/build-helper.mjs)
 packages/ax/bin/
+packages/garageband-mcp/bin/
