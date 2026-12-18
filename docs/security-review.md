@@ -37,6 +37,7 @@ These stay hidden until the owner enables them (see [`.env.example`](../.env.exa
 | --- | --- | --- |
 | `gb.network` | `gb_search_freesound`, `gb_download_sample` | Network and an API key |
 | `gb.models` | `gb_generate_audio*`, `gb_separate_stems`, `gb_infill`, `gb_transcribe_audio`, `gb_check_lyrics` | Downloaded models; licence limits |
+| `lmms.vst3` | `lmms_render_vst3_stems` | Runs a separately configured Python worker and third-party plug-ins |
 | `lmms.network` | `lmms_fetch_kit`, `lmms_publish_to_r2`, `lmms_list_r2_assets` | Network downloads and cloud upload with credentials |
 
 ## Phase 1 workspaces (2026-12-15)
@@ -86,7 +87,7 @@ The TypeScript entry points are built from Snoop sources. Python and Rust refere
 
 ## Phase 5 local host and unified MCP
 
-- The two private workspaces use the existing Zod and MCP versions, Snoop packages and the four pinned Spiderman tarballs. The transitive Keychain binding ships prebuilt binaries. Install scripts stay disabled. The root policy suite checks the dependency lists.
+- The two private workspaces use the existing Zod and MCP versions, Snoop packages and the five pinned Spiderman tarballs. The transitive Keychain binding ships prebuilt binaries. Install scripts stay disabled. The root policy suite checks the dependency lists.
 - Each app registry receives an allowlisted worker environment. Only owner-enabled network adapters receive their own service credentials. The host bearer tokens are excluded. Workers share the macOS user and filesystem privileges of the host and provide no OS sandbox.
 - The IPv4 loopback API checks Host and bearer credentials on each request, rejects Origin headers and limits JSON bodies. The scoped credential permits tool discovery and submission. Owner routes reserve preview, decisions and policies. MCP has no route to approve or to mint grants.
 - Spiderman validates the operation again before dispatch. Overwrite flags, in-place tagging and generic GarageBand UI actions require individual approval. Resource grants are limited by exact destination, count and expiry. A direct and a generic tool call use the same dispatch path.
@@ -128,3 +129,10 @@ The optional desktop journal requires an explicit `--qualify` launch and an owne
 The HTTP observer distinguishes tool submissions from authenticated chat, scoped MCP calls and owner approvals. It never receives the chat text or a model key. Private receipts contain exact arguments and file locations. They stay in the session folder. Only the allowlisted fields in the sanitized summary belong in Git. Keep the screenshots, Claude configuration, raw receipts and audio private. Screenshot hashes, port detection and client launch records support human review. They cannot prove physical device identity or image contents on their own.
 
 The launcher requires a trusted, locally built image. Its checks cover signature integrity, bundle identifier, source digest and image bytes. Ad hoc signing provides no publisher identity. Both workflows have read-only permissions and no distribution step.
+
+## 2026-12-18 implementation review
+
+* The host uses Spiderman provider-kit for the loopback endpoint and bounded discovery response. Submission keeps the host's validation errors. A separate credential is required to inspect or approve pending actions. A controller press can propose a transport action. It cannot approve one.
+* Production tools accept workspace paths and create new outputs. Save-copy checks the open document, rejects pending edits to a saved donor and checks the copied project data. MIDI playback and controller messages check the selected track and project again before sending. A human can still change the selection after that read. Keep the target stable until the operation completes.
+* The signed General MIDI renderer and OCR helper ship with the app. The [optional model workers](garageband-production.md) and VST3 plug-ins execute owner-installed code with the owner's access. The owner controls their paths. Requests cannot set executables. The GarageBand worker passes a small environment including the offline flags for Hugging Face and Transformers. These flags cannot prevent a third-party program from accessing the network. Use trusted environments with locally provisioned weights. Review licence limits before use, including MuLaCover's non-commercial restrictions. The smoke and qualification launch modes omit optional worker configuration.
+* Oxlint runs during development and CI. It stays outside the app. The schema check enumerates the default and opt-in stdio tools in disposable workspaces without invoking optional services. Every canonical tool must be registered with the expected toolset and input schema before the release gate can pass.

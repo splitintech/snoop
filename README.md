@@ -77,7 +77,7 @@ Run `npm run doctor` for readiness checks and `npm run local` in a private termi
 claude mcp add --transport stdio snoop-lmms -- node "$PWD/packages/lmms-mcp/server.mjs"
 ```
 
-Other MCP clients start the same command, `node <repo>/packages/lmms-mcp/server.mjs`, over stdio. The server lists 176 `lmms_*` tools. It reads and writes only its workspace, `~/Music/Snoop/lmms` unless `LMMS_WORKSPACE` says otherwise, and never overwrites a project: every edit writes a new file. Ask it to call `lmms_environment` first. Settings, rules and troubleshooting are in [packages/lmms-mcp/SNOOP.md](packages/lmms-mcp/SNOOP.md).
+Other MCP clients start the same command, `node <repo>/packages/lmms-mcp/server.mjs`, over stdio. The server lists 175 `lmms_*` tools by default. It reads and writes only its workspace, `~/Music/Snoop/lmms` unless `LMMS_WORKSPACE` says otherwise, and never overwrites a project: every edit writes a new file. Ask it to call `lmms_environment` first. Settings, rules and troubleshooting are in [packages/lmms-mcp/SNOOP.md](packages/lmms-mcp/SNOOP.md).
 
 **GarageBand preview.** After installing dependencies, run `npm run build:helper` and `npm run build`. Point a trusted MCP client at the following command from the repository root.
 
@@ -89,7 +89,7 @@ Start with `gb_check_permissions` and `gb_capabilities`. Set `SNOOP_GB_TOOLSETS=
 
 For UI automation, inspect with `gb_ui_find`, then pass the returned `path` and `expect` to a control tool. For mouse actions, use `gb_window_rect` and provide the observed title, width and height as `expect`. If a command reports a stale target or uncertain outcome, inspect the current project before taking another action. A plan holds the UI lock across its steps and stops on failure. Earlier changes remain in place.
 
-The server lists 85 tools by default. Set `SNOOP_ENABLE_GB_NETWORK=1` to enable two more, including HTTPS downloads. Freesound requests need `FREESOUND_API_KEY`. Try `gb_score_spec_to_midi` or `gb_tab_to_midi` for offline drafts. Review image recognition before playing a tab. For stems, stop the transport and disable Cycle. The server stores the original exports alongside versions fitted to the mix length.
+The server lists 94 tools by default. Seven optional [local model operations](docs/garageband-production.md) require `SNOOP_ENABLE_GB_MODELS=1`. Set `SNOOP_ENABLE_GB_NETWORK=1` to enable two more, including HTTPS downloads. Freesound requests need `FREESOUND_API_KEY`. Try `gb_score_spec_to_midi` or `gb_tab_to_midi` for offline drafts. Review image recognition before playing a tab. For stems, stop the transport and disable Cycle. The server stores the original exports alongside versions fitted to the mix length.
 
 `gb_analyze_audio` measures integrated loudness and estimates intersample peaks. To preview a new master, pass `master: { "title": "Print", "lufs": -14, "peakDb": -1, "dryRun": true }`. The gain is capped by the peak ceiling, so the result can fall short of the loudness target. Check `plan.peakLimited`. A write produces a new 24-bit WAV and measures it again. Analysis uses 48 kHz stereo 16-bit PCM, so the output bit depth does not restore precision from the original source.
 
@@ -118,16 +118,16 @@ Use `akai_listen_controls` for the Software Control Port. Check DINsrc on the de
 
 ## Tools and toolsets
 
-Eight upstream projects contribute 374 tool names. After merging overlapping names and adding 14 Snoop tools, the catalogue contains **326 tools in 30 toolsets**. Some names combine several upstream operations. The catalogue marks a name fully implemented only once every source is covered. Live app checks are tracked [separately](docs/qualification.md).
+Eight upstream projects contribute 374 tool names. After merging overlapping names and adding 14 Snoop tools, the catalogue contains **326 tools in 31 toolsets**. Some names combine several upstream operations. The catalogue marks a name fully implemented only once every source is covered. Live app checks are tracked [separately](docs/qualification.md).
 
 | Server | Toolsets | Snoop tools | Covers |
 | --- | --- | --- | --- |
-| `snoop-garageband-mcp` | 10 | 103 planned and implemented, 87 available | Projects, tracks, mixing, sounds, loops, live playing, offline composition, UI escape hatch |
-| `snoop-lmms-mcp` | 13 | 179 (13 need the optional live plugin) | Projects, composition, tracks, notes, drums, arrangement, samples, mixing, rendering, review, live session |
+| `snoop-garageband-mcp` | 10 | 94 default, 103 with both optional groups | Projects, tracks, mixing, sounds, loops, live playing, offline composition, UI escape hatch |
+| `snoop-lmms-mcp` | 14 | 175 default, 179 with both optional groups | Projects, composition, tracks, notes, drums, arrangement, samples, mixing, rendering, review, live session |
 | `snoop-akai-mcp` | 7 | 44 | MIDI ports, capture, output, MIDI files, MPC programs, MPC Beats and the Droplets plugin |
-| `snoop-mcp` | Core sets on startup | 305 app tools by default, 12 song tools and 4 discovery tools | Available app operations, songs, revisions and transfers |
+| `snoop-mcp` | Core sets on startup | 313 app tools by default, 12 song tools and 4 discovery tools | Available app operations, songs, revisions and transfers |
 
-Hundreds of tool schemas crowd a model's context, especially a local model's. So `snoop-mcp` lists a **core** set by default, plus `snoop_list_toolsets`, `snoop_enable_toolset`, `snoop_search_tools` and `snoop_call_tool`. Enabling a toolset adds its tools and notifies the client. Toolsets that use the network or downloaded models (`gb.network`, `gb.models`, `lmms.network`) stay hidden until the owner turns them on. `snoop-lmms-mcp` already works this way: `SNOOP_ENABLE_LMMS_NETWORK=1` lists its three network tools, and `SNOOP_LMMS_TOOLSETS=core,notes,mixing` lists fewer tools for a small model.
+Hundreds of tool schemas crowd a model's context, especially a local model's. So `snoop-mcp` lists a **core** set by default, plus `snoop_list_toolsets`, `snoop_enable_toolset`, `snoop_search_tools` and `snoop_call_tool`. Enabling a toolset adds its tools and notifies the client. Toolsets that use the network, downloaded models or external VST3 workers (`gb.network`, `gb.models`, `lmms.network`, `lmms.vst3`) stay hidden until the owner turns them on. Set `SNOOP_ENABLE_LMMS_VST3=1` only after qualifying a local worker. `snoop-lmms-mcp` already works this way: `SNOOP_ENABLE_LMMS_NETWORK=1` lists its three network tools, and `SNOOP_LMMS_TOOLSETS=core,notes,mixing` lists fewer tools for a small model.
 
 - [`docs/tool-catalogue.md`](docs/tool-catalogue.md) lists every Snoop tool and the upstream tools behind it. It is generated from the contract.
 - [`contracts/upstream-tools.json`](contracts/upstream-tools.json) lists all 374 upstream tool names at their pinned commits.
@@ -161,6 +161,8 @@ The [local host](docs/host.md) provides the approval API. Snoop.app uses that AP
 
 ## Set up the MPK mini IV
 
+See the [routing, button mapping and hardware checks](docs/mpk-mini-iv.md).
+
 *These setup steps come from Akai's MPK mini IV user guide and GarageBand guide.*
 
 1. Update the firmware with Akai's updater (version 1.43 at the time of writing). inMusic Software Center 1.12 or later supports macOS 27 and installs MPC Beats.
@@ -175,7 +177,7 @@ The keyboard shows up as five USB MIDI ports:
 | MPK Mini IV MIDI Port | Keys, pads, wheels, knobs, sustain | Capturing takes |
 | DAW Port | DAW control script traffic | Left to GarageBand |
 | Plugin Port | Plugin preset traffic | Not used |
-| Software Control Port | Generic mapped controls and transport | MPK transport drives Snoop |
+| Software Control Port | Generic mapped controls and transport | Monitor or submit a mapped action in the host |
 | Din Port | 5-pin DIN output; its source is set by DINsrc | Playing to external gear |
 
 Port names are as printed in Akai's guide. The names reported by CoreMIDI still need confirmation on a physical unit. Settings such as MIDI channel, pad channel, octave, transpose, tempo, aftertouch and velocity curve can only be changed on the keyboard.
@@ -235,7 +237,7 @@ On macOS the tests also use real system services:
 
 ### Shared libraries
 
-These three packages work today. The MCP servers in later phases are built on them.
+The MCP servers share three libraries.
 
 - **`@snoop/song`.** The song schema: a tempo map, meters, keys, PPQ, MIDI parts with integer ticks, and audio parts with hashes. It also converts between ticks, seconds and bars, and keeps revision folders.
   - A revision is written to a hidden folder, then renamed to the next free `rev-NNN` in one step. Its files are made read-only, and its manifest marks each part as editable MIDI, committed audio or missing.
@@ -273,6 +275,8 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 **Upstream code** under `packages/` comes in two forms. `packages/garageband-mcp` and `packages/lmms-mcp` are git subtrees with full history. `packages/*/derived/*` are copied reference files, each starting with a header that names its source. `packages/lmms-mcp` became an npm workspace in Phase 2; `packages/garageband-mcp` joined in Phase 3. `packages/akai-mcp` joined in Phase 4. Before a package becomes a workspace, it goes through the checklist in [the security review](docs/security-review.md). Subtree pull commands are in [repository policy](docs/repository-policy.md).
 
 ## Verification and release status
+
+See the [latest local checks](docs/qualification.md#completion-checks) for the current source and desktop package. The earlier phase results below describe their respective builds.
 
 | Phase | Scope | State |
 | --- | --- | --- |
@@ -347,7 +351,7 @@ The [architecture](docs/architecture.md) covers the Studio and desktop connectio
 | [yuta-ron/garageband-mcp](https://github.com/yuta-ron/garageband-mcp) | `3f2e8c80dee0` | GarageBand base (subtree) |
 | [SarutobiSasuke8/lmms-mcp](https://github.com/SarutobiSasuke8/lmms-mcp) | `d79c64647371` | LMMS base (subtree) |
 | [visualfart/garageband-mcp](https://github.com/visualfart/garageband-mcp) | `832e59fbf773` | GarageBand tool ports |
-| [svedki/gb-mcp](https://github.com/svedki/gb-mcp) | `72acd9ed1059` | GarageBand inventory and analysis |
+| [svedki/gb-mcp](https://github.com/svedki/gb-mcp) | `72acd9ed1059` | GarageBand inventory, analysis, scores, project files, draft rendering and local model protocols |
 | [extao15/garageband-llm-bridge](https://github.com/extao15/garageband-llm-bridge) | `f3d12e8b2488` | GarageBand menu and UI engine, scores and tabs |
 | [ZipseLu/lmms-mcp](https://github.com/ZipseLu/lmms-mcp) | `7ebc3f48eae5` | LMMS track, note and mixer tools |
 | [jeffwoods/mpc-mcp](https://github.com/jeffwoods/mpc-mcp) | `f8fbd5941288` | MIDI I/O, capture, MPC files and programs |

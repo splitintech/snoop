@@ -1,7 +1,7 @@
 {
   "kind": "drills",
-  "at": "2026-12-18T19:17:47.157Z",
-  "sourceSha256": "d78f8b8a84c863b435ba2bcc550c02764684005a28d6f7512b514ecb074cb8f9",
+  "at": "2026-12-18T21:31:12.077Z",
+  "sourceSha256": "4050ff5df5fb6384337fe22115e6287c6fd29a35aad0dac53519f36354dd39bd",
   "native": true,
   "passed": [
     "stale-revision",

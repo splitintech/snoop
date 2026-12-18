@@ -120,7 +120,7 @@ Live model billing, persistent Keychain prompts, physical MIDI capture, GarageBa
 
 ## Phase 9 release gate
 
-**2026-12-18 · Blocked.** Zero of three live runs have qualified. The [engineering results](evidence/phase9-qualification-2026-12-18.json) and [drill record](evidence/phase9/drills.json) are separate from the required live evidence. See [verification](verification.md) and [the operator procedure](release.md).
+**2026-12-18 · Blocked.** Zero of three live runs have qualified. The [engineering results](evidence/phase9-qualification-2026-12-18.json) and [drill record](evidence/archive/phase9-d78f8b8a/drills.json) are separate from the required live evidence. See [verification](verification.md) and [the operator procedure](release.md).
 
 | Required client | Live result | Remaining proof |
 | --- | --- | --- |
@@ -153,9 +153,33 @@ Earlier attempts failed between −42.81 and −40.09 dB. Sample inspection foun
 | Unplugged MPK | Closing a virtual CoreMIDI source during recording retained the raw messages with a disconnect marker and produced no partial MIDI. Physical cable behavior still needs confirmation. |
 | Missing patch | The simulated Library returned only partial matches. The tool stopped before requesting patch selection. The native helper also rejects ambiguous or downloadable choices. |
 
-### Candidate and checks
+### Previous candidate and checks
 
 * The ad hoc signed, unnotarized DMG has SHA-256 `ea12670ddb628e58317af140318b8a6fe9fcb867784f9102a32449bff25cf38a`. The source fingerprint is `d78f8b8a84c863b435ba2bcc550c02764684005a28d6f7512b514ecb074cb8f9`. The WebView and 317-tool host passed the read-only smoke test. The scoped client could read a single temporary song and received HTTP 403 on the owner route. Its token file disappeared after both normal sidecar shutdown and termination of the separate isolated app probe.
 * The four stdio servers listed 85 GarageBand, 44 Akai, 176 LMMS and 64 initially exposed unified tools. Each answered a read-only call. Separate host qualification passed with a −72.27 dB reconstruction and verified both source revisions.
 * `npm run check` passed 214 root and 478 LMMS tests. The default run skipped the native kill drill and five optional LMMS tests. All six drills passed in the explicit native run. All four Rust tests and seven Studio browser tests passed. Swift compilation, rustfmt and Clippy passed.
 * `npm run release:gate` returned 2 for missing local, API and MCP live records. Owner review and the release workflow remain outstanding. No tag or distribution was performed.
+
+## Completion checks
+
+**18 December 2026. Engineering preview.** The [local results](evidence/completion-2026-12-18.json) and [six failure drills](evidence/phase9/drills.json) use source fingerprint `4050ff5df5fb6384337fe22115e6287c6fd29a35aad0dac53519f36354dd39bd`. The ad hoc signed arm64 disk image has SHA-256 `dc47fc88ba1655fa0cb296bc375e115a68531ef142782fb3654208a05344370a`. It is unnotarized.
+
+| Check | Observed result |
+| --- | --- |
+| Tool contract | 374 upstream entries map to 312 names. With 14 original tools, all 326 have registered handlers and checked input schemas. Default discovery returned 94 GarageBand, 175 LMMS and 44 Akai tools. The other 13 require owner opt-in. |
+| Regression suite | `npm run check` passed lint, parity, catalogue, vendor hashes, compilation and schema comparison. The main suite passed 227 tests and skipped one. LMMS passed 480 and skipped five. No tests failed. |
+| Skipped tests | The interrupted render passed in the native drills. The real OGG encode passed in a separate 19-test loop-point run with ffmpeg-full. Three optional Atelier checks and the Decent Sampler VST3 check lack configured dependencies. |
+| GarageBand | A disposable upstream donor passed save-copy, project construction and independent readback. A native synth rendered a draft. The UI tests use a simulated app. A local fixture exercises the worker protocol. See [worker and donor requirements](garageband-production.md). |
+| LMMS and host | The six LMMS checks passed on 1.3.0-alpha.2 with five stems at −75.8 dB. The six host checks passed with 743,226 aligned frames at −72.27 dB. MIDI insertion, FLAC and MP3 output passed. |
+| Clients | All four stdio servers listed tools and completed a read. Unified discovery returned 66 tools. Claude Code 2.1.285 connected to the unified server using a temporary local configuration. No model prompt was sent through Claude Code. The separate MCP Inspector check remains open. |
+| Desktop | Four Rust tests and seven Chromium scenarios passed. The mounted app passed signature and WebView checks. The host exposed 313 app and 12 song tools. The scoped client received HTTP 403 on an owner route. Helper and Apple Events attribution matched the app. Accessibility attribution was unobserved. |
+
+Each rehearsal used a virtual CoreMIDI source, simulated GarageBand and a real LMMS render. Studio used local HTTP fixtures. Each run made a single render set of four aligned stems with 768,000 stereo frames, kept all 45 original files unchanged and met the −60 dB limit.
+
+| Client | Full-file residual |
+| --- | ---: |
+| Direct MCP | −65.33 dB |
+| Studio with OpenAI-compatible fixture | −65.13 dB |
+| Studio with Anthropic fixture | −65.33 dB |
+
+**Release gate blocked, 0 of 3 live records.** Preflight detected no MPK mini IV music input and no MPC Beats installation. GarageBand 10.4.15 was closed. Physical transport and DIN, MPC mapping and playback, GarageBand permissions, real key and meter changes, note editing, Audio Units and exports need live verification. Persistent Keychain use, installed audio engines and real model turns remain unverified. The optional bridge binary stays outside the app pending distribution review. Follow the [release procedure](release.md) for the three runs and owner approval.
