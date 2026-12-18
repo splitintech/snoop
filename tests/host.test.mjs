@@ -565,3 +565,45 @@ test("only a completed numeric mismatch permits one independent rerender, with b
     /changed/,
   );
 });
+
+test("one silent stem cannot pass behind a matching mix, and is never retried", async (t) => {
+  const { reconstruct } = await import("../packages/host/dist/transfers.js");
+  const root = await folder(t),
+    mix = join(root, "mix.wav"),
+    stem = join(root, "audible.wav"),
+    zero = join(root, "silent.wav");
+  for (const path of [mix, stem]) await writeFile(path, wave(Buffer.alloc(48000 * 4, 4)));
+  await writeFile(zero, wave(Buffer.alloc(48000 * 4)));
+  const result = await reconstruct(
+    true,
+    async () => {},
+    async () => ({ mix, stems: [stem, zero] }),
+  );
+  assert.equal(result.attempts.length, 1);
+  assert.equal(result.check.verified, false);
+  assert.equal(result.check.issue, "silent-stem");
+  assert.deepEqual(result.check.diagnostic.silentStems, [2]);
+});
+
+test("audio diagnostics localize a 129-frame dropout in either stereo channel", async (t) => {
+  const { checkStems } = await import("../packages/host/dist/transfers.js");
+  const root = await folder(t),
+    mix = join(root, "mix.wav"),
+    stem = join(root, "stem.wav");
+  const offset = 271860;
+  const original = Buffer.alloc(768000 * 4, 4);
+  await writeFile(mix, wave(original));
+  for (const channel of [0, 1]) {
+    const damaged = Buffer.from(original);
+    for (let frame = offset; frame < offset + 129; frame++) damaged.writeInt16LE(426, frame * 4 + 2 * channel);
+    await writeFile(stem, wave(damaged));
+    const result = await checkStems(mix, [stem]);
+    assert.equal(result.issue, "residual");
+    assert.equal(result.verified, false);
+    assert.equal(result.diagnostic.peak, 602);
+    assert.equal(result.diagnostic.channel, channel ? "right" : "left");
+    assert.equal(result.diagnostic.firstFrame, offset);
+    assert.equal(result.diagnostic.lastFrame, offset + 128);
+    assert.deepEqual(result.diagnostic.mismatches, channel ? [0, 129] : [129, 0]);
+  }
+});

@@ -27,21 +27,74 @@ export async function checkedBytes(root: string, path: string, sha?: string) {
 export async function checkStems(mix: string, stems: string[]) {
   const first = await decodeAudio(mix);
   const sum = new Int32Array(first.frames * 2);
-  for (const file of stems) {
+  const silentStems: number[] = [];
+  for (const [index, file] of stems.entries()) {
     const audio = await decodeAudio(file);
     if (audio.frames !== first.frames)
-      return { verified: false, aligned: false, frames: first.frames, residualDb: null };
-    for (let i = 0; i < sum.length; i++) sum[i]! += audio.pcm.readInt16LE(i * 2);
+      return {
+        verified: false,
+        aligned: false,
+        frames: first.frames,
+        residualDb: null,
+        issue: "length",
+        stem: index + 1,
+        stemFrames: audio.frames,
+      };
+    let audible = false;
+    for (let i = 0; i < sum.length; i++) {
+      const sample = audio.pcm.readInt16LE(i * 2);
+      sum[i]! += sample;
+      if (sample) audible = true;
+    }
+    if (!audible) silentStems.push(index + 1);
   }
+  // Use both channels for the decision. Localize differences above rounding noise
+  // separately, so a short dropout isn't hidden in a track-wide statistic.
   let signal = 0,
-    error = 0;
+    error = 0,
+    peak = 0,
+    peakIndex = 0,
+    clipped = 0;
+  const mismatches = [0, 0];
+  let firstFrame: number | null = null,
+    lastFrame: number | null = null;
   for (let i = 0; i < sum.length; i++) {
     const x = first.pcm.readInt16LE(i * 2);
+    const delta = Math.abs(x - sum[i]!);
     signal += x * x;
-    error += (x - sum[i]!) ** 2;
+    error += delta * delta;
+    if (x === 32767 || x === -32768) clipped++;
+    if (delta > peak) {
+      peak = delta;
+      peakIndex = i;
+    }
+    if (delta > Math.max(4, stems.length)) {
+      mismatches[i % 2]!++;
+      firstFrame ??= Math.floor(i / 2);
+      lastFrame = Math.floor(i / 2);
+    }
   }
   const residualDb = signal ? 10 * Math.log10(Math.max(error / signal, 1e-15)) : null;
-  return { verified: residualDb !== null && residualDb <= -60, aligned: true, frames: first.frames, residualDb };
+  const issue = !stems.length
+    ? "empty"
+    : !signal
+      ? "silent-mix"
+      : silentStems.length
+        ? "silent-stem"
+        : residualDb !== null && residualDb <= -60
+          ? null
+          : "residual";
+  const diagnostic = {
+    silentStems,
+    clipped,
+    peak,
+    peakFrame: peak ? Math.floor(peakIndex / 2) : null,
+    channel: peak ? (peakIndex % 2 ? "right" : "left") : null,
+    firstFrame,
+    lastFrame,
+    mismatches,
+  };
+  return { verified: issue === null, aligned: true, frames: first.frames, residualDb, issue, diagnostic };
 }
 export const source = z.strictObject({ songId: Slug, revision: z.int().positive() });
 export const selection = source.extend({ partIds: z.array(source.shape.songId).min(1).max(128).optional() });
@@ -79,8 +132,10 @@ export async function transfer(
   }
   const folder = await mkdtemp(join(root, target + "-"));
   const files: { path: string; sha256: string; bytes: number }[] = [];
+  const recordedRoots = new Map<string, string>();
   async function record(path: string, base = folder) {
     const data = await checkedBytes(base, path);
+    recordedRoots.set(path, base);
     files.push({ path, sha256: hash(data), bytes: data.length });
   }
   const sequence = join(folder, "sequence.mid");
@@ -207,6 +262,12 @@ export async function transfer(
     }
     result = { project: local(project), imported, readback, audioTracks, render };
   }
+  // A job may have spent minutes rendering or retrying after the initial copy.
+  // Recheck all retained files, including the first attempt, before publication.
+  for (const item of files) {
+    const base = recordedRoots.get(item.path)!;
+    await checkedBytes(base, item.path, item.sha256);
+  }
   await checkedBytes(folder, sequence, hash(bytes));
   await verify();
   const manifest = {
@@ -241,7 +302,8 @@ export async function reconstruct(
     await verify();
     const check = await checkStems(files.mix, files.stems);
     attempts.push({ ...files, check });
-    if (check.verified || !hasAudio || !check.aligned || check.residualDb === null) break;
+    if (!hasAudio || check.issue !== "residual" || check.residualDb === null || !Number.isFinite(check.residualDb))
+      break;
   }
   return { ...attempts.at(-1)!, attempts };
 }

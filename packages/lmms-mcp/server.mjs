@@ -857,7 +857,17 @@ function isolate(doc, keep) {
   return copy;
 }
 async function renderDoc(doc, { loop = true, prepared = false } = {}) {
-  const copy = prepared ? doc : forRender(doc);
+  let copy = prepared ? doc : forRender(doc);
+  // LMMS 1.3 alpha truncates a loop ending in a partial bar. For a sample
+  // shorter than a bar it can emit an empty WAV. Pin only the disposable
+  // project, then fit the decoded result to the exact requested frame count.
+  if (loop) {
+    const { lengthBars, staticTempo } = songInfo(copy);
+    if (staticTempo && lengthBars > 0 && !Number.isInteger(lengthBars)) {
+      if (prepared) copy = parse(xml.serializeToString(copy));
+      setAnchor(copy, Math.ceil(lengthBars));
+    }
+  }
   const seconds = renderLimit ?? Math.min(3600, Math.max(180, Math.round(songInfo(doc).lengthSeconds * 10 + 120)));
   const temp = await mkdtemp(path.join(root, '.render-'));
   try {
@@ -1040,7 +1050,10 @@ tool('render_stems', 'Render one WAV per instrument, sample or Beat/Bassline tra
     // LMMS alpha can drop buffers when concurrent processes stream sample tracks.
     const streamsAudio = tracks(doc).some(t => !isAnchor(t) && t.getAttribute('type') === '2');
     const stems = await pool(wanted, streamsAudio ? 1 : parallelRenders, async ({ t, index }) => {
-      let audio = dsp.decodeWav(await renderDoc(isolate(doc, new Set([index])), { loop: tail === 'cut', prepared: true }));
+      const solo = isolate(doc, new Set([index]));
+      // Muting the last track must not truncate an earlier track's release.
+      if (info.staticTempo && songInfo(solo).lengthTicks < info.lengthTicks) setAnchor(solo, Math.ceil(info.lengthBars));
+      let audio = dsp.decodeWav(await renderDoc(solo, { loop: tail === 'cut', prepared: true }));
       audio = tail === 'wrap' ? dsp.foldTail(dsp.fitLength(audio, frames + barFrames(info, audio.sampleRate)), frames) : dsp.fitLength(audio, frames);
       const file = `${index + 1}_${safeFile(t.getAttribute('name'))}.wav`;
       const wav = dsp.encodeWav(audio);

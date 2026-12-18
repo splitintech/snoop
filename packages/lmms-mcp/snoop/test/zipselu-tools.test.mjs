@@ -207,7 +207,6 @@ test('MIDI insertion keeps the original, preserves project tempo and offsets new
   assert.match(await s.fail('import_midi', { ...args, output: 'keys.mmp' }), /never overwrites/);
   assert.deepEqual(await readFile(s.file('keys.mmp')), original);
 });
-
 test('encoded mixes are real FLAC and MP3 files and refuse replacement', { skip: skipWithoutLmms || !hasEncoders(), timeout: 300000 }, async () => {
   await s.call('create_project', { output: 'codec.mmp', bpm: 120 });
   await s.call('add_instrument_track', { project: 'codec.mmp', output: 'codec1.mmp', name: 'Keys' });
@@ -225,3 +224,23 @@ function hasEncoders() {
   const encoders = spawnSync(process.env.LMMS_FFMPEG || 'ffmpeg', ['-hide_banner', '-encoders'], { encoding: 'utf8' }).stdout;
   return encoders?.includes('libmp3lame') && encoders.includes('flac');
 }
+
+test('isolating a sample shorter than one bar keeps audible PCM and the original arrangement length', { skip: skipWithoutLmms, timeout: 180000 }, async () => {
+  await writeWav(s.file('short.wav'), 1, 48000);
+  await s.call('create_project', { output: 'short0.mmp', bpm: 120 });
+  const track = await s.call('add_sample_track', { project: 'short0.mmp', output: 'short1.mmp', name: 'Short' });
+  await s.call('add_sample_clip', { project: 'short1.mmp', output: 'short2.mmp', track: track.index, file: 'short.wav', bar: 0 });
+  const original = await readFile(s.file('short2.mmp'));
+  const mix = await s.call('render_mix', { project: 'short2.mmp', output: 'short-mix.wav' });
+  const files = await s.call('render_stems', { project: 'short2.mmp', outputDirectory: 'short-stems' });
+  assert.equal(files.stems.length, 1);
+  assert.equal(files.stems[0].durationSeconds, mix.durationSeconds);
+  assert.equal(mix.durationSeconds, 1);
+  const { decodeWav } = await import('../../audio.mjs');
+  for (const name of ['short-mix.wav', 'short-stems/' + files.stems[0].file]) {
+    const audio = decodeWav(await readFile(s.file(name)));
+    assert.equal(audio.frames, 48000);
+    assert.ok(audio.channels[0].some(value => Math.abs(value) > 0.01));
+  }
+  assert.deepEqual(await readFile(s.file('short2.mmp')), original);
+});

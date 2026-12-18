@@ -2,13 +2,16 @@
 // notes, change permissions, connect to a model or use the owner's keychain.
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHost, serveLocal, hostClient } from "@snoop/host";
 import { createRevision, demoSong, verifyRevision, wave } from "@snoop/song";
 import { midiToSong } from "@snoop/midi";
+import { checkStems } from "../packages/host/dist/transfers.js";
+const repeat = process.argv.includes("--repeat");
+let passed = false;
 
 const root = await mkdtemp(join(tmpdir(), "snoop-qualification-"));
 const env = {
@@ -94,6 +97,29 @@ async function qualify(d) {
   assert.equal(lmmsCopy.result.audioTracks[0].startFrame, offset);
   assert.equal(lmmsCopy.result.readback.length, 4);
   assert.equal(lmmsCopy.result.readback.at(-1).name, audio.name);
+  if (repeat) {
+    // Re-render the exact same project, never a reconstruction generated
+    // from its own stems. Each native mix and solo render gets a fresh path.
+    const rounds = [];
+    const folder = join(root, "lmms");
+    const project = basename(lmmsCopy.result.project);
+    for (let i = 1; i <= 3; i++) {
+      const name = "repeat-" + i;
+      await verify(lmmsCopy);
+      await run("lmms_render_mix", { project, output: name + ".wav" });
+      const rendered = await run("lmms_render_stems", { project, outputDirectory: name });
+      assert.equal(rendered.stems.length, 4);
+      const check = await checkStems(
+        join(folder, name + ".wav"),
+        rendered.stems.map((s) => join(folder, name, s.file)),
+      );
+      await verify(lmmsCopy);
+      rounds.push(check);
+      assert.ok(check.verified, JSON.stringify(check));
+    }
+    report.mixedAudio = rounds;
+    report.checks.push("Three independent native mix and four-stem renders from the unchanged MIDI and WAV project");
+  }
   const audioOnly = await run("snoop_send_to_lmms", { ...q, partIds: [audio.id] });
   await verify(audioOnly);
   assert.equal(audioOnly.result.audioTracks.length, 1);
@@ -113,8 +139,10 @@ try {
   const json = JSON.stringify(report, null, 2) + "\n";
   if (record) await writeFile(record, json, { flag: "wx" });
   process.stdout.write(json);
+  passed = true;
 } finally {
   await api?.close();
   await host?.close();
-  await rm(root, { recursive: true, force: true });
+  if (passed) await rm(root, { recursive: true, force: true });
+  else console.error("Retained failed qualification", root);
 }
