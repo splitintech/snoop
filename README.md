@@ -209,7 +209,7 @@ What runs today:
 
 ```sh
 npm ci
-npm run build:helper       # compile and ad hoc sign snoop-ax, gb-helper and tab-ocr
+npm run build:helper       # compile and ad hoc sign snoop-ax, gb-helper, gm-render and tab-ocr
 npm run check              # parity, catalogue, vendored Spiderman, build, tests
 npm run build              # TypeScript project build (tsc -b), also the type check
 npm run check:parity       # upstream tools vs. contracts/
@@ -221,6 +221,7 @@ npm run qualify:host       # host, transfer checksums, MPC bundle and real LMMS 
 npm run qualify:lmms       # the LMMS server against the real LMMS app (see below)
 npm run qualify:garageband # readiness and offline MIDI draft
 npm run qualify:akai       # controller ports and Audio Units
+npm run qualify:controls   # virtual MIDI through reviewed Play and Stop proposals
 npm run qualify:mpcbeats   # bundle and app preflight
 npm run qualify:preflight  # Phase 9 hardware and software availability
 npm run qualify:drills     # six fault scenarios, including native render interruption
@@ -228,7 +229,7 @@ npm run qualify:rehearsal  # virtual MIDI and fixture clients with real LMMS
 npm run release:gate       # requires three live proofs and dated owner review
 ```
 
-See [qualification](docs/qualification.md) before adding `-- --live`. The three preflights for GarageBand, Akai and MPC Beats use exit code 2 for missing prerequisites or pending live checks.
+See [local integrations](docs/verification.md#local-integrations) for repeated audio comparisons, Keychain checks and MCP Inspector. The optional [on-device model](docs/verification.md#on-device-inference) uses Apple Intelligence on a compatible Mac. See [qualification](docs/qualification.md) before adding `-- --live`. The three preflights for GarageBand, Akai and MPC Beats use exit code 2 for missing prerequisites or pending live checks.
 
 On macOS the tests also use real system services:
 
@@ -276,7 +277,7 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 
 ## Verification and release status
 
-See the [latest local checks](docs/qualification.md#completion-checks) for the current source and desktop package. The earlier phase results below describe their respective builds.
+See the [latest local checks](docs/qualification.md#local-qualification-follow-up) for the current source and desktop package. The earlier phase results below describe their respective builds.
 
 | Phase | Scope | State |
 | --- | --- | --- |
@@ -286,10 +287,10 @@ See the [latest local checks](docs/qualification.md#completion-checks) for the c
 | 3 | `snoop-garageband-mcp` | Implemented locally. Live project and export checks need Accessibility. |
 | 4 | `snoop-akai-mcp`: MPK mini IV and MPC Beats | Implemented locally. Physical ports, DIN, mappings and live app checks pending. |
 | 5 | `snoop-host` and the comprehensive `snoop-mcp` | Implemented locally. [Host qualification](docs/qualification.md#phase-5-local-host) passed on LMMS. Hardware and live UI checks remain open. |
-| 6 | `@snoop/models`, terminal chat and model-free commands | Implemented locally. [Protocol qualification](docs/qualification.md#phase-6-models) passed. Live model checks pending. |
+| 6 | `@snoop/models`, terminal chat and model-free commands | Implemented locally. [Local protocol checks](docs/qualification.md#phase-6-models), [on-device inference and Keychain persistence](docs/qualification.md#local-qualification-follow-up) passed. Remote model calls and live sessions remain open. |
 | 7 | LMMS live bridge (GPL) | Implemented locally. [13/13 live tools passed](docs/qualification.md#phase-7-lmms-live-bridge) with dummy audio and MIDI. Binary distribution pending legal review. |
 | 8 | Snoop.app | Implemented locally. See [desktop checks and permission gates](docs/qualification.md#phase-8-desktop). |
-| 9 | Qualification on real apps and hardware for `v1.0.0` | [Gate implemented](docs/release.md). [Six drills passed](docs/qualification.md#phase-9-release-gate). Three live proofs and owner review pending. |
+| 9 | Qualification on real apps and hardware for `v1.0.0` | [Gate implemented](docs/release.md). [Six drills passed](docs/qualification.md#local-qualification-follow-up). Three live proofs and owner review pending. |
 
 | Evidence | Details |
 | --- | --- |

@@ -162,7 +162,7 @@ Earlier attempts failed between −42.81 and −40.09 dB. Sample inspection foun
 
 ## Completion checks
 
-**18 December 2026. Engineering preview.** The [local results](evidence/completion-2026-12-18.json) and [six failure drills](evidence/phase9/drills.json) use source fingerprint `4050ff5df5fb6384337fe22115e6287c6fd29a35aad0dac53519f36354dd39bd`. The ad hoc signed arm64 disk image has SHA-256 `dc47fc88ba1655fa0cb296bc375e115a68531ef142782fb3654208a05344370a`. It is unnotarized.
+**18 December 2026. Engineering preview.** The [local results](evidence/completion-2026-12-18.json) and [six failure drills](evidence/archive/phase9-4050ff5d/drills.json) use source fingerprint `4050ff5df5fb6384337fe22115e6287c6fd29a35aad0dac53519f36354dd39bd`. The ad hoc signed arm64 disk image has SHA-256 `dc47fc88ba1655fa0cb296bc375e115a68531ef142782fb3654208a05344370a`. It is unnotarized.
 
 | Check | Observed result |
 | --- | --- |
@@ -182,4 +182,35 @@ Each rehearsal used a virtual CoreMIDI source, simulated GarageBand and a real L
 | Studio with OpenAI-compatible fixture | −65.13 dB |
 | Studio with Anthropic fixture | −65.33 dB |
 
-**Release gate blocked, 0 of 3 live records.** Preflight detected no MPK mini IV music input and no MPC Beats installation. GarageBand 10.4.15 was closed. Physical transport and DIN, MPC mapping and playback, GarageBand permissions, real key and meter changes, note editing, Audio Units and exports need live verification. Persistent Keychain use, installed audio engines and real model turns remain unverified. The optional bridge binary stays outside the app pending distribution review. Follow the [release procedure](release.md) for the three runs and owner approval.
+**Release gate blocked, 0 of 3 live records.** Preflight detected no MPK mini IV music input and no MPC Beats installation. GarageBand 10.4.15 was closed. Physical transport and DIN, MPC mapping and playback, GarageBand permissions, real key and meter changes, note editing, Audio Units and exports need live verification. That run did not exercise persistent Keychain use, installed audio engines or real model turns. See the [follow-up](#local-qualification-follow-up) for later coverage. The optional bridge binary stays outside the app pending distribution review. Follow the [release procedure](release.md) for the three runs and owner approval.
+
+## Local qualification follow-up
+
+**18 December 2026. Engineering preview.** The [new local results](evidence/local-qualification-2026-12-18.json), [six passing native drills](evidence/phase9/drills.json) and mounted image share source fingerprint `4bc9d60d7d0fa8ffea45016586703ac4d0c48ac26acad2060e23a72bf17ea990`. The arm64 DMG has SHA-256 `004231b2cd82a73ebc92334da1fbb6975e1e2f0f8c367a15e82375c7d40fd0de`. The ad hoc signature, private runtime connection, WebView startup and offline bundle checks passed. The image is unnotarized.
+
+| Phase | Verification on this build |
+| --- | --- |
+| 0–1 | Lint, vendor hashes, build, catalogue and input schemas passed. The four stdio servers answered read requests. The three app servers expose 313 tools by default and all 326 with opt-ins. The desktop adds 12 host operations to the defaults. Inspector was unavailable. |
+| 2 | Real LMMS encoded FLAC and MP3. The full regression run included the real OGG round trip. The short-sample test reproduced an empty WAV, then passed after the renderer extended only the temporary project to a complete bar and fitted the audio to length. |
+| 3–4 | The donor project passed save-copy, rebuild and independent readback. A virtual CoreMIDI source triggered two approved transport actions against simulated GarageBand. Live device identification rejected that virtual source. The separate MPC Beats bundle contained eight parts and two aligned stereo tracks of 186,000 frames. |
+| 5 | Seven host checks passed. Three fresh native renders of the same MIDI and audio project each reconstructed four stems over 743,226 frames at −72.18 dB. The verifier reports peak errors, affected channels and mismatch ranges. The cause of an older intermittent 129-sample mismatch remains unknown. |
+| 6 | Disposable Keychain credentials survived two host restarts and authenticated to a loopback fixture. The cleanup check passed. Apple's on-device system model passed the tool challenge and read an empty song list. Remote model protocols used local fixtures. |
+| 7–8 | All 13 bridge tools ran with a local LMMS plugin and dummy audio and MIDI drivers. The original project hash stayed unchanged. The app excludes the plugin pending distribution review. Four Rust tests and seven Chromium scenarios passed. |
+| 9 | Stale revision, duplicate prompt, surprise dialog, missing patch, killed render and disconnected virtual source drills passed. The release gate returned 2 for missing live records. |
+
+`npm run check` passed 235 main tests and 482 LMMS tests. An earlier invocation stopped when CoreMIDI initialization returned −304. Five skips remained on the full rerun. The interrupted native render passed in the explicit drills. Three optional Atelier integrations and the sampled VST3 route with Decent Sampler and VSCO-2-CE lacked their dependencies.
+
+### End-to-end rehearsals
+
+Each fresh session used virtual MIDI, a simulated GarageBand edit and exports, and real LMMS. Each verified eight bars, 64 notes, two aligned WAVs, four stems, 768,000 frames and all 45 original files. All four passed on the first render of those sessions against the unchanged −60 dB limit.
+
+| Client | Full-file residual |
+| --- | ---: |
+| Direct MCP | −65.20 dB |
+| Studio with OpenAI-compatible fixture | −65.25 dB |
+| Studio with Anthropic fixture | −65.32 dB |
+| Studio with Apple on-device inference | −65.29 dB |
+
+Two earlier attempts stopped. An on-device rehearsal returned no receipt for the first requested operation. The cause remains unknown. A separate MCP rehearsal timed out during stem rendering around a storage interruption. The host marked the outcome unknown. The fresh tests used new disposable projects and did not replay those requests.
+
+**Release remains blocked at 0 of 3 live records.** No MPK music input, MPC Beats installation or matching Akai instrument collection was detected. GarageBand 10.4.15 was closed and Terminal lacked Accessibility. Verify the [physical controller and DIN](mpk-mini-iv.md#hardware-acceptance), actual GarageBand permissions, controller selection, edits and exports, Audio Units, installed audio workers, and MPC Beats mapping and playback. The [release procedure](release.md) still requires a local model session, a remote API session, a Claude Code session over MCP, and dated owner review on one candidate.

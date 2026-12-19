@@ -1,6 +1,6 @@
 # Phase 9 release procedure
 
-The release target is `v1.0.0`. The app remains an engineering preview while [qualification](qualification.md#phase-9-release-gate) is open. The optional LMMS plugin binary remains outside the app.
+The release target is `v1.0.0`. The app remains an engineering preview while [qualification](qualification.md#phase-9-release-gate) is open. Staging and mounted-image checks reject native LMMS plugin files and symbolic links in the bundled runtime. The optional LMMS plugin stays separate.
 
 ## 1. Prepare one candidate
 
@@ -10,9 +10,9 @@ Keep the current candidate's sanitized files in `docs/evidence/phase9/`. Archive
 
 ## 2. Set up the Mac
 
-1. Connect one physical MPK mini IV. Use its MIDI music input. Disconnect duplicate or virtual devices with the same name. Have GarageBand in English, LMMS and MPC Beats installed. Run `npm run qualify:preflight`.
+1. Connect one physical MPK mini IV. Use its MIDI music input. Disconnect duplicate or virtual devices with the same name. Have GarageBand in English, LMMS and MPC Beats installed. Run `npm run qualify:preflight`. The live runner checks the connected CoreMIDI device and endpoint before and after the take. It rejects virtual sources, ambiguous matches and changed identities. Confirm the physical setup in person.
 2. Close personal projects. Use a clean GarageBand session with no project open. Dismiss the chooser and other dialogs. Verify Accessibility and Automation for Snoop.app with the owner present. Avoid recording other personal material.
-3. Prepare a tool-capable local model, a remote HTTPS API profile and Claude Code. Check model costs and data sharing before making calls. Use a disposable profile for each launch. The journal stores local paths and arguments in the private session. Keep chat, pictures, music and credentials out of Git.
+3. Prepare a tool-capable local model (see [on-device inference](verification.md#on-device-inference)), a remote HTTPS API profile and Claude Code. Check model costs and data sharing before making calls. Use a disposable profile for each launch. The journal stores local paths and arguments in the private session. Keep chat, pictures, music and credentials out of Git.
 
 ## 3. Run the proof three times
 

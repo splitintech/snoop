@@ -37,3 +37,23 @@ The standalone server supports monitoring. For dispatch, use the unified Snoop h
 ## Hardware acceptance
 
 Run `npm run qualify:akai -- --live` with one controller. Follow the prompts for an eight-bar performance and then Start and Stop. For the DIN check, add `--din-usb --return-port "exact input name"` only with the isolated return connected. Check the recorded notes and channel, both take files, the mapped actions and audible note release. Separately verify the active MPC Beats map, import and playback, and any installed Audio Units. A virtual port test cannot establish physical routing.
+
+### Check the controller and the return cable
+
+Use the music input, Software Control and DIN ports of the same MPK. The check compares the live CoreMIDI endpoint and device IDs, rejects a virtual source and rechecks the music input after recording. These checks help identify port changes. Verify the physical cable and device yourself.
+
+Play in every bar at 120 BPM for 16 seconds. Press Start once, then Stop once, within the five-second control window. For CC or note controls, use the actual channel and numbers from monitoring. The numbers below are examples. Connect DIN Out to an isolated input on a separate interface and set DINsrc to USB before using this command.
+
+```sh
+npm run qualify:akai -- --live --din-usb --return-port 'Exact interface input' \
+  --bindings '[{"kind":"cc","number":110,"channel":1,"action":"play"},{"kind":"cc","number":111,"channel":1,"action":"stop"}]'
+```
+
+The return must contain note 60 at velocity 32, a later release and zero values for CC 64, 120 and 123 on all 16 channels. The live check listens for mapped controls. Use `npm run qualify:controls` for a separate virtual test of owner approval and transport dispatch.
+
+### Check the apps
+
+Close personal projects before these supervised checks. Without `--live` the commands run preflight and offline checks only.
+
+* `npm run qualify:garageband -- --live --controller` checks the MPK selection in GarageBand settings. Close Settings and confirm `READY` before opening the disposable MIDI project. This requires English menus and permission to control GarageBand.
+* `npm run qualify:mpcbeats -- --live` checks the app, mapping and disposable import. Confirm `MAPPED` only after checking MIDI Learn. Confirm `PLAYED` only after hearing all eight parts and the two tones one second apart. The verifier then checks the original file hashes.

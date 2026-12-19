@@ -19,6 +19,8 @@ Use this terminal only for trusted owner commands. Keep the token away from mode
 
 ### Local model
 
+On a compatible Mac you can use the [optional Apple on-device endpoint](verification.md#on-device-inference). It runs in a separate process. Choose Custom with the OpenAI-compatible protocol and model ID `apple-on-device`. Use `npm run qualify:local-model` after building the helper to check discovery, tool capability and a real read against a disposable host.
+
 Start the model server and load a model using its own application. Discover the identifiers that it advertises.
 
 ```sh
