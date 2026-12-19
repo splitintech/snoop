@@ -11,6 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildCue, cuePersonas, cueProject } from './persona-cues.mjs';
 import { articulationContrast, measureWav } from './persona-measure.mjs';
 import { getPersona } from '../../tools/personas.mjs';
+import { toolsetPolicy, optInVariable } from '../../snoop/registry.mjs';
+import { flag } from '../../snoop/config.mjs';
 import { lmmsExecutable } from '../../snoop/config.mjs';
 
 export function lmmsAvailable(env = process.env) {
@@ -24,6 +26,13 @@ export function lmmsAvailable(env = process.env) {
 }
 export function sampledRequirements(env = process.env) {
   const missing = [];
+  const enabled = toolsetPolicy(env);
+  for (const group of ['lmms.core','lmms.tracks','lmms.vst3']) {
+    if (enabled(group)) continue;
+    const key = optInVariable(group);
+    if (group === 'lmms.vst3' && !flag(env,key)) missing.push(key+'=1 (explicit owner opt-in)');
+    else missing.push('include '+group+' in SNOOP_LMMS_TOOLSETS');
+  }
   if (!env.LMMS_VST3_PYTHON || !existsSync(env.LMMS_VST3_PYTHON)) missing.push('LMMS_VST3_PYTHON');
   if (!env.LMMS_DECENT_SAMPLER_VST3 || !existsSync(env.LMMS_DECENT_SAMPLER_VST3)) missing.push('LMMS_DECENT_SAMPLER_VST3');
   if (!env.LMMS_SAMPLE_LIBRARIES || !existsSync(path.join(env.LMMS_SAMPLE_LIBRARIES, 'VSCO-2-CE'))) missing.push('LMMS_SAMPLE_LIBRARIES with VSCO-2-CE');

@@ -296,5 +296,5 @@ test('the demo reports a clean skip when its requirements are missing', async ()
   const result = await runDemo('action-score', { workspace: path.join(tmpdir(), 'lmms-persona-skip'), mode: 'both', env: { LMMS_EXECUTABLE: path.join(tmpdir(), 'no-such-lmms.exe') } });
   assert.deepEqual(result.routes, []);
   assert.match(result.skipped[0].reason, /LMMS was not found/);
-  assert.ok(sampledRequirements({}).length === 3);
+  assert.equal(sampledRequirements({}).length, 4);
 });

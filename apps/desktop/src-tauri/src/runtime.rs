@@ -104,6 +104,24 @@ impl Connection {
         Ok(data)
     }
 }
+fn worker_keys(smoke: bool, qualifying: bool) -> &'static [&'static str] {
+    if smoke || qualifying {
+        return &[];
+    }
+    &[
+        "SNOOP_ENABLE_GB_MODELS",
+        "SNOOP_GB_MODELS_DIR",
+        "SNOOP_GB_ENGINE_DIR",
+        "SNOOP_ENABLE_LMMS_VST3",
+        "LMMS_VST3_PYTHON",
+        "LMMS_SURGE_XT_VST3",
+        "LMMS_DECENT_SAMPLER_VST3",
+        "LMMS_ATELIER_DSP",
+        "LMMS_ATELIER_INSTRUMENTS",
+        "LMMS_SAMPLE_LIBRARIES",
+    ]
+}
+
 pub struct Host {
     child: Child,
     pub connection: Connection,
@@ -147,19 +165,9 @@ impl Host {
         // Optional local workers are only available in an ordinary owner launch.
         // Smoke and qualification runs must remain isolated from configured models.
         let qualifying = std::env::args().any(|arg| arg == "--qualify");
-        if !smoke && !qualifying {
-            for key in [
-                "SNOOP_ENABLE_GB_MODELS",
-                "SNOOP_GB_MODELS_DIR",
-                "SNOOP_GB_ENGINE_DIR",
-                "SNOOP_ENABLE_LMMS_VST3",
-                "LMMS_VST3_PYTHON",
-                "LMMS_SURGE_XT_VST3",
-                "LMMS_DECENT_SAMPLER_VST3",
-            ] {
-                if let Some(v) = std::env::var_os(key) {
-                    command.env(key, v);
-                }
+        for key in worker_keys(smoke, qualifying) {
+            if let Some(v) = std::env::var_os(key) {
+                command.env(key, v);
             }
         }
         if !smoke && qualifying {
@@ -261,6 +269,20 @@ mod tests {
             assert!(!allowed("POST", path));
         }
         assert!(!allowed("GET", &format!("/v1/actions/{id}/approve")));
+    }
+    #[test]
+    fn worker_configuration_is_owner_only() {
+        for key in [
+            "LMMS_ATELIER_DSP",
+            "LMMS_ATELIER_INSTRUMENTS",
+            "LMMS_SAMPLE_LIBRARIES",
+            "SNOOP_ENABLE_LMMS_VST3",
+        ] {
+            assert!(super::worker_keys(false, false).contains(&key));
+        }
+        for (smoke, qualifying) in [(true, false), (true, true), (false, true)] {
+            assert!(super::worker_keys(smoke, qualifying).is_empty());
+        }
     }
     #[test]
     fn validate_private_handshake() {
