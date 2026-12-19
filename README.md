@@ -89,7 +89,7 @@ Start with `gb_check_permissions` and `gb_capabilities`. Set `SNOOP_GB_TOOLSETS=
 
 For UI automation, inspect with `gb_ui_find`, then pass the returned `path` and `expect` to a control tool. For mouse actions, use `gb_window_rect` and provide the observed title, width and height as `expect`. If a command reports a stale target or uncertain outcome, inspect the current project before taking another action. A plan holds the UI lock across its steps and stops on failure. Earlier changes remain in place.
 
-The server lists 94 tools by default. Seven optional [local model operations](docs/garageband-production.md) require `SNOOP_ENABLE_GB_MODELS=1`. Set `SNOOP_ENABLE_GB_NETWORK=1` to enable two more, including HTTPS downloads. Freesound requests need `FREESOUND_API_KEY`. Try `gb_score_spec_to_midi` or `gb_tab_to_midi` for offline drafts. Review image recognition before playing a tab. For stems, stop the transport and disable Cycle. The server stores the original exports alongside versions fitted to the mix length.
+The server lists 97 tools by default. See the [guarded app workflows](docs/engineering.md) for editing a piano-roll note, inserting an Audio Unit and checking its output. Seven optional [local model operations](docs/garageband-production.md) require `SNOOP_ENABLE_GB_MODELS=1`. Set `SNOOP_ENABLE_GB_NETWORK=1` to enable two more, including HTTPS downloads. Freesound requests need `FREESOUND_API_KEY`. Try `gb_score_spec_to_midi` or `gb_tab_to_midi` for offline drafts. Review image recognition before playing a tab. For stems, stop the transport and disable Cycle. The server stores the original exports alongside versions fitted to the mix length.
 
 `gb_analyze_audio` measures integrated loudness and estimates intersample peaks. To preview a new master, pass `master: { "title": "Print", "lufs": -14, "peakDb": -1, "dryRun": true }`. The gain is capped by the peak ceiling, so the result can fall short of the loudness target. Check `plan.peakLimited`. A write produces a new 24-bit WAV and measures it again. Analysis uses 48 kHz stereo 16-bit PCM, so the output bit depth does not restore precision from the original source.
 
@@ -118,14 +118,14 @@ Use `akai_listen_controls` for the Software Control Port. Check DINsrc on the de
 
 ## Tools and toolsets
 
-Eight upstream projects contribute 374 tool names. After merging overlapping names and adding 14 Snoop tools, the catalogue contains **326 tools in 31 toolsets**. Some names combine several upstream operations. The catalogue marks a name fully implemented only once every source is covered. Live app checks are tracked [separately](docs/qualification.md).
+Eight upstream projects contribute 374 tool names. After merging overlapping names and adding 21 Snoop tools, the catalogue contains **333 tools in 31 toolsets**. Some names combine several upstream operations. The catalogue marks a name fully implemented only once every source is covered. Live app checks are tracked [separately](docs/qualification.md).
 
 | Server | Toolsets | Snoop tools | Covers |
 | --- | --- | --- | --- |
-| `snoop-garageband-mcp` | 10 | 94 default, 103 with both optional groups | Projects, tracks, mixing, sounds, loops, live playing, offline composition, UI escape hatch |
+| `snoop-garageband-mcp` | 10 | 97 default, 106 with both optional groups | Projects, tracks, mixing, sounds, loops, live playing, offline composition, UI escape hatch |
 | `snoop-lmms-mcp` | 14 | 175 default, 179 with both optional groups | Projects, composition, tracks, notes, drums, arrangement, samples, mixing, rendering, review, live session |
-| `snoop-akai-mcp` | 7 | 44 | MIDI ports, capture, output, MIDI files, MPC programs, MPC Beats and the Droplets plugin |
-| `snoop-mcp` | Core sets on startup | 313 app tools by default, 12 song tools and 4 discovery tools | Available app operations, songs, revisions and transfers |
+| `snoop-akai-mcp` | 7 | 48 | MIDI ports, capture, output, MIDI files, MPC programs, MPC Beats and the Droplets plugin |
+| `snoop-mcp` | Core sets on startup | 320 app tools by default, 12 song tools and 4 discovery tools | Available app operations, songs, revisions and transfers |
 
 Hundreds of tool schemas crowd a model's context, especially a local model's. So `snoop-mcp` lists a **core** set by default, plus `snoop_list_toolsets`, `snoop_enable_toolset`, `snoop_search_tools` and `snoop_call_tool`. Enabling a toolset adds its tools and notifies the client. Toolsets that use the network, downloaded models or external VST3 workers (`gb.network`, `gb.models`, `lmms.network`, `lmms.vst3`) stay hidden until the owner turns them on. Set `SNOOP_ENABLE_LMMS_VST3=1` only after qualifying a local worker. `snoop-lmms-mcp` already works this way: `SNOOP_ENABLE_LMMS_NETWORK=1` lists its three network tools, and `SNOOP_LMMS_TOOLSETS=core,notes,mixing` lists fewer tools for a small model.
 
@@ -277,7 +277,7 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 
 ## Verification and release status
 
-See the [latest local checks](docs/qualification.md#local-qualification-follow-up) for the current source and desktop package. The earlier phase results below describe their respective builds.
+See the [latest local checks](docs/qualification.md#engineering-implementation-checks) for the current source and desktop package. The earlier phase results below describe their respective builds.
 
 | Phase | Scope | State |
 | --- | --- | --- |
@@ -287,10 +287,10 @@ See the [latest local checks](docs/qualification.md#local-qualification-follow-u
 | 3 | `snoop-garageband-mcp` | Implemented locally. Live project and export checks need Accessibility. |
 | 4 | `snoop-akai-mcp`: MPK mini IV and MPC Beats | Implemented locally. Physical ports, DIN, mappings and live app checks pending. |
 | 5 | `snoop-host` and the comprehensive `snoop-mcp` | Implemented locally. [Host qualification](docs/qualification.md#phase-5-local-host) passed on LMMS. Hardware and live UI checks remain open. |
-| 6 | `@snoop/models`, terminal chat and model-free commands | Implemented locally. [Local protocol checks](docs/qualification.md#phase-6-models), [on-device inference and Keychain persistence](docs/qualification.md#local-qualification-follow-up) passed. Remote model calls and live sessions remain open. |
+| 6 | `@snoop/models`, terminal chat and model-free commands | Implemented locally. [Local protocol checks](docs/qualification.md#phase-6-models), [on-device inference and Keychain persistence](docs/qualification.md#engineering-implementation-checks) passed. Remote model calls and live sessions remain open. |
 | 7 | LMMS live bridge (GPL) | Implemented locally. [13/13 live tools passed](docs/qualification.md#phase-7-lmms-live-bridge) with dummy audio and MIDI. Binary distribution pending legal review. |
 | 8 | Snoop.app | Implemented locally. See [desktop checks and permission gates](docs/qualification.md#phase-8-desktop). |
-| 9 | Qualification on real apps and hardware for `v1.0.0` | [Gate implemented](docs/release.md). [Six drills passed](docs/qualification.md#local-qualification-follow-up). Three live proofs and owner review pending. |
+| 9 | Qualification on real apps and hardware for `v1.0.0` | [Gate implemented](docs/release.md). [Six drills passed](docs/qualification.md#engineering-implementation-checks). Three live proofs and owner review pending. |
 
 | Evidence | Details |
 | --- | --- |

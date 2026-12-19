@@ -8,6 +8,27 @@ Complete [verification](verification.md). Use a trusted local build, including f
 
 Keep the current candidate's sanitized files in `docs/evidence/phase9/`. Archive superseded records together outside that directory before starting a replacement set. The tools create files exclusively. A repeated run cannot replace existing evidence. Record the six drills for the same source once. Check the hash in `drills.json` against the packaged smoke check.
 
+### Packaging and signing
+
+Use a clean, trusted checkout on Apple Silicon with macOS 27 or newer. Build the helpers and app before packaging. Each package operation works on a new copy and verifies a mounted disk image. A preview requires no signing credentials.
+
+```sh
+npm ci
+npm run build:helper
+npm run desktop:build
+npm run release:package
+```
+
+The default command creates a local ad hoc rehearsal in `apps/desktop/src-tauri/target/candidates/`. Its directory contains a DMG, `candidate.json` and `SHA256SUMS`. Use the printed path for verification. Keep the entire directory together. Never promote a rehearsal.
+
+For a production candidate, obtain authorization for Apple submission first. Set `SNOOP_DEVELOPER_ID` to the full Developer ID Application identity, `SNOOP_TEAM_ID` to its ten-character team ID and `SNOOP_NOTARY_PROFILE` to an existing notarytool Keychain profile. Keep credentials out of the repository. From the clean committed checkout, run the following command after building.
+
+```sh
+npm run release:package -- --production --version 1.0.0
+```
+
+This signs the native add-ons, helpers, Node and app in order. The Node executable alone receives the JIT entitlement. The command submits the app archive and then the signed DMG to Apple, staples each accepted ticket, checks Gatekeeper and runs the mounted preview checks. Resolve a failed step before starting a new candidate. Select the final notarized DMG for all three supervised sessions. Repackaging changes its checksum.
+
 ## 2. Set up the Mac
 
 1. Connect one physical MPK mini IV. Use its MIDI music input. Disconnect duplicate or virtual devices with the same name. Have GarageBand in English, LMMS and MPC Beats installed. Run `npm run qualify:preflight`. The live runner checks the connected CoreMIDI device and endpoint before and after the take. It rejects virtual sources, ambiguous matches and changed identities. Confirm the physical setup in person.
@@ -16,7 +37,7 @@ Keep the current candidate's sanitized files in `docs/evidence/phase9/`. Archive
 
 ## 3. Run the proof three times
 
-Use the absolute path of the tested engineering image for `DMG`. Start each command only after the previous session has ended.
+Use the absolute path of the exact candidate image for `DMG`. Start each command only after the previous session has ended.
 
 ```sh
 npm run qualify:session -- local "$DMG"
@@ -48,4 +69,14 @@ npm run release:gate -- --review "$DMG"
 
 The owner confirms the checks interactively. Add the emitted dated review line to `docs/qualification.md` with the live results. Run `npm run release:gate` without options. Exit 2 blocks release. Only a successful evaluation of the exact evidence set and a passing [release workflow](../.github/workflows/release-gate.yml) on the reviewed commit qualify it. Run the workflow manually **before** any tag. A push event checks an existing tag and cannot prevent its creation.
 
-The evidence relies on trusted operator review and repository access controls. It is not a cryptographic attestation of hardware or client identity. The scripts never create a tag, upload a binary, approve a distribution license or publish a release. Obtain separate authorization for those actions.
+The evidence relies on trusted operator review and repository access controls. It is not a cryptographic attestation of hardware or client identity. Qualification and review create only local evidence. The optional native LMMS plugin stays excluded pending separate distribution review.
+
+## 5. Publish only with separate owner authorization
+
+After owner approval, commit the sanitized evidence and review line. Deliver the reviewed change through the repository's normal review process with explicit permission. Wait for the main push CI run and a manual release-gate run on that same commit. Use a clean local main checkout, authenticated GitHub CLI, the signing identity and team settings, and the directory containing the exact notarized image.
+
+```sh
+npm run release:publish -- --candidate "$CANDIDATE_DIR"
+```
+
+This command can create a public GitHub release and tag. It checks the gate, source fingerprint, reviewed image hash, signed app, notarization, remote main, workflow conclusions and absence of the tag. Confirm only after reading the full repository, version and SHA-256 prompt. It creates a draft on the reviewed commit and checks the uploaded DMG digest before making it public. It then checks the tag target and public digest. A failure after draft creation or publication requires inspection of GitHub state before taking further action. Never reuse a tag or bypass missing evidence.

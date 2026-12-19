@@ -144,3 +144,11 @@ The launcher requires a trusted, locally built image. Its checks cover signature
 * The persistence test uses a temporary profile and generated credentials, authenticates to a loopback test server and verifies removal from Keychain. If interrupted, inspect the disposable accounts before rerunning. No personal model key is needed.
 * Device and endpoint IDs help detect a swapped controller. They do not authenticate the physical player. A virtual port can exercise dispatch only in a rehearsal. Live evidence records a digest of the port and device identity.
 * Both staging and mounted-image verification reject symbolic links and native plugin filenames. This checks the intended packaging boundary for the optional LMMS plugin. The checks cannot establish license clearance. Keep retained diagnostic recordings and failed rehearsal folders private.
+
+## Native automation and distribution
+
+The [guarded app workflows](engineering.md) depend on the current foreground application, visible Accessibility controls and identifiable projects. Instrument replacement and bundle import use destructive approval. An app may change after a successful check or apply part of a sequence before a later step fails. Inspect uncertain results in the app. Limit file operations to trusted projects and disposable workspaces. Checksums do not establish the trustworthiness of an XPJ file, its referenced media or third-party plugins.
+
+The optional output meter uses an existing capture grant. It restricts ScreenCaptureKit to the chosen running application, reads audio into memory and returns aggregate measurements. It does not record the microphone or save the buffers. Permission to capture the screen is broader than these operations require. Review the permission separately with the owner.
+
+The [distribution command](release.md) packages an ad hoc preview by default. Production signing and Apple submission require explicit production mode, matching identity and team, and an existing Keychain profile. The separate interactive publisher writes to GitHub only after approval. Keep signing and publication credentials off preview runners. The phase 9 gate validates reviewed files and depends on the owner's inspection of the actual sessions. The optional native LMMS plugin remains outside the DMG.
