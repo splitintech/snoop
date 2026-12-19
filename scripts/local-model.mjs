@@ -40,6 +40,32 @@ const request = z.object({
   tools: z.array(tool).max(32).default([]),
 });
 
+// Supply types, never pre-filled values. Where a user supplied an explicit
+// argument object, omit optional fields they did not request.
+function argumentShape({ properties, required = [] }, message) {
+  if (!properties || typeof properties !== "object" || Array.isArray(properties) || !Array.isArray(required)) return;
+  const fields = Object.keys(properties);
+  if (fields.length === 0 || fields.length > 32 || required.some((k) => !fields.includes(k))) return;
+  let explicit;
+  const start = message.indexOf("{");
+  if (start >= 0) {
+    try {
+      const keys = Object.keys(JSON.parse(message.slice(start)));
+      if (keys.every((k) => fields.includes(k)) && required.every((k) => keys.includes(k))) explicit = keys;
+    } catch {
+      // Natural language can include braces.
+    }
+  }
+  const shape = [];
+  for (const name of explicit ?? fields) {
+    const type = properties[name]?.type;
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) || !["string", "number", "integer", "boolean"].includes(type))
+      return;
+    shape.push({ name, type, optional: !explicit && !required.includes(name) });
+  }
+  return shape.length ? shape : undefined;
+}
+
 export function format(input) {
   const { messages, tools } = request.parse(input);
   const system = messages[0].role === "system" ? messages.shift().content : "";
@@ -81,6 +107,8 @@ export function format(input) {
         ? " Choose a function when the user asks to call it. Copy arguments exactly as JSON. Otherwise answer in text."
         : ""),
     names,
+    argumentShape:
+      definitions.length === 1 ? argumentShape(definitions[0].parameters, turn[0].content ?? "") : undefined,
     prompt,
   };
 }
@@ -114,6 +142,27 @@ export function generate(job, signal) {
     child.stdin.end(JSON.stringify(job));
   });
 }
+// Only ask the local model to regenerate malformed JSON before returning any
+// tool call. Never retry a network failure, an unadvertised name or a receipt.
+export async function validatedDecision(job, infer, signal) {
+  signal.throwIfAborted();
+  const first = await infer(job, signal);
+  signal.throwIfAborted();
+  try {
+    return response(job.names, first);
+  } catch (error) {
+    if (!(error instanceof SyntaxError) || job.names.length !== 1 || job.names[0] !== first.name) throw error;
+  }
+  const prompt =
+    job.prompt +
+    "\nYour previous arguments were invalid JSON. Generate the arguments again from the original user request. " +
+    "Return one complete JSON object. Use double quotes around strings and keys only. Numbers must be unquoted. No Markdown.";
+  if (prompt.length > 30000) throw Error("Prompt too long");
+  const second = await infer({ ...job, prompt, regenerate: true }, signal);
+  signal.throwIfAborted();
+  if (second?.name !== first.name) throw Error("Unexpected tool after invalid arguments");
+  return response(job.names, second);
+}
 export async function serve(port = 0, infer = generate) {
   let busy = false;
   const server = createServer(async (req, res) => {
@@ -144,10 +193,12 @@ export async function serve(port = 0, infer = generate) {
       try {
         const controller = new AbortController();
         res.once("close", () => controller.abort());
-        const answer = await infer(job, controller.signal);
-        send(200, response(job.names, answer));
-      } catch {
-        send(503, { error: "Local generation unavailable" });
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(80000)]);
+        send(200, await validatedDecision(job, infer, signal));
+      } catch (error) {
+        if (error instanceof SyntaxError || error instanceof z.ZodError)
+          send(422, { error: "Invalid local model output" });
+        else send(503, { error: "Local generation unavailable" });
       } finally {
         busy = false;
       }

@@ -3,10 +3,18 @@
 import Foundation
 import FoundationModels
 
+struct ArgumentField: Decodable {
+    let name: String
+    let type: String
+    let optional: Bool
+}
+
 struct Request: Decodable {
     let system: String
     let prompt: String
     let names: [String]
+    let regenerate: Bool?
+    let argumentShape: [ArgumentField]?
 }
 
 @main struct LocalModel {
@@ -32,6 +40,27 @@ struct Request: Decodable {
                 return
             }
             typealias Schema = DynamicGenerationSchema
+            // A previously selected tool produced malformed JSON. Constrain the
+            // second inference to field types alone. The model supplies all values.
+            if request.regenerate == true, request.names.count == 1,
+               let fields = request.argumentShape, (1...32).contains(fields.count) {
+                let shape = try Schema(name: "Arguments", properties: fields.map { field in
+                    let value: Schema
+                    switch field.type {
+                    case "string": value = Schema(type: String.self)
+                    case "integer": value = Schema(type: Int.self)
+                    case "number": value = Schema(type: Double.self)
+                    case "boolean": value = Schema(type: Bool.self)
+                    default: throw CocoaError(.coderInvalidValue)
+                    }
+                    return .init(name: field.name, schema: value, isOptional: field.optional)
+                })
+                let schema = try GenerationSchema(root: shape, dependencies: [])
+                let result = try await session.respond(to: request.prompt, schema: schema, options: options)
+                let reply = try JSONEncoder().encode(["name": request.names[0], "content": result.content.jsonString])
+                FileHandle.standardOutput.write(reply)
+                return
+            }
             let choice = Schema(name: "Decision", properties: [
                 .init(name: "name", description: "Function to call, or answer for a final answer.",
                       schema: Schema(name: "Choice", anyOf: request.names + ["answer"])),

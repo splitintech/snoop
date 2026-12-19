@@ -10,7 +10,7 @@ import { fakeProvider } from "./fixtures/model-api.mjs";
 import { roundTrip } from "../scripts/qualify-keychain.mjs";
 import { matchEndpoint, checkReturn } from "../scripts/phase9/devices.mjs";
 import { verifyOfflineBundle } from "../scripts/phase9/image.mjs";
-import { serve, format, response } from "../scripts/local-model.mjs";
+import { serve, format, response, validatedDecision } from "../scripts/local-model.mjs";
 
 async function folder(t) {
   const root = await mkdtemp(join(tmpdir(), "snoop-check-"));
@@ -109,4 +109,133 @@ test("on-device HTTP accepts only bounded local requests and never executes a to
   const result = await send(request);
   assert.equal(result.status, 200);
   assert.equal((await result.json()).choices[0].finish_reason, "tool_calls");
+});
+
+test("one local regeneration before dispatch returns only a valid proposal for the same operation", async () => {
+  const job = format(request);
+  let calls = 0;
+  const infer = async ({ prompt }) => {
+    if (++calls === 1) return { name: "example", content: '{"grid":120"}' };
+    assert.ok(prompt.startsWith(job.prompt));
+    assert.match(prompt, /invalid JSON/);
+    assert.ok(!prompt.includes('120"'));
+    return { name: "example", content: '{"grid":120}' };
+  };
+  const result = await validatedDecision(job, infer, new AbortController().signal);
+  assert.equal(calls, 2);
+  const tools = result.choices[0].message.tool_calls;
+  assert.equal(tools.length, 1);
+  assert.deepEqual(tools[0].function, { name: "example", arguments: '{"grid":120}' });
+});
+
+test("local regeneration stops on changed operations, ambiguous names, cancellation and repeated malformed output", async () => {
+  const job = format(request);
+  const invalid = { name: "example", content: "{" };
+  for (const [first, second, expected, names] of [
+    [invalid, invalid, 2],
+    [invalid, { name: "other", content: "{}" }, 2],
+    [invalid, { name: "answer", content: "done" }, 2],
+    [invalid, null, 1, ["example", "other"]],
+    [invalid, null, 1, []],
+    [{ name: "other", content: "{" }, null, 1],
+    [{ name: "example", content: "[]" }, null, 1],
+  ]) {
+    let calls = 0;
+    await assert.rejects(
+      validatedDecision(
+        { ...job, names: names ?? job.names },
+        async () => (++calls === 1 ? first : second),
+        new AbortController().signal,
+      ),
+    );
+    assert.equal(calls, expected);
+  }
+  const cancel = new AbortController();
+  let calls = 0;
+  await assert.rejects(
+    validatedDecision(
+      job,
+      async () => {
+        calls++;
+        cancel.abort();
+        return invalid;
+      },
+      cancel.signal,
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(calls, 1);
+  await assert.rejects(
+    validatedDecision(
+      job,
+      async () => {
+        calls++;
+        throw SyntaxError("helper unavailable");
+      },
+      new AbortController().signal,
+    ),
+    /unavailable/,
+  );
+  assert.equal(calls, 2);
+});
+
+test("malformed argument responses return a safe validation failure instead of an availability error", async (t) => {
+  const local = await serve(0, async () => ({ name: "example", content: '{"private-detail":' }));
+  t.after(() => local.close());
+  const result = await fetch(local.baseUrl + "/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  assert.equal(result.status, 422);
+  assert.deepEqual(await result.json(), { error: "Invalid local model output" });
+});
+
+test("on-device fallback gets schema types without field values or injected shape overrides", async () => {
+  const fields = {
+    title: { type: "string" },
+    grid: { type: "integer" },
+    gain: { type: "number" },
+    mute: { type: "boolean" },
+  };
+  const tool = {
+    type: "function",
+    function: {
+      name: "example",
+      description: "Test",
+      parameters: { type: "object", properties: fields, required: ["title"] },
+    },
+  };
+  const job = (content) =>
+    format({
+      ...request,
+      messages: [{ role: "user", content }],
+      tools: [tool],
+      regenerate: true,
+      argumentShape: [{ name: "untrusted" }],
+    });
+  const explicit = job('Call example with {"title":"Track 3","grid":120}');
+  assert.equal(explicit.regenerate, undefined);
+  assert.deepEqual(explicit.argumentShape, [
+    { name: "title", type: "string", optional: false },
+    { name: "grid", type: "integer", optional: false },
+  ]);
+  const natural = job("Call example");
+  assert.deepEqual(natural.argumentShape.slice(2), [
+    { name: "gain", type: "number", optional: true },
+    { name: "mute", type: "boolean", optional: true },
+  ]);
+  const turns = [];
+  await validatedDecision(
+    explicit,
+    async (x) => {
+      turns.push(x.regenerate);
+      return { name: "example", content: x.regenerate ? '{"title":"Track 3","grid":120}' : '{"grid":120"}' };
+    },
+    new AbortController().signal,
+  );
+  assert.deepEqual(turns, [undefined, true]);
+  fields.extra = { type: "object" };
+  assert.equal(job("Call example").argumentShape, undefined);
+  assert.equal(job('Call example with {"extra":{},"title":"a"}').argumentShape, undefined);
 });
