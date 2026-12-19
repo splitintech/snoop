@@ -30,6 +30,8 @@ export async function fingerprint() {
       "scripts",
       "tests",
       ".github/workflows/release-gate.yml",
+      ".github/workflows/ci.yml",
+      ".github/workflows/preview.yml",
       ".npmrc",
       ".oxlintrc.json",
       ".nvmrc",

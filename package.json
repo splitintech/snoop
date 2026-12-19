@@ -55,6 +55,8 @@
     "qualify:rehearsal": "npm run build && npm run studio:build && node scripts/phase9/rehearse.mjs",
     "qualify:session": "node scripts/phase9/live.mjs",
     "qualify:claude": "node scripts/phase9/live.mjs claude",
+    "release:package": "node scripts/distribution.mjs package",
+    "release:publish": "node scripts/distribution.mjs publish",
     "release:gate": "npm run build && node scripts/phase9/gate.mjs",
     "lint": "oxlint scripts tests packages apps/studio/src apps/studio/e2e apps/desktop",
     "check:schemas": "node scripts/check-schemas.mjs",

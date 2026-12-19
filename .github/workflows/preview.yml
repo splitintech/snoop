@@ -5,15 +5,23 @@ permissions:
   contents: read
 jobs:
   desktop:
-    runs-on: macos-15
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.SNOOP_PREVIEW_RUNNER || 'macos-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .nvmrc
-      - run: test "$(uname -m)" = arm64
+      - name: Require an Apple Silicon runner compatible with the desktop target
+        run: |
+          test "$(uname -m)" = arm64
+          if [ "$(sw_vers -productVersion | cut -d . -f 1)" -lt 27 ]; then
+            echo "::error::Set SNOOP_PREVIEW_RUNNER to an isolated macOS 27 or newer Apple Silicon runner."
+            exit 1
+          fi
       - run: npm ci
       - run: npm run build:helper
       - run: npm run desktop:build
       - run: npm run qualify:desktop
+      - run: npm run release:package
