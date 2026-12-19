@@ -97,18 +97,26 @@ export function clusterPairs(bins, withinDb = 15) {
   const on = bins.map(v => 10 * Math.log10(v / top + 1e-12) >= -withinDb);
   return bins.filter((_, i) => on[i] && on[(i + 1) % 12]).length;
 }
-export function centroidSeries(audio, windowSeconds = 2) {
+// analyze() also measures the whole song. Send it all full windows at once.
+function centroidWindows(audio, windowSeconds) {
+  if (!Number.isFinite(windowSeconds) || windowSeconds * audio.sampleRate < 1) throw RangeError('Expected a window of at least one sample');
   const out = [];
-  for (let start = 0; start + windowSeconds <= audio.frames / audio.sampleRate; start += windowSeconds) {
-    const part = analyze({ ...audio, frames: audio.frames, channels: audio.channels }, { sections: [{ name: 'w', startSeconds: start, endSeconds: start + windowSeconds }] }).sections[0];
-    out.push({ startSeconds: start, centroidHz: part.centroidHz, rmsDbfs: part.rmsDbfs });
-  }
+  for (let start = 0; start + windowSeconds <= audio.frames / audio.sampleRate; start += windowSeconds)
+    out.push({ name: 'w', startSeconds: start, endSeconds: start + windowSeconds });
   return out;
+}
+export function centroidSeries(audio, windowSeconds = 2) {
+  const sections = centroidWindows(audio, windowSeconds);
+  if (!sections.length) return [];
+  return analyze(audio, { sections }).sections.map(({ startSeconds, centroidHz, rmsDbfs }) => ({ startSeconds, centroidHz, rmsDbfs }));
 }
 
 export function measureWav(wav, cue, { tailSeconds = 0 } = {}) {
   const audio = decodeWav(wav), spans = cue.sections.map(({ name, bar, bars }) => ({ name, startSeconds: bar * 240 / cue.bpm, endSeconds: Math.min(audio.frames / audio.sampleRate, (bar + bars) * 240 / cue.bpm) }));
-  const report = analyze(audio, { sections: spans });
+  const windows = cue.persona === 'dark-synth-scifi' ? centroidWindows(audio, 2) : [];
+  const report = analyze(audio, { sections: spans.concat(windows) });
+  // Keep the cue sections independent of the additional spectral measurements.
+  const measuredWindows = report.sections.splice(spans.length);
   const series = rmsSeries(audio, 0.1);
   const sections = Object.fromEntries(report.sections.map(s => [s.name, s]));
   const beat = 60 / cue.bpm;
@@ -150,7 +158,7 @@ export function measureWav(wav, cue, { tailSeconds = 0 } = {}) {
     check('modal colour: the minor third dominates the dorian call and the major third dominates the mixolydian lift', stats.minorOverMajorThird.dorianCall > 1 && stats.minorOverMajorThird.mixolydianLift < 1, JSON.stringify(stats.minorOverMajorThird));
     check('lift: the mixolydian lift is louder than the opening call', level('mixolydian-lift') > level('call'), `${level('call')} to ${level('mixolydian-lift')} LUFS`);
   } else if (cue.persona === 'dark-synth-scifi') {
-    const centroids = centroidSeries(audio, 2).filter(w => Number.isFinite(w.centroidHz));
+    const centroids = measuredWindows.filter(w => Number.isFinite(w.centroidHz));
     const hz = centroids.map(w => w.centroidHz);
     stats.centroidSweepHz = { min: Math.min(...hz), max: Math.max(...hz), ratio: round(Math.max(...hz) / Math.min(...hz)) };
     stats.onsetsPerSecond = { arpEntry: onsetsIn('arp-entry'), peak: onsetsIn('peak') };
