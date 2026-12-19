@@ -39,7 +39,7 @@ const HELPERS = [
   },
   {
     name: "packages/ax/bin/snoop-ax",
-    sources: [join(root, "packages", "ax", "native", "snoop-ax.swift")],
+    sources: [join(root, "packages", "ax", "native", "snoop-ax.swift"),join(root,"packages","ax","native","levels.swift")],
     output: join(root, "packages", "ax", "bin", "snoop-ax"),
     identifier: "dev.snoop.ax",
     check(output) {

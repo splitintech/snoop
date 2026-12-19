@@ -614,6 +614,18 @@ guard CommandLine.arguments.count == 2,
 else {
   emit(["ok": false, "error": ["code": "bad-request", "message": "Usage: snoop-ax '<request JSON with a command>'"]], exitCode: 1)
 }
+if name == "measureApplication" {
+  Task {
+    do {
+      let result = try await measureApplication(request)
+      emit(["ok":true,"result":result], exitCode:0)
+    } catch {
+      let f = error as? Failure ?? Failure("internal", String(describing:error))
+      emit(["ok":false,"error":["code":f.code,"message":f.message]], exitCode:1)
+    }
+  }
+  dispatchMain()
+}
 guard let command = commands[name] else {
   emit(["ok": false, "error": ["code": "bad-request", "message": "Unknown command \(name)"]], exitCode: 1)
 }

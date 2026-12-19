@@ -69,11 +69,15 @@
     "akai_summarize_program": "akai.mpc",
     "akai_transport": "akai.output",
     "akai_write_midi_file": "akai.files",
+    "mpcbeats_activate_mapping": "akai.beats",
     "mpcbeats_ax_probe": "akai.beats",
     "mpcbeats_controller_map": "akai.beats",
     "mpcbeats_export_bundle": "akai.beats",
+    "mpcbeats_import_bundle": "akai.beats",
     "mpcbeats_launch": "akai.beats",
+    "mpcbeats_open_project": "akai.beats",
     "mpcbeats_quit": "akai.beats",
-    "mpcbeats_status": "akai.beats"
+    "mpcbeats_status": "akai.beats",
+    "mpcbeats_verify_playback": "akai.beats"
   }
 }

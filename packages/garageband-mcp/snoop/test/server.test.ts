@@ -19,6 +19,7 @@ const canonical = new Set([
 
 // Every tool the server lists by default: canonical names for the merged tools and Snoop additions.
 const DEFAULT_TOOLS = [
+  "gb_move_piano_note", "gb_insert_audio_unit", "gb_audition_audio_unit",
   "gb_band_plan","gb_build_band_file","gb_inspect_band_file","gb_inspect_stem","gb_new_project_from_audio","gb_prepare_stem","gb_render_draft","gb_save_copy","gb_score_preview",
   // gb.core
   "gb_status", "gb_check_permissions", "gb_launch", "gb_new_project", "gb_open_project", "gb_open_midi_as_new_project",

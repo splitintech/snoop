@@ -56,7 +56,8 @@ export async function checkStems(mix: string, stems: string[]) {
     peakIndex = 0,
     clipped = 0;
   const mismatches = [0, 0];
-  const runs = [0, 0], longestRun = [0, 0];
+  const runs = [0, 0],
+    longestRun = [0, 0];
   let firstFrame: number | null = null,
     lastFrame: number | null = null;
   for (let i = 0; i < sum.length; i++) {
@@ -73,7 +74,7 @@ export async function checkStems(mix: string, stems: string[]) {
       mismatches[i % 2]!++;
       const side = i % 2;
       runs[side] = runs[side]! + 1;
-      longestRun[side] = Math.max(longestRun[side]!,runs[side]!);
+      longestRun[side] = Math.max(longestRun[side]!, runs[side]!);
       firstFrame ??= Math.floor(i / 2);
       lastFrame = Math.floor(i / 2);
     } else runs[i % 2] = 0;
@@ -99,7 +100,9 @@ export async function checkStems(mix: string, stems: string[]) {
     channel: peak ? (peakIndex % 2 ? "right" : "left") : null,
     firstFrame,
     lastFrame,
-    mismatches, longestRun, localized,
+    mismatches,
+    longestRun,
+    localized,
   };
   return { verified: issue === null, aligned: true, frames: first.frames, residualDb, issue, diagnostic };
 }
@@ -313,7 +316,7 @@ export async function reconstruct(
       break;
   }
   if (attempts.length === 2) {
-    const comparison = await compareAttempts(attempts[0]!,attempts[1]!);
+    const comparison = await compareAttempts(attempts[0]!, attempts[1]!);
     await verify();
     return { ...attempts[1]!, attempts, comparison };
   }
@@ -322,26 +325,30 @@ export async function reconstruct(
 
 // Compare the mix and each isolated stem separately, without treating one mix
 // as a reference for another. Keep bounded evidence, never PCM in the report.
-export async function compareAttempts(a: RenderFiles,b: RenderFiles) {
-  const files = [a.mix,...a.stems], next = [b.mix,...b.stems];
+export async function compareAttempts(a: RenderFiles, b: RenderFiles) {
+  const files = [a.mix, ...a.stems],
+    next = [b.mix, ...b.stems];
   if (files.length !== next.length) throw new Error("Stem inventory changed between renders");
   const differences = [];
-  for (const [i,file] of files.entries()) {
-    const before = await decodeAudio(file), after = await decodeAudio(next[i]!);
-    const label = i === 0 ? "mix" : "stem-"+i;
-    if (before.frames !== after.frames) throw new Error("Frame count changed between renders for "+label);
-    let peak = 0, firstFrame = -1, lastFrame = -1;
-    const mismatches = [0,0];
-    for (let offset=0; offset < before.pcm.length; offset+=2) {
+  for (const [i, file] of files.entries()) {
+    const before = await decodeAudio(file),
+      after = await decodeAudio(next[i]!);
+    const label = i === 0 ? "mix" : "stem-" + i;
+    if (before.frames !== after.frames) throw new Error("Frame count changed between renders for " + label);
+    let peak = 0,
+      firstFrame = -1,
+      lastFrame = -1;
+    const mismatches = [0, 0];
+    for (let offset = 0; offset < before.pcm.length; offset += 2) {
       const delta = Math.abs(before.pcm.readInt16LE(offset) - after.pcm.readInt16LE(offset));
       if (delta <= 4) continue;
-      const pos = Math.floor(offset/4);
+      const pos = Math.floor(offset / 4);
       if (firstFrame < 0) firstFrame = pos;
       lastFrame = pos;
-      peak = Math.max(peak,delta);
-      mismatches[(offset/2)%2]!++;
+      peak = Math.max(peak, delta);
+      mismatches[(offset / 2) % 2]!++;
     }
-    if (peak) differences.push({label,peak,firstFrame,lastFrame,mismatches});
+    if (peak) differences.push({ label, peak, firstFrame, lastFrame, mismatches });
   }
   return differences;
 }

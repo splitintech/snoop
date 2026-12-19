@@ -212,7 +212,7 @@ test("required tools cannot be left planned at group, command or Snoop level", a
   const { requiredTools } = await import("../scripts/check-schemas.mjs");
   const { loadContracts } = await import("../scripts/check-parity.mjs");
   const { parityMap } = loadContracts();
-  assert.equal(requiredTools(parityMap).size, 326);
+  assert.equal(requiredTools(parityMap).size, 333);
   const group = parityMap.tools.find((t) => t.actions);
   group.status = "planned";
   assert.throws(() => requiredTools(parityMap), /Unfinished tool/);

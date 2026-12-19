@@ -94,6 +94,22 @@ async function probe() {
       return r.json();
     }
     const tools = await request("tools");
+    const automation = [
+      "gb_move_piano_note",
+      "gb_insert_audio_unit",
+      "gb_audition_audio_unit",
+      "mpcbeats_import_bundle",
+      "mpcbeats_activate_mapping",
+      "mpcbeats_open_project",
+      "mpcbeats_verify_playback",
+    ];
+    for (const name of automation) {
+      const tool = tools.find((t) => t.name === name);
+      assert.ok(
+        tool && ["write", "destructive"].includes(tool.risk) && tool.job,
+        name + " must be an approval-gated job",
+      );
+    }
     const checks = {};
     for (const name of [
       "snoop_list_songs",
@@ -115,6 +131,7 @@ async function probe() {
       node: manifest.node,
       packages: manifest.modules.length,
       tools: tools.length,
+      automation,
       checks,
     };
   } finally {

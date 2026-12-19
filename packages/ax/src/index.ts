@@ -149,3 +149,4 @@ export const pressKey = (key: string, mods: string[] = [], options: EventOptions
   const { timeoutMs, env, ...rest } = options;
   return callHelper({ command: "key", keyCode: keyCode(key), modifiers: toModifiers(mods), ...rest }, { timeoutMs, env });
 };
+export * from "./measurement.js";

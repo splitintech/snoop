@@ -3094,6 +3094,48 @@
       "toolset": "akai.beats",
       "status": "implemented",
       "description": "Export up to eight MIDI parts and time-aligned stereo WAVs for MPC Beats."
+    },
+    {
+      "canonical": "gb_move_piano_note",
+      "toolset": "gb.tracks",
+      "status": "implemented",
+      "description": "Move one measured piano-roll note and confirm its new location."
+    },
+    {
+      "canonical": "gb_insert_audio_unit",
+      "toolset": "gb.sounds",
+      "status": "implemented",
+      "description": "Select a registered Audio Unit instrument in the current track slot."
+    },
+    {
+      "canonical": "gb_audition_audio_unit",
+      "toolset": "gb.sounds",
+      "status": "implemented",
+      "description": "Audition a verified Audio Unit and measure application sound output."
+    },
+    {
+      "canonical": "mpcbeats_activate_mapping",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Select a visible MPK mini IV MIDI Learn preset and verify it."
+    },
+    {
+      "canonical": "mpcbeats_import_bundle",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Check source hashes, import through native dialogs and verify visible items."
+    },
+    {
+      "canonical": "mpcbeats_open_project",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Open an identified XPJ project and confirm the new window and source integrity."
+    },
+    {
+      "canonical": "mpcbeats_verify_playback",
+      "toolset": "akai.beats",
+      "status": "implemented",
+      "description": "Start and stop MPC Beats transport with application output measurement."
     }
   ]
 }

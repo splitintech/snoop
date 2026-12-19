@@ -42,6 +42,8 @@ export interface Loops {
 /** The parts of @snoop/ax the GarageBand tools use. */
 export type Ax = Pick<
   typeof ax,
+  | "audioUnits"
+  | "measurePlayback"
   | "isTrusted"
   | "runningApps"
   | "launch"

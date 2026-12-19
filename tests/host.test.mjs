@@ -350,8 +350,8 @@ test("unified stdio advertises core, sends list changes and enforces schemas and
   assert.ok(!core.some((x) => x.name === "akai_send_note"));
   assert.deepEqual((await call("snoop_capabilities")).result.providers, {
     song: 12,
-    garageband: 94,
-    akai: 44,
+    garageband: 97,
+    akai: 48,
     lmms: 175,
   });
   assert.equal((await call("snoop_search_tools", { query: "gb_search_freesound" })).total, 0);

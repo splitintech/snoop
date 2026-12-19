@@ -10,6 +10,7 @@ import { audioInfo, decodeAudio, RATE, tickToSeconds, wave } from "@snoop/song";
 import { midiToSong, songToMidi } from "@snoop/midi";
 import { parseMidi } from "midi-file";
 import { input, bounded, newFolder, title, pathField, tool } from "./common.js";
+import { sessionTools } from "./session.js";
 import { decompress } from "./program.js";
 
 const run = promisify(execFile);
@@ -84,8 +85,9 @@ async function exportBundle(root: string, q: z.infer<typeof bundle>) {
     instructions:
       "Import sequence.mid in MPC Beats. Place each stereo WAV at the project start. Leading silence is included.",
   };
-  await writeFile(join(folder, "manifest.json"), JSON.stringify(manifest, null, 2), { flag: "wx" });
-  return { folder, ...manifest };
+  const bytes=Buffer.from(JSON.stringify(manifest,null,2));
+  await writeFile(join(folder, "manifest.json"), bytes, { flag: "wx" });
+  return { folder, manifestSha256:hash(bytes), ...manifest };
 }
 
 export function system(env: NodeJS.ProcessEnv) {
@@ -105,6 +107,13 @@ export function system(env: NodeJS.ProcessEnv) {
       const app = (await ax.runningApps()).find((a) => (id ? a.bundleId === id : a.name === "MPC Beats"));
       return { installed: !!version, version, bundleId: app?.bundleId ?? id, running: !!app };
     },
+    runningApps: ax.runningApps,
+    clickMenu: ax.clickMenu,
+    press: ax.press,
+    pressKey: ax.pressKey,
+    typeText: ax.typeText,
+    measurePlayback: ax.measurePlayback,
+    sleep: (ms:number) => new Promise<void>(resolve=>setTimeout(resolve,ms)),
     launch: ax.launch,
     quit: ax.quit,
     windows: ax.windows,
@@ -173,6 +182,11 @@ export function beatsTools(root: string, sys: ReturnType<typeof system>) {
     }
   }
   return [
+    ...sessionTools(root,sys,async fn=>{
+      if(busy) throw Error("An MPC Beats operation is already in progress.");
+      busy=true;
+      try {return await fn();} finally {busy=false;}
+    }),
     tool(
       "mpcbeats_status",
       "Read MPC Beats installation and running status without launching it.",
@@ -221,6 +235,8 @@ export function beatsTools(root: string, sys: ReturnType<typeof system>) {
         for (const n of nodes) roles[n.role] = (roles[n.role] ?? 0) + 1;
         return {
           measured: true,
+          mainTitle: windows.find(w=>w.main)?.title,
+          controls: nodes.filter(n=>["AXPopUpButton","AXComboBox","AXMenuButton","AXButton"].includes(n.role)).slice(0,100).map(n=>({path:n.path,title:n.title,description:n.description,value:n.value})),
           windows: windows.length,
           menus: menus.length,
           nodes: nodes.length,

@@ -476,3 +476,170 @@ test("hosted single-shot transport closes the input on the first mapped press", 
   assert.equal((await request).actions[0].action, "play");
   assert.equal(watch.size, 0);
 });
+
+function sessionFixture() {
+  const state = {
+    title: "Untitled",
+    files: [],
+    midi: "Keys",
+    sound: true,
+    playing: false,
+    pid: 20,
+    stops: 0,
+    mode: "idle",
+    path: "",
+    mapping: "Off",
+    foreground: true,
+  };
+  const n = (role, title, path, more = {}) => ({ role, title, path, childCount: 0, enabled: true, ...more });
+  const system = {
+    trusted: async () => true,
+    status: async () => ({ installed: true, running: true, bundleId: "test.mpc" }),
+    runningApps: async () => [{ pid: state.pid, bundleId: "test.mpc", active: state.foreground }],
+    windows: async () => [{ main: true, minimized: false, title: state.title }],
+    menus: async () => [
+      {
+        title: "File",
+        enabled: true,
+        items: [
+          { title: "Import…", enabled: true },
+          { title: "Open…", enabled: true },
+        ],
+      },
+    ],
+    clickMenu: async () => {
+      state.mode = "sheet";
+    },
+    sleep: async () => {},
+    snapshot: async () => {
+      const nodes = [
+        n("AXPopUpButton", "MIDI Learn", [0], { value: state.mapping }),
+        n("AXButton", "Play", [1], { value: state.playing }),
+        n("AXButton", "Stop", [2]),
+      ];
+      if (state.mode === "menu") nodes.push(n("AXMenu", "", [3]), n("AXMenuItem", "MPK Mini IV", [3, 1]));
+      if (["sheet", "path", "selected", "replace"].includes(state.mode)) {
+        nodes.push(n("AXSheet", "Open", [4]), n("AXButton", "Cancel", [4, 1]), n("AXButton", "Open", [4, 2]));
+        if (state.mode === "path")
+          nodes.push(n("AXTextField", "Go to Folder", [4, 3], { focused: true, value: state.path }));
+        if (state.mode === "selected") nodes.push(n("AXRow", state.path.split("/").at(-1), [4, 4], { selected: true }));
+        if (state.mode === "replace") nodes.push(n("AXButton", "Replace", [4, 5]));
+      }
+      for (const [i, s] of state.files.entries()) nodes.push(n("AXRow", s === "sequence.mid" ? state.midi : s, [7, i]));
+      return { nodes, truncated: false };
+    },
+    pressKey: async (k, mods, options) => {
+      assert.equal(options.app, "test.mpc");
+      if (k === "g") state.mode = "path";
+      if (k === "return") state.mode = "selected";
+    },
+    typeText: async (path, options) => {
+      assert.equal(state.mode, "path");
+      assert.equal(options.app, "test.mpc");
+      state.path = path;
+    },
+    press: async (app, { path, expect }) => {
+      assert.equal(app, "test.mpc");
+      assert.ok(expect.title);
+      switch (path.join(".")) {
+        case "0":
+          state.mode = "menu";
+          break;
+        case "3.1":
+          state.mapping = "MPK Mini IV";
+          state.mode = "idle";
+          break;
+        case "4.2": {
+          assert.equal(state.mode, "selected");
+          const f = state.path.split("/").at(-1);
+          if (f.endsWith(".xpj")) state.title = f;
+          else state.files.push(f);
+          state.mode = "idle";
+          break;
+        }
+        case "1":
+          state.playing = true;
+          break;
+        case "2":
+          state.playing = false;
+          state.stops++;
+          break;
+        default:
+          throw Error("unexpected target");
+      }
+    },
+    measurePlayback: async (app, action) => {
+      await action();
+      if (!state.sound) throw Error("No sound");
+      return { app, pid: state.pid, peak: 0.05, baselinePeak: 0, aboveThreshold: 10000, samples: 50000 };
+    },
+  };
+  return { state, system };
+}
+
+test("MPC session selects the exact mapping and verifies stopped playback even on meter failure", async (t) => {
+  const { state, system } = sessionFixture(),
+    { call, fail } = await setup(t, { system });
+  const windowTitle = state.title;
+  const args = { windowTitle, expected: "Off", mapping: "MPK Mini IV" };
+  state.foreground = false;
+  assert.match(await fail("mpcbeats_activate_mapping", args), /front/);
+  state.foreground = true;
+  assert.match(await fail("mpcbeats_activate_mapping", { ...args, expected: "Other" }), /changed/);
+  assert.ok((await call("mpcbeats_activate_mapping", args)).verified);
+  assert.equal(state.mapping, args.mapping);
+  assert.ok((await call("mpcbeats_verify_playback", { windowTitle })).stopped);
+  state.sound = false;
+  assert.match(await fail("mpcbeats_verify_playback", { windowTitle }), /Uncertain.*No sound/);
+  assert.equal(state.stops, 2);
+  assert.equal(state.playing, false);
+  state.playing = true;
+  await fail("mpcbeats_verify_playback", { windowTitle });
+  assert.equal(state.stops, 2);
+});
+
+test("native MPC import verifies the panel, sequence and stem rows, file hashes and project title", async (t) => {
+  const { createHash } = await import("node:crypto");
+  const { system, state } = sessionFixture(),
+    { call, fail, root } = await setup(t, { system });
+  const { midi } = await call("akai_write_midi_file", example);
+  const audio = join(root, "clip.wav");
+  await writeFile(audio, wave(Buffer.alloc(48000 * 4, 22)));
+  const bundle = await call("mpcbeats_export_bundle", { title: "Demo", midi, audio: [{ path: audio }] });
+  const args = {
+    folder: bundle.folder,
+    manifestSha256: bundle.manifestSha256,
+    windowTitle: state.title,
+    confirmFreshProject: true,
+    midiTracks: ["Keys"],
+  };
+  await fail("mpcbeats_import_bundle", { ...args, manifestSha256: "0".repeat(64) });
+  assert.deepEqual(state.files, []);
+  const r = await call("mpcbeats_import_bundle", args);
+  assert.deepEqual(state.files, ["sequence.mid", "audio-1.wav"]);
+  assert.ok(r.originalsVerified);
+  assert.match(await fail("mpcbeats_import_bundle", args), /empty project/);
+  state.files = [];
+  const original = system.clickMenu;
+  system.clickMenu = async () => {
+    state.mode = "replace";
+  };
+  assert.match(await fail("mpcbeats_import_bundle", args), /replace dialog/);
+  assert.deepEqual(state.files, []);
+  state.mode = "idle";
+  system.clickMenu = original;
+  await writeFile(join(bundle.folder, "audio-1.wav"), "changed");
+  assert.match(await fail("mpcbeats_import_bundle", args), /hash mismatch/);
+  const file = join(root, "Studio.xpj"),
+    bytes = Buffer.from("<Project/>");
+  await writeFile(file, bytes);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const opened = await call("mpcbeats_open_project", {
+    windowTitle: state.title,
+    openedTitle: "Studio.xpj",
+    file,
+    sha256,
+  });
+  assert.ok(opened.originalVerified);
+  assert.equal(state.title, "Studio.xpj");
+});
