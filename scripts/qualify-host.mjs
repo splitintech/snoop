@@ -9,8 +9,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createHost, serveLocal, hostClient } from "@snoop/host";
 import { createRevision, demoSong, verifyRevision, wave } from "@snoop/song";
 import { midiToSong } from "@snoop/midi";
-import { checkStems } from "../packages/host/dist/transfers.js";
+import { checkStems, compareAttempts } from "../packages/host/dist/transfers.js";
 const repeat = process.argv.includes("--repeat");
+const roundsRequested = Number(process.argv.find(a=>a.startsWith("--rounds="))?.split("=")[1] ?? "3");
+assert.ok(Number.isInteger(roundsRequested) && roundsRequested >= 2 && roundsRequested <= 20, "Choose 2–20 rounds");
 let passed = false;
 
 const root = await mkdtemp(join(tmpdir(), "snoop-qualification-"));
@@ -103,7 +105,8 @@ async function qualify(d) {
     const rounds = [];
     const folder = join(root, "lmms");
     const project = basename(lmmsCopy.result.project);
-    for (let i = 1; i <= 3; i++) {
+    let reference;
+    for (let i = 1; i <= roundsRequested; i++) {
       const name = "repeat-" + i;
       await verify(lmmsCopy);
       await run("lmms_render_mix", { project, output: name + ".wav" });
@@ -114,11 +117,15 @@ async function qualify(d) {
         rendered.stems.map((s) => join(folder, name, s.file)),
       );
       await verify(lmmsCopy);
-      rounds.push(check);
+      const files = {mix:join(folder,name+".wav"), stems:rendered.stems.map(s=>join(folder,name,s.file))};
+      const comparison = reference ? await compareAttempts(reference,files) : [];
+      reference ??= files;
+      rounds.push({...check,comparison});
+      await writeFile(join(root, name+"-analysis.json"),JSON.stringify(rounds.at(-1)),{flag:"wx"});
       assert.ok(check.verified, JSON.stringify(check));
     }
     report.mixedAudio = rounds;
-    report.checks.push("Three independent native mix and four-stem renders from the unchanged MIDI and WAV project");
+    report.checks.push(roundsRequested + " independent native mix and four-stem renders from the unchanged MIDI and WAV project");
   }
   const audioOnly = await run("snoop_send_to_lmms", { ...q, partIds: [audio.id] });
   await verify(audioOnly);

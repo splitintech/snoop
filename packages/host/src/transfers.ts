@@ -56,6 +56,7 @@ export async function checkStems(mix: string, stems: string[]) {
     peakIndex = 0,
     clipped = 0;
   const mismatches = [0, 0];
+  const runs = [0, 0], longestRun = [0, 0];
   let firstFrame: number | null = null,
     lastFrame: number | null = null;
   for (let i = 0; i < sum.length; i++) {
@@ -70,18 +71,24 @@ export async function checkStems(mix: string, stems: string[]) {
     }
     if (delta > Math.max(4, stems.length)) {
       mismatches[i % 2]!++;
+      const side = i % 2;
+      runs[side] = runs[side]! + 1;
+      longestRun[side] = Math.max(longestRun[side]!,runs[side]!);
       firstFrame ??= Math.floor(i / 2);
       lastFrame = Math.floor(i / 2);
-    }
+    } else runs[i % 2] = 0;
   }
   const residualDb = signal ? 10 * Math.log10(Math.max(error / signal, 1e-15)) : null;
+  // A brief buffer dropout can be inaudible in the whole-song RMS metric.
+  // Reject a full millisecond of consecutive above-rounding differences on either channel.
+  const localized = Math.max(...longestRun) >= RATE / 1000;
   const issue = !stems.length
     ? "empty"
     : !signal
       ? "silent-mix"
       : silentStems.length
         ? "silent-stem"
-        : residualDb !== null && residualDb <= -60
+        : residualDb !== null && residualDb <= -60 && !localized
           ? null
           : "residual";
   const diagnostic = {
@@ -92,7 +99,7 @@ export async function checkStems(mix: string, stems: string[]) {
     channel: peak ? (peakIndex % 2 ? "right" : "left") : null,
     firstFrame,
     lastFrame,
-    mismatches,
+    mismatches, longestRun, localized,
   };
   return { verified: issue === null, aligned: true, frames: first.frames, residualDb, issue, diagnostic };
 }
@@ -305,5 +312,36 @@ export async function reconstruct(
     if (!hasAudio || check.issue !== "residual" || check.residualDb === null || !Number.isFinite(check.residualDb))
       break;
   }
-  return { ...attempts.at(-1)!, attempts };
+  if (attempts.length === 2) {
+    const comparison = await compareAttempts(attempts[0]!,attempts[1]!);
+    await verify();
+    return { ...attempts[1]!, attempts, comparison };
+  }
+  return { ...attempts[0]!, attempts };
+}
+
+// Compare the mix and each isolated stem separately, without treating one mix
+// as a reference for another. Keep bounded evidence, never PCM in the report.
+export async function compareAttempts(a: RenderFiles,b: RenderFiles) {
+  const files = [a.mix,...a.stems], next = [b.mix,...b.stems];
+  if (files.length !== next.length) throw new Error("Stem inventory changed between renders");
+  const differences = [];
+  for (const [i,file] of files.entries()) {
+    const before = await decodeAudio(file), after = await decodeAudio(next[i]!);
+    const label = i === 0 ? "mix" : "stem-"+i;
+    if (before.frames !== after.frames) throw new Error("Frame count changed between renders for "+label);
+    let peak = 0, firstFrame = -1, lastFrame = -1;
+    const mismatches = [0,0];
+    for (let offset=0; offset < before.pcm.length; offset+=2) {
+      const delta = Math.abs(before.pcm.readInt16LE(offset) - after.pcm.readInt16LE(offset));
+      if (delta <= 4) continue;
+      const pos = Math.floor(offset/4);
+      if (firstFrame < 0) firstFrame = pos;
+      lastFrame = pos;
+      peak = Math.max(peak,delta);
+      mismatches[(offset/2)%2]!++;
+    }
+    if (peak) differences.push({label,peak,firstFrame,lastFrame,mismatches});
+  }
+  return differences;
 }

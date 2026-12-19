@@ -607,3 +607,19 @@ test("audio diagnostics localize a 129-frame dropout in either stereo channel", 
     assert.deepEqual(result.diagnostic.mismatches, channel ? [0, 129] : [129, 0]);
   }
 });
+
+test("a short stereo dropout cannot hide behind an otherwise loud project and retries identify the differing file",async t=>{
+  const {reconstruct}=await import("../packages/host/dist/transfers.js");
+  const dir=await folder(t), mix=join(dir,"mix.wav"), stem=join(dir,"bad.wav"), good=join(dir,"good.wav");
+  const pcm=Buffer.alloc(48000*4,100);
+  await writeFile(mix,wave(pcm)); await writeFile(good,wave(pcm));
+  for(let frame=4200;frame<4329;frame++) pcm.writeInt16LE(pcm.readInt16LE(frame*4)-50,frame*4);
+  await writeFile(stem,wave(pcm));
+  const r=await reconstruct(true,async()=>{},async (n)=>({mix, stems:[n===1?stem:good]}));
+  const failed=r.attempts[0].check;
+  assert.ok(failed.residualDb < -60);
+  assert.equal(failed.verified,false);
+  assert.deepEqual(failed.diagnostic.longestRun,[129,0]);
+  assert.equal(r.check.verified,true);
+  assert.deepEqual(r.comparison,[{label:"stem-1",peak:50,firstFrame:4200,lastFrame:4328,mismatches:[129,0]}]);
+});
