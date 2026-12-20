@@ -82,7 +82,7 @@ const test = base.extend<{ studio: Fixture }>({
         async (cmd: string, args: { method: string; path: string; body?: unknown; request: boolean; pane: string }) => {
           if (cmd === "permissions") {
             s.prompts.push(args.request);
-            return { accessibility: false, garageBand: "not requested", systemEvents: "not requested" };
+            return { accessibility: false, screenCapture: false, garageBand: "not requested", systemEvents: "not requested" };
           }
           if (cmd === "settings") {
             s.calls.push(args.pane);
@@ -165,6 +165,10 @@ test("passive startup, connections, shortcuts and minimum window", async ({ page
   expect(studio.prompts.every((x) => !x)).toBe(true);
   await click(page, "Open Accessibility");
   expect(studio.calls).toContain("accessibility");
+  await expect(page.getByText(/Screen capture · not granted/)).toBeVisible();
+  await click(page, "Open Recording Settings");
+  expect(studio.calls).toContain("screenCapture");
+  expect(studio.prompts.every(x=>!x)).toBe(true);
   await click(page, "Request Automation");
   await expect.poll(() => studio.prompts.filter(Boolean).length).toBe(2);
   await page.keyboard.press("Escape");

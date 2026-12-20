@@ -14,6 +14,7 @@ import {
   type AxNode,
 } from "@snoop/ax";
 import { parseMidi } from "midi-file";
+import { midiToSong } from "@snoop/midi";
 import { decodeAudio, RATE } from "@snoop/song";
 import type { system } from "./beats.js";
 import { tool, input, bounded, pathField } from "./common.js";
@@ -69,9 +70,11 @@ async function bundleFiles(root: string, folder: string, manifestSha256: string)
     for (const f of files) await checkedFile(join(directory, f.name), 256 * 1024 * 1024, f.hash);
   };
   await verify();
-  const tracks = parseMidi(await checkedFile(join(directory, b.midi), 8388608, b.sha256)).tracks.filter((t) =>
-    t.some((e) => e.type === "noteOn" && e.velocity > 0),
-  );
+  const bytes = await checkedFile(join(directory, b.midi), 8388608, b.sha256);
+  const parts = midiToSong(bytes, { id: "import" }).parts;
+  if (parts.length !== b.parts.length || new Set(b.parts).size !== parts.length)
+    throw Error("MIDI part count changed.");
+  const tracks = parseMidi(bytes).tracks.filter((t) => t.some((e) => e.type === "noteOn" && e.velocity > 0));
   if (!tracks.length || tracks.length > 8) throw Error("Expected one to eight MIDI tracks.");
   for (const a of b.audio) {
     const audio = await decodeAudio(join(directory, a.file));
@@ -79,6 +82,41 @@ async function bundleFiles(root: string, folder: string, manifestSha256: string)
       throw Error("Audio is not aligned to the manifest.");
   }
   return { directory, files, verify, parts: b.parts.length, frames: b.frames };
+}
+
+// The WAV offset is baked into its PCM. All imported clips must start at
+// bar 1, beat 1, tick 0. Never use a browser row or the global playhead.
+export function inspectPlacement(nodes: AxNode[], names: string[]) {
+  const timeline = onlyNode(
+    nodes.filter(
+      (n) =>
+        ["AXGroup", "AXOutline", "AXTable", "AXScrollArea"].includes(n.role) &&
+        ["Arrangement", "Timeline", "Track View", "Arrange"].some((s) => labelMatches(n, s)),
+    ),
+    "arrangement timeline",
+  );
+  const rows = nodes.filter((n) => n.role === "AXRow" && below(timeline, n));
+  const used = new Set<AxNode>();
+  return names.map((name) => {
+    const matches = (n: AxNode) => labelMatches(n, name) || labelMatches(n, name + ".wav");
+    const row = onlyNode(
+      rows.filter(
+        (r) =>
+          matches(r) ||
+          nodes.some((n) => below(r, n) && ["AXTextField", "AXStaticText", "AXCell"].includes(n.role) && matches(n)),
+      ),
+      "arrangement row for " + name,
+    );
+    if (used.has(row) || rows.some((r) => below(row, r))) throw Error("Ambiguous arrangement row.");
+    used.add(row);
+    const start = onlyNode(
+      nodes.filter((n) => below(row, n) && ["Start", "Clip Start", "Start Position"].some((s) => labelMatches(n, s))),
+      "clip start for " + name,
+    );
+    if (typeof start.value !== "string" || !/^0*1([.:|])0*1\1(?:0*1\1)?0+$/.test(start.value.trim()))
+      throw Error("Clip must start at bar one for " + name);
+    return { name, start: start.value };
+  });
 }
 
 async function connection(sys: System, windowTitle: string) {
@@ -238,13 +276,14 @@ export function sessionTools(root: string, sys: System, exclusive: (run: () => P
         folder: pathField,
         manifestSha256: digest,
         confirmFreshProject: z.literal(true),
+        verifyPlacement: z.boolean().default(false),
         midiTracks: z.array(label).min(1).max(8),
       }),
       "destructive",
       (q) =>
         exclusive(async () => {
           const b = await bundleFiles(root, q.folder, q.manifestSha256);
-          if (q.midiTracks.length !== b.parts || new Set(q.midiTracks).size !== b.parts)
+          if (q.midiTracks.length !== b.parts || new Set(q.midiTracks.map(normalizeLabel)).size !== b.parts)
             throw Error("Identify every MIDI part by its unique visible track name.");
           const link = await connection(sys, q.windowTitle);
           const steps = b.files.map((f, i) => ({
@@ -259,8 +298,12 @@ export function sessionTools(root: string, sys: System, exclusive: (run: () => P
             );
           const before = await link.read();
           const all = steps.flatMap((s) => s.names);
-          if (new Set(all).size !== all.length || all.some((s) => visible(before, s)))
+          if (
+            new Set(all.map((s) => normalizeLabel(s).replace(/[.]wav$/, ""))).size !== all.length ||
+            all.some((s) => visible(before, s))
+          )
             throw Error("Use an empty project with unique track names.");
+          if (q.verifyPlacement) inspectPlacement(before, []);
           return mutate(async () => {
             for (const step of steps) {
               await b.verify();
@@ -279,7 +322,8 @@ export function sessionTools(root: string, sys: System, exclusive: (run: () => P
               visibleItems: all,
               frames: b.frames,
               originalsVerified: true,
-              placement: "Check clip starts in the MPC arrangement",
+              placementVerified: q.verifyPlacement,
+              placement: q.verifyPlacement ? inspectPlacement(final, all) : "Check clip starts in the MPC arrangement",
             };
           });
         }),

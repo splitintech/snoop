@@ -75,7 +75,13 @@ await qualify("akai", async ({ call, live, blocked, report }) => {
   }
   await new Promise((r) => setTimeout(r, 150));
   const returnedTake = await call("akai_stop_recording");
-  const { events } = JSON.parse(await readFile(returnedTake.raw));
+  const loopback = JSON.parse(await readFile(returnedTake.raw));
+  assert.equal(loopback.port, returned);
+  assert.equal(loopback.overflow, false);
+  assert.equal(loopback.disconnected, false);
+  const { events } = loopback;
+  assert.deepEqual(await identify(keys), identity);
+  assert.equal((await identify(target, "outputs")).deviceId, identity.deviceId);
   assert.deepEqual(await identify(returned, "inputs", false), returnId);
   checkReturn(events);
   report("DIN loopback", "Note-on, note-off and all-notes-off received");

@@ -172,6 +172,11 @@ export function Devices({
           <ArrowUpRight />
         </button>
       </div>
+      <p>3. To measure GarageBand or MPC Beats playback, allow Snoop in Screen &amp; System Audio Recording. The meter reports levels only.</p>
+      <button disabled={busy} onClick={() => void run(() => openSettings("screenCapture"))}>
+        Open Recording Settings
+        <ArrowUpRight />
+      </button>
       <div className="profile">
         <strong>Snoop.app</strong>
         <p>
@@ -180,6 +185,8 @@ export function Devices({
           GarageBand · {p?.garageBand ?? "unknown"}
           <br />
           System Events · {p?.systemEvents ?? "unknown"}
+          <br />
+          Screen capture · {p ? (p.screenCapture ? "granted" : "not granted") : "unknown"}
         </p>
         {gb && (
           <>

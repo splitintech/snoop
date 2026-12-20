@@ -10,7 +10,7 @@ import { audioInfo, decodeAudio, RATE, tickToSeconds, wave } from "@snoop/song";
 import { midiToSong, songToMidi } from "@snoop/midi";
 import { parseMidi } from "midi-file";
 import { input, bounded, newFolder, title, pathField, tool } from "./common.js";
-import { sessionTools } from "./session.js";
+import { sessionTools, inspectPlacement } from "./session.js";
 import { decompress } from "./program.js";
 
 const run = promisify(execFile);
@@ -221,9 +221,9 @@ export function beatsTools(root: string, sys: ReturnType<typeof system>) {
     tool(
       "mpcbeats_ax_probe",
       "Measure accessible windows, menus, roles and actions in a running MPC Beats instance. Does not click or return text field contents.",
-      empty,
+      z.strictObject({ expectedTracks:z.array(z.string().trim().min(1).max(256)).min(1).max(10).optional() }),
       "read",
-      async () => {
+      async ({expectedTracks}) => {
         const status = await sys.status();
         const trusted = await sys.trusted();
         if (!status.running || !trusted || !status.bundleId) return { ...status, trusted, measured: false };
@@ -235,6 +235,7 @@ export function beatsTools(root: string, sys: ReturnType<typeof system>) {
         for (const n of nodes) roles[n.role] = (roles[n.role] ?? 0) + 1;
         return {
           measured: true,
+          ...(expectedTracks ? {placement: truncated ? null : inspectPlacement(nodes, expectedTracks)} : {}),
           mainTitle: windows.find(w=>w.main)?.title,
           controls: nodes.filter(n=>["AXPopUpButton","AXComboBox","AXMenuButton","AXButton"].includes(n.role)).slice(0,100).map(n=>({path:n.path,title:n.title,description:n.description,value:n.value})),
           windows: windows.length,

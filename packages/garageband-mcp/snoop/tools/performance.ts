@@ -22,6 +22,22 @@ const component = {
   instrument: label,
 };
 const point = z.strictObject({ x: z.number().finite(), y: z.number().finite() });
+// Verify exposed musical values, never infer pitch or timing from pixels.
+const musical = z.strictObject({
+  pitch: label.regex(/^[A-G][♭♯#b]?-?\d{1,2}$/),
+  position: label.regex(/^\d+(?:[.:| ]\d+){2,3}$/),
+});
+function matchesNote(node: AxNode, expected: z.infer<typeof musical>) {
+  const fields = [node.title, node.description, node.value].filter((v): v is string => typeof v === "string");
+  const matches = (pattern: RegExp, value: string) => {
+    const found = fields.flatMap((f) => Array.from(f.matchAll(pattern), (m) => m[1]));
+    return found.length > 0 && found.every((v) => v === value);
+  };
+  return (
+    matches(/(?:^|[\s,:;])([A-G][♭♯#b]?-?\d{1,2})(?=$|[\s,;])/gu, expected.pitch) &&
+    matches(/(?:^|[\s,:;])(\d+(?:[.:| ]\d+){2,3})(?=$|[\s,;])/gu, expected.position)
+  );
+}
 const at = (n: AxNode, p: number[]) => n.path.length === p.length && n.path.every((v, i) => v === p[i]);
 const rect = (node: AxNode) => {
   if (!node.position || !node.size || node.size.width <= 0 || node.size.height <= 0)
@@ -69,10 +85,13 @@ export function performanceTools(ctx: Context) {
     return nodes;
   };
   const registered = async (q: { instrument: string; manufacturer: string }) => {
+    // Slot readback may only expose a product name. Reject identical names
+    // across manufacturers rather than auditioning the wrong instrument.
     const found = (await ctx.ax.audioUnits()).filter(
-      (u) => u.kind === "instrument" && u.name === q.instrument && u.manufacturer === q.manufacturer,
+      (u) => u.kind === "instrument" && u.name.trim().toLowerCase() === q.instrument.toLowerCase(),
     );
-    if (found.length !== 1) throw Error("Expected one registered instrument from gb_list_plugins.");
+    if (found.length !== 1 || found[0]!.manufacturer !== q.manufacturer || found[0]!.name !== q.instrument)
+      throw Error("Expected one registered instrument from gb_list_plugins.");
     return found[0]!;
   };
   return [
@@ -87,6 +106,7 @@ export function performanceTools(ctx: Context) {
         editorPath: path,
         notePath: path,
         expectedNote: label,
+        musical: z.strictObject({ before: musical, after: musical }).optional(),
         from: point,
         to: point,
       }),
@@ -105,6 +125,12 @@ export function performanceTools(ctx: Context) {
         );
         if (!/(\bnote\b|\b[A-G][♭♯#b]?-?\d\b)/i.test(q.expectedNote))
           throw Error("Identify a pitched note, not a toolbar control.");
+        if (q.musical) {
+          const { before, after } = q.musical;
+          if (!matchesNote(note, before)) throw Error("Cannot verify initial pitch and position.");
+          if (before.pitch === after.pitch && before.position === after.position)
+            throw Error("Expected pitch or position must change.");
+        }
         const grid = rect(editor),
           box = rect(note);
         if (!near(box.x + box.width / 2, q.from.x) || !near(box.y + box.height / 2, q.from.y))
@@ -133,6 +159,7 @@ export function performanceTools(ctx: Context) {
         );
         if (JSON.stringify(rect(fresh.editor)) !== JSON.stringify(grid) || fresh.notes.some((n) => centered(n, q.to)))
           throw Error("Piano Roll changed.");
+        if (q.musical && !matchesNote(target, q.musical.before)) throw Error("Piano Roll note values changed.");
         await ctx.ax.inspect(app, targetOf(target));
         return changed(async () => {
           await ctx.ax.drag(q.from, q.to, { app, steps: 20, seconds: 0.35 });
@@ -144,12 +171,22 @@ export function performanceTools(ctx: Context) {
                 throw Error("Piano Roll scrolled during edit.");
               if (next.notes.some((n) => centered(n, q.from))) return;
               const moved = next.notes.filter((n) => n.role === note.role && centered(n, q.to));
-              return moved.length === 1 ? moved[0] : undefined;
+              return moved.length === 1 && (!q.musical || matchesNote(moved[0]!, q.musical.after))
+                ? moved[0]
+                : undefined;
             },
             { tries: 5, ms: 120 },
           );
           if (!result) throw Error("Note movement readback failed.");
-          return { before: targetOf(note), after: targetOf(result), from: q.from, to: q.to, positionVerified: true };
+          return {
+            before: targetOf(note),
+            after: targetOf(result),
+            from: q.from,
+            to: q.to,
+            positionVerified: true,
+            musicalVerified: !!q.musical,
+            musical: q.musical,
+          };
         });
       },
     }),

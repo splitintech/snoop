@@ -525,7 +525,11 @@ function sessionFixture() {
         if (state.mode === "selected") nodes.push(n("AXRow", state.path.split("/").at(-1), [4, 4], { selected: true }));
         if (state.mode === "replace") nodes.push(n("AXButton", "Replace", [4, 5]));
       }
-      for (const [i, s] of state.files.entries()) nodes.push(n("AXRow", s === "sequence.mid" ? state.midi : s, [7, i]));
+      nodes.push(n("AXTable","Arrangement",[7]));
+      for (const [i,s] of state.files.entries()) {
+        nodes.push(n("AXRow",s==="sequence.mid"?state.midi:s,[7,i]));
+        if(state.start !== false) nodes.push(n("AXCell","Clip Start",[7,i,0],{value:state.start ?? "1:01:000"}));
+      }
       return { nodes, truncated: false };
     },
     pressKey: async (k, mods, options) => {
@@ -612,10 +616,26 @@ test("native MPC import verifies the panel, sequence and stem rows, file hashes 
     windowTitle: state.title,
     confirmFreshProject: true,
     midiTracks: ["Keys"],
+    verifyPlacement:true,
   };
   await fail("mpcbeats_import_bundle", { ...args, manifestSha256: "0".repeat(64) });
   assert.deepEqual(state.files, []);
   const r = await call("mpcbeats_import_bundle", args);
+  assert.deepEqual(state.files, ["sequence.mid", "audio-1.wav"]);
+  assert.equal(r.placementVerified,true);
+  assert.deepEqual(r.placement,[{name:"Keys",start:"1:01:000"},{name:"audio-1",start:"1:01:000"}]);
+  const probe = { expectedTracks:["Keys","audio-1"] };
+  assert.deepEqual((await call("mpcbeats_ax_probe",probe)).placement,r.placement);
+  state.start = "1:02:000";
+  assert.match(await fail("mpcbeats_ax_probe",probe),/bar one/);
+  state.start = false;
+  assert.match(await fail("mpcbeats_ax_probe",probe),/clip start/);
+  state.start = "1:01:000";
+  state.files.push("audio-1.wav");
+  assert.match(await fail("mpcbeats_ax_probe",probe),/arrangement row/);
+  state.files = [];
+  state.start = false;
+  assert.match(await fail("mpcbeats_import_bundle",args),/Uncertain.*clip start/);
   assert.deepEqual(state.files, ["sequence.mid", "audio-1.wav"]);
   assert.ok(r.originalsVerified);
   assert.match(await fail("mpcbeats_import_bundle", args), /empty project/);

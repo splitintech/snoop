@@ -10,6 +10,7 @@ struct Descriptor {
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
     fn AXIsProcessTrusted() -> bool;
+    fn CGPreflightScreenCaptureAccess() -> bool;
     fn AECreateDesc(kind: u32, data: *const u8, length: isize, result: *mut Descriptor) -> i16;
     fn AEDisposeDesc(desc: *mut Descriptor) -> i16;
     fn AEDeterminePermissionToAutomateTarget(
@@ -52,6 +53,7 @@ fn automation(id: &str, ask: bool) -> &'static str {
 pub async fn permissions(request: bool) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         json!({"accessibility":unsafe{ AXIsProcessTrusted() },
+          "screenCapture":unsafe{ CGPreflightScreenCaptureAccess() },
           "garageBand":automation("com.apple.garageband10",request),
           "systemEvents":automation("com.apple.systemevents",request)})
     })
@@ -63,6 +65,7 @@ pub fn settings(pane: &str) -> Result<(), String> {
     let key = match pane {
         "accessibility" => "Accessibility",
         "automation" => "Automation",
+        "screenCapture" => "ScreenCapture",
         _ => return Err("Unknown pane".into()),
     };
     let url = format!("x-apple.systempreferences:com.apple.preference.security?Privacy_{key}");

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { wave, decodeAudio, RATE } from "@snoop/song";
 import { createInterface } from "node:readline/promises";
+import { mpcPerformance } from "./supervised.mjs";
 import { qualify } from "./qualification.mjs";
 
 await qualify("akai", async ({ call, live, root, report, blocked }) => {
@@ -63,14 +64,17 @@ await qualify("akai", async ({ call, live, root, report, blocked }) => {
   report("Accessibility", probe);
   if (!probe.measured || !probe.windows || !probe.nodes)
     return blocked("Open MPC Beats and grant Accessibility to measure its controls.");
-  if (!maps.mpkMiniIV) return blocked("Verify the MPK mini IV MIDI mapping in MPC Beats.");
-  console.log(
-    "Import the files from",
-    bundle.folder,
-    "and check the eight tracks and one-second stereo offset in MPC Beats.",
-  );
+  const native = process.argv.includes("--native");
+  if (!native && !maps.mpkMiniIV) return blocked("Verify the MPK mini IV MIDI mapping in MPC Beats.");
+  if (!native)
+    console.log(
+      "Import the files from",
+      bundle.folder,
+      "and check the eight tracks and one-second stereo offset in MPC Beats.",
+    );
   const term = createInterface({ input: process.stdin, output: process.stdout });
   try {
+    if (native) await mpcPerformance(term, call, root, bundle, parts, probe, report);
     if ((await term.question("Verify the active MPK mini IV mapping with MIDI Learn, then type MAPPED. ")) !== "MAPPED")
       return blocked("Active controller mapping unconfirmed");
     if (

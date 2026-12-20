@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { decodeAudio } from "@snoop/song";
 import { createInterface } from "node:readline/promises";
+import { garagePerformance } from "./supervised.mjs";
 import { qualify } from "./qualification.mjs";
 
 await qualify("garageband", async ({ call, live, report, blocked }) => {
@@ -67,6 +68,7 @@ await qualify("garageband", async ({ call, live, report, blocked }) => {
   await verify();
   await call("gb_set_sound", { track: 1, search: "Classic Electric Piano" });
   await verify();
+  if (process.argv.includes("--native")) await garagePerformance(call, project, verify, report);
   await call("gb_set_cycle", { on: false });
   const { mix, stems, restored } = await call("gb_export_stems");
   assert.equal(stems.length, 2);

@@ -59,7 +59,7 @@ export type Song = {
   meters: { numerator: number; denominator: number }[];
 };
 export type Revision = { song: Song; revision: number; manifest: Args };
-export type Permissions = { accessibility: boolean; garageBand: string; systemEvents: string };
+export type Permissions = { accessibility: boolean; screenCapture: boolean; garageBand: string; systemEvents: string };
 export type Device = { label: string; status: string; ready: boolean; detail: string };
 export type GBCheck = {
   accessibility: boolean;

@@ -28,6 +28,7 @@
     "qualify:lmms": "node scripts/qualify-lmms.mjs",
     "qualify:controls": "node scripts/qualify-controls.mjs",
     "qualify:akai": "node scripts/qualify-akai.mjs",
+    "setup:mpcbeats": "node scripts/setup-mpcbeats.mjs",
     "qualify:mpcbeats": "node scripts/qualify-mpcbeats.mjs",
     "doctor": "node packages/host/dist/cli.js doctor",
     "local": "node packages/host/dist/cli.js local",
