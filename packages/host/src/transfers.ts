@@ -24,7 +24,42 @@ export async function checkedBytes(root: string, path: string, sha?: string) {
   if (sha && hash(data) !== sha) throw new Error("Source hash mismatch");
   return data;
 }
-export async function checkStems(mix: string, stems: string[]) {
+// Snoop imports plain, unprocessed, pre-padded sample tracks last. Check
+// them against the original even when a mix and its solos lose the same
+// samples. Allow one frame of interpolation and skip silence/zero crossings.
+function missingAudio(input: Buffer, output: Buffer, stem: number) {
+  const gaps = [];
+  for (const side of [0, 1]) {
+    let start = -1,
+      firstFrame = -1,
+      lastFrame = -1,
+      frames = 0;
+    for (let i = 1; i + 1 < input.length / 4; i++) {
+      const at = i * 4 + side * 2;
+      const active = at >= output.length || output.readInt16LE(at) === 0;
+      const lost =
+        active &&
+        Math.abs(input.readInt16LE(at)) >= 16 &&
+        Math.abs(input.readInt16LE(at - 4)) >= 16 &&
+        Math.abs(input.readInt16LE(at + 4)) >= 16;
+      if (!lost) {
+        start = -1;
+        continue;
+      }
+      if (start < 0) start = i;
+      if (i - start < 3) continue;
+      if (firstFrame < 0) firstFrame = start;
+      lastFrame = i;
+      frames += i - start === 3 ? 4 : 1;
+    }
+    if (frames) gaps.push({ stem, channel: side ? "right" : "left", firstFrame, lastFrame, frames });
+  }
+  return gaps;
+}
+export async function checkStems(mix: string, stems: string[], sampleInputs: readonly string[] = []) {
+  if (sampleInputs.length > stems.length) throw new Error("Missing imported sample stems");
+  const gaps = [];
+  const tolerance = Math.max(4, stems.length);
   const first = await decodeAudio(mix);
   const sum = new Int32Array(first.frames * 2);
   const silentStems: number[] = [];
@@ -40,6 +75,11 @@ export async function checkStems(mix: string, stems: string[]) {
         stem: index + 1,
         stemFrames: audio.frames,
       };
+    const sourceIndex = index + sampleInputs.length - stems.length;
+    if (sourceIndex >= 0) {
+      const input = await decodeAudio(sampleInputs[sourceIndex]!);
+      gaps.push(...missingAudio(input.pcm, audio.pcm, index + 1));
+    }
     let audible = false;
     for (let i = 0; i < sum.length; i++) {
       const sample = audio.pcm.readInt16LE(i * 2);
@@ -70,7 +110,7 @@ export async function checkStems(mix: string, stems: string[]) {
       peak = delta;
       peakIndex = i;
     }
-    if (delta > Math.max(4, stems.length)) {
+    if (delta > tolerance) {
       mismatches[i % 2]!++;
       const side = i % 2;
       runs[side] = runs[side]! + 1;
@@ -81,19 +121,23 @@ export async function checkStems(mix: string, stems: string[]) {
   }
   const residualDb = signal ? 10 * Math.log10(Math.max(error / signal, 1e-15)) : null;
   // A brief buffer dropout can be inaudible in the whole-song RMS metric.
-  // Reject a full millisecond of consecutive above-rounding differences on either channel.
-  const localized = Math.max(...longestRun) >= RATE / 1000;
+  // Every sample beyond the per-channel rounding allowance matters.
+  const localized = firstFrame !== null;
   const issue = !stems.length
     ? "empty"
     : !signal
       ? "silent-mix"
       : silentStems.length
         ? "silent-stem"
-        : residualDb !== null && residualDb <= -60 && !localized
-          ? null
-          : "residual";
+        : gaps.length
+          ? "source-dropout"
+          : residualDb !== null && residualDb <= -60 && !localized
+            ? null
+            : "residual";
   const diagnostic = {
     silentStems,
+    gaps,
+    tolerance,
     clipped,
     peak,
     peakFrame: peak ? Math.floor(peakIndex / 2) : null,
@@ -217,7 +261,7 @@ export async function transfer(
         file: name,
         bar: 0,
       });
-      audioTracks.push({ id: p.id, startFrame: offset, clipInfo });
+      audioTracks.push({ id: p.id, source: local(name), startFrame: offset, clipInfo });
       project = next;
     }
     const readback = z
@@ -247,28 +291,36 @@ export async function transfer(
       await checkedBytes(workspace, input, hash(bytes));
     };
     let render;
-    if (target === "mix") {
+    if (target === "mix" && !audio.length) {
       const name = prefix + ".wav";
       await call("lmms_render_mix", { project, output: name });
       render = { mix: await copyRender(name, "mix.wav") };
       await verifyInputs();
-    } else if (target === "stems") {
-      render = await reconstruct(audio.length > 0, verifyInputs, async (n) => {
-        const suffix = n === 1 ? "" : "-attempt-" + n;
-        const name = prefix + suffix + ".wav";
-        await call("lmms_render_mix", { project, output: name });
-        const mix = await copyRender(name, "mix" + suffix + ".wav");
-        const stemDir = prefix + suffix + "-stems";
-        const reply = z
-          .object({ stems: z.array(z.object({ file: z.string().regex(/^[^/]+[.]wav$/i) })).min(1) })
-          .parse(await call("lmms_render_stems", { project, outputDirectory: stemDir }));
-        if (reply.stems.length !== readback.length || new Set(reply.stems.map((s) => s.file)).size !== readback.length)
-          throw new Error("Unexpected LMMS stem inventory");
-        const stems = [];
-        for (const [i, stem] of reply.stems.entries())
-          stems.push(await copyRender(join(workspace, stemDir, stem.file), "stem-" + (i + 1) + suffix + ".wav"));
-        return { mix, stems };
-      });
+    } else if (target === "stems" || target === "mix") {
+      render = await reconstruct(
+        audio.length > 0,
+        verifyInputs,
+        async (n) => {
+          const suffix = n === 1 ? "" : "-attempt-" + n;
+          const name = prefix + suffix + ".wav";
+          await call("lmms_render_mix", { project, output: name });
+          const mix = await copyRender(name, "mix" + suffix + ".wav");
+          const stemDir = prefix + suffix + "-stems";
+          const reply = z
+            .object({ stems: z.array(z.object({ file: z.string().regex(/^[^/]+[.]wav$/i) })).min(1) })
+            .parse(await call("lmms_render_stems", { project, outputDirectory: stemDir }));
+          if (
+            reply.stems.length !== readback.length ||
+            new Set(reply.stems.map((s) => s.file)).size !== readback.length
+          )
+            throw new Error("Unexpected LMMS stem inventory");
+          const stems = [];
+          for (const [i, stem] of reply.stems.entries())
+            stems.push(await copyRender(join(workspace, stemDir, stem.file), "stem-" + (i + 1) + suffix + ".wav"));
+          return { mix, stems };
+        },
+        audioTracks.map((track) => track.source),
+      );
     }
     result = { project: local(project), imported, readback, audioTracks, render };
   }
@@ -291,7 +343,10 @@ export async function transfer(
   };
   const path = join(folder, "manifest.json");
   await output(path, JSON.stringify(manifest, null, 2) + "\n");
-  if (target === "stems" && !(result as { render: Attempt }).render.check.verified)
+  if (
+    (target === "stems" || (target === "mix" && audio.length)) &&
+    !(result as { render: Attempt }).render.check.verified
+  )
     throw new Error("Stem reconstruction failed. Inspect the retained attempts in " + path);
   return { ...manifest, sequence, manifest: path };
 }
@@ -304,15 +359,21 @@ export async function reconstruct(
   hasAudio: boolean,
   verify: () => Promise<void>,
   render: (n: number) => Promise<RenderFiles>,
+  sampleInputs: readonly string[] = [],
 ) {
   const attempts: Attempt[] = [];
   for (let n = 1; n <= 2; n++) {
     await verify();
     const files = await render(n);
     await verify();
-    const check = await checkStems(files.mix, files.stems);
+    const check = await checkStems(files.mix, files.stems, sampleInputs);
     attempts.push({ ...files, check });
-    if (!hasAudio || check.issue !== "residual" || check.residualDb === null || !Number.isFinite(check.residualDb))
+    if (
+      !hasAudio ||
+      (check.issue !== "residual" && check.issue !== "source-dropout") ||
+      check.residualDb === null ||
+      !Number.isFinite(check.residualDb)
+    )
       break;
   }
   if (attempts.length === 2) {

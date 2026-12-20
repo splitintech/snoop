@@ -244,3 +244,15 @@ test('isolating a sample shorter than one bar keeps audible PCM and the original
   }
   assert.deepEqual(await readFile(s.file('short2.mmp')), original);
 });
+
+test('auto sizing preserves the tail at 124 BPM while explicit trims keep nearest-tick timing', async () => {
+  await writeWav(s.file('fractional.wav'), 71226 / 48000, 48000);
+  await s.call('create_project', { output: 'fractional0.mmp', bpm: 124 });
+  const track = await s.call('add_sample_track', { project: 'fractional0.mmp', output: 'fractional1.mmp', name: 'Tone' });
+  const args = { project: 'fractional1.mmp', track: track.index, file: 'fractional.wav', bar: 0 };
+  const sized = await s.call('add_sample_clip', { ...args, output: 'fractional2.mmp' });
+  assert.equal(sized.lengthTicks, 148);
+  assert.match(await readFile(s.file('fractional2.mmp'), 'utf8'), /<sample(?:tco|clip)\b[^>]*\blen="148"/);
+  const trimmed = await s.call('add_sample_clip', { ...args, output: 'fractional3.mmp', lengthBeats: 147.2 / 48 });
+  assert.equal(trimmed.lengthTicks, 147);
+});

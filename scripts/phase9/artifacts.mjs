@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
-import { createRevision, decodeAudio, readRevision, verifyRevision } from "@snoop/song";
+import { createRevision, decodeAudio, readRevision, verifyRevision, wave, RATE, tickToSeconds } from "@snoop/song";
 import { midiToSong, songToMidi } from "@snoop/midi";
 import { checkStems } from "../../packages/host/dist/transfers.js";
 
@@ -177,7 +177,18 @@ export async function verifier(directory, songId, port) {
           await file(path);
           assert.ok((await decodeAudio(path)).pcm.some(Boolean), "Silent LMMS render");
         }
-        const check = await checkStems(mix, stems);
+        const r = await revision(3);
+        const inputs = [];
+        for (const [i, part] of combined.parts.filter(p => p.kind === "audio").entries()) {
+          const track = lmms.audioTracks[i];
+          assert.equal(track.id, part.id);
+          const offset = Math.round(tickToSeconds(combined, part.startTick) * RATE);
+          assert.equal(track.startFrame, offset);
+          const original = await decodeAudio(join(r.dir, part.file));
+          await file(track.source, sha(wave(original.pcm, offset + original.frames, offset)));
+          inputs.push(track.source);
+        }
+        const check = await checkStems(mix, stems, inputs);
         assert.equal(check.verified, true, JSON.stringify(check));
         result.stems = stems.length;
         result.frames = check.frames;

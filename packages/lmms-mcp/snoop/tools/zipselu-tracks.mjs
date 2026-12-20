@@ -136,7 +136,11 @@ export function register(context) {
       if (seconds === null) throw new ProjectError('The length of that file cannot be read: pass lengthBeats');
       beats = seconds * song.tempo / 60;
     }
-    song.addSampleClip(target, stored, bar, Math.round(beats * TICKS_PER_BEAT));
-    return { track: target.getAttribute('name'), file: stored, bar, lengthBeats: Number(beats.toFixed(3)), ...(warning ? { warnings: [warning] } : {}) };
+    // Auto-sized clips must contain the last sample even at fractional ticks.
+    // Preserve nearest-tick quantization for an explicit trim.
+    const ticks = beats * TICKS_PER_BEAT;
+    const lengthTicks = Math.max(1, lengthBeats === undefined ? Math.ceil(ticks - 1e-9) : Math.round(ticks));
+    song.addSampleClip(target, stored, bar, lengthTicks);
+    return { track: target.getAttribute('name'), file: stored, bar, lengthTicks, lengthBeats: Number((lengthTicks / TICKS_PER_BEAT).toFixed(3)), ...(warning ? { warnings: [warning] } : {}) };
   });
 }

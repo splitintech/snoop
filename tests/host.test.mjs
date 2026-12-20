@@ -623,3 +623,47 @@ test("a short stereo dropout cannot hide behind an otherwise loud project and re
   assert.equal(r.check.verified,true);
   assert.deepEqual(r.comparison,[{label:"stem-1",peak:50,firstFrame:4200,lastFrame:4328,mismatches:[129,0]}]);
 });
+
+test("each above-rounding sample matters even below -60 dB", async (t) => {
+  const { checkStems } = await import("../packages/host/dist/transfers.js");
+  const dir = await folder(t);
+  const mix = join(dir,"mix.wav"), stem = join(dir,"stem.wav");
+  const pcm = Buffer.alloc(768000*4);
+  for (let i=0; i<pcm.length; i+=2) pcm.writeInt16LE(12000,i);
+  await writeFile(mix,wave(pcm));
+  for (const side of [0,1]) for (const n of [1,16,47,48,129]) {
+    const changed = Buffer.from(pcm);
+    for (let i=0;i<n;i++) changed.writeInt16LE(12100,(41984+i)*4+side*2);
+    await writeFile(stem,wave(changed));
+    const result = await checkStems(mix,[stem]);
+    assert.ok(result.residualDb < -60);
+    assert.equal(result.issue,"residual");
+    assert.equal(result.diagnostic.longestRun[side], n);
+    assert.equal(result.diagnostic.firstFrame,41984);
+  }
+  pcm.writeInt16LE(12004,8);
+  await writeFile(stem,wave(pcm));
+  assert.equal((await checkStems(mix,[stem])).verified,true);
+});
+
+test("matching mix and solo cannot mask a gap in an imported sample", async t=>{
+  const { checkStems, reconstruct } = await import("../packages/host/dist/transfers.js");
+  const dir = await folder(t);
+  const input=join(dir,"input.wav"), damaged=join(dir,"lost.wav");
+  const original = Buffer.alloc(48000*4);
+  for (let i=1000;i<44000;i++) original.writeInt16LE(220,i*4+2);
+  await writeFile(input,wave(original));
+  original.fill(0,41984*4,42000*4);
+  await writeFile(damaged,wave(original));
+  assert.equal((await checkStems(damaged,[damaged])).verified,true);
+  const result = await reconstruct(true,async()=>{},async n=>{
+    const mix=n===1?damaged:input;
+    return {mix,stems:[mix]};
+  },[input]);
+  assert.equal(result.attempts[0].check.issue,"source-dropout");
+  assert.deepEqual(result.attempts[0].check.diagnostic.gaps, [
+    {stem:1,channel:"right",firstFrame:41984,lastFrame:41999,frames:16}
+  ]);
+  assert.equal(result.check.verified,true);
+  await assert.rejects(checkStems(input,[input],[input,input]),/Missing imported/);
+});

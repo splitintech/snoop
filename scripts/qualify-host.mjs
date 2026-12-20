@@ -115,6 +115,7 @@ async function qualify(d) {
       const check = await checkStems(
         join(folder, name + ".wav"),
         rendered.stems.map((s) => join(folder, name, s.file)),
+        lmmsCopy.result.audioTracks.map(track => track.source),
       );
       await verify(lmmsCopy);
       const files = {mix:join(folder,name+".wav"), stems:rendered.stems.map(s=>join(folder,name,s.file))};
