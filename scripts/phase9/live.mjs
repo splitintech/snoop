@@ -133,7 +133,18 @@ async function live(mode, image) {
     assert.equal(await term.question("Type START to launch the isolated app. "), "START");
     child = spawn(
       "/usr/bin/open",
-      ["-n", "-W", "--env", "SNOOP_QUALIFICATION_DIR=" + root, app, "--args", "--qualify"],
+      [
+        "-n",
+        "-W",
+        "--env",
+        "SNOOP_QUALIFICATION_DIR=" + root,
+        ...["MPC_BEATS_APP", "LMMS_EXECUTABLE"].flatMap((key) =>
+          process.env[key] ? ["--env", key + "=" + process.env[key]] : [],
+        ),
+        app,
+        "--args",
+        "--qualify",
+      ],
       { stdio: "inherit" },
     );
     exit = once(child, "exit").then(([code]) => {

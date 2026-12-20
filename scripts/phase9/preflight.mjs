@@ -12,7 +12,13 @@ export async function preflight() {
   try {
     host = await createHost({
       ephemeral: true,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, SNOOP_SONGS_DIR: root },
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        SNOOP_SONGS_DIR: root,
+        ...(process.env.MPC_BEATS_APP ? { MPC_BEATS_APP: process.env.MPC_BEATS_APP } : {}),
+        ...(process.env.LMMS_EXECUTABLE ? { LMMS_EXECUTABLE: process.env.LMMS_EXECUTABLE } : {}),
+      },
     });
     const get = async (name, args = {}) => {
       const r = await host.dispatcher.submit(name, args);
@@ -49,6 +55,11 @@ export async function preflight() {
         kind: "preflight",
         at: new Date().toISOString(),
         mpkInputs: ports.length,
+        mpkPorts: mpk.ports.map(({ kind, inputs, outputs }) => ({
+          kind,
+          inputs: inputs.length,
+          outputs: outputs.length,
+        })),
         mpkDeviceBacked: Boolean(device),
         garageBand: gb.garageBand,
         terminalAccessibility: gb.accessibility,

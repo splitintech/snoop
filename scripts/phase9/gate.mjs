@@ -46,6 +46,9 @@ const measures = z.strictObject({
   stems: positive,
   frames: positive,
   residualDb: z.number().min(-150).max(-60),
+  sourceTracksChecked: positive,
+  sourceGaps: z.literal(0),
+  peakDifference: z.int().nonnegative(),
   bundleDigest: hash,
   originalFiles: z.int().min(10),
   originalsDigest: hash,
@@ -103,6 +106,8 @@ export function validateRun(input, mode, source, now = Date.now()) {
   assert.ok(lower <= Date.parse(r.at), "Incomplete run");
   const m = r.measures;
   assert.equal(m.stems, m.midiParts + m.wavTracks, "Missing LMMS tracks");
+  assert.equal(m.sourceTracksChecked, m.wavTracks, "Missing sample input checks");
+  assert.ok(m.peakDifference <= Math.max(4, m.stems), "Above-tolerance sample difference");
   assert.ok(m.frames >= m.wavFrames && m.frames >= 16 * 48000, "Short render");
   distinct([r.manual.before, r.manual.after, r.manual.imported], "Repeated manual proof");
   distinct(

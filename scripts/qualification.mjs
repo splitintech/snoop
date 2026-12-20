@@ -8,6 +8,11 @@ import { Client, StdioClientTransport } from "../packages/lmms-mcp/snoop/test-cl
 export async function qualify(server, check) {
   const root = await mkdtemp(join(tmpdir(), "snoop-qualify-" + server + "-"));
   const live = process.argv.includes("--live");
+  const workers =
+    server === "garageband" &&
+    live &&
+    process.argv.includes("--audio-workers") &&
+    process.env.SNOOP_ENABLE_GB_MODELS === "1";
   const client = new Client({ name: "snoop-qualify", version: "1" }, { toolPrefix: "" });
   const results = [];
   const report = (name, detail) => {
@@ -35,14 +40,22 @@ export async function qualify(server, check) {
           SNOOP_GB_TOOLSETS: "",
           SNOOP_AKAI_TOOLSETS: "",
           SNOOP_ENABLE_GB_NETWORK: "0",
-          SNOOP_ENABLE_GB_MODELS: "0",
+          SNOOP_ENABLE_GB_MODELS: workers ? "1" : "0",
+          ...(workers
+            ? {
+                SNOOP_GB_MODELS_DIR: process.env.SNOOP_GB_MODELS_DIR ?? "",
+                SNOOP_GB_ENGINE_DIR: process.env.SNOOP_GB_ENGINE_DIR ?? "",
+              }
+            : {}),
         },
       }),
     );
     const { tools } = await client.listTools();
     report("Tools available", tools.length);
     const call = async (name, args = {}) => {
-      const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 900000 });
+      const result = await client.callTool({ name, arguments: args }, undefined, {
+        timeout: workers ? 3600000 : 900000,
+      });
       const text = result.content.find((c) => c.type === "text")?.text;
       if (result.isError) throw new Error(name + " " + text);
       return JSON.parse(text);

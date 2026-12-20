@@ -179,7 +179,7 @@ export async function verifier(directory, songId, port) {
         }
         const r = await revision(3);
         const inputs = [];
-        for (const [i, part] of combined.parts.filter(p => p.kind === "audio").entries()) {
+        for (const [i, part] of combined.parts.filter((p) => p.kind === "audio").entries()) {
           const track = lmms.audioTracks[i];
           assert.equal(track.id, part.id);
           const offset = Math.round(tickToSeconds(combined, part.startTick) * RATE);
@@ -193,6 +193,9 @@ export async function verifier(directory, songId, port) {
         result.stems = stems.length;
         result.frames = check.frames;
         result.residualDb = check.residualDb;
+        result.sourceTracksChecked = inputs.length;
+        result.sourceGaps = check.diagnostic.gaps.length;
+        result.peakDifference = check.diagnostic.peak;
       } else {
         const mpc = await transfer(path, "mpc", 3, combined);
         assert.equal(mpc.parts.length, result.midiParts);

@@ -11,7 +11,7 @@ import { createRevision, demoSong, verifyRevision, wave } from "@snoop/song";
 import { midiToSong } from "@snoop/midi";
 import { checkStems, compareAttempts } from "../packages/host/dist/transfers.js";
 const repeat = process.argv.includes("--repeat");
-const roundsRequested = Number(process.argv.find(a=>a.startsWith("--rounds="))?.split("=")[1] ?? "3");
+const roundsRequested = Number(process.argv.find((a) => a.startsWith("--rounds="))?.split("=")[1] ?? "3");
 assert.ok(Number.isInteger(roundsRequested) && roundsRequested >= 2 && roundsRequested <= 20, "Choose 2–20 rounds");
 let passed = false;
 
@@ -115,19 +115,27 @@ async function qualify(d) {
       const check = await checkStems(
         join(folder, name + ".wav"),
         rendered.stems.map((s) => join(folder, name, s.file)),
-        lmmsCopy.result.audioTracks.map(track => track.source),
+        lmmsCopy.result.audioTracks.map((track) => track.source),
       );
       await verify(lmmsCopy);
-      const files = {mix:join(folder,name+".wav"), stems:rendered.stems.map(s=>join(folder,name,s.file))};
-      const comparison = reference ? await compareAttempts(reference,files) : [];
+      const files = { mix: join(folder, name + ".wav"), stems: rendered.stems.map((s) => join(folder, name, s.file)) };
+      const comparison = reference ? await compareAttempts(reference, files) : [];
       reference ??= files;
-      rounds.push({...check,comparison});
-      await writeFile(join(root, name+"-analysis.json"),JSON.stringify(rounds.at(-1)),{flag:"wx"});
+      rounds.push({ ...check, comparison });
+      await writeFile(join(root, name + "-analysis.json"), JSON.stringify(rounds.at(-1)), { flag: "wx" });
       assert.ok(check.verified, JSON.stringify(check));
     }
     report.mixedAudio = rounds;
-    report.checks.push(roundsRequested + " independent native mix and four-stem renders from the unchanged MIDI and WAV project");
+    report.checks.push(
+      roundsRequested + " independent native mix and four-stem renders from the unchanged MIDI and WAV project",
+    );
   }
+  const guardedMix = await run("snoop_export", { ...q, format: "mix" });
+  await verify(guardedMix);
+  assert.equal(guardedMix.result.render.check.verified, true);
+  assert.equal(guardedMix.result.render.stems.length, 4);
+  assert.deepEqual(guardedMix.result.render.check.diagnostic.gaps, []);
+  report.checks.push("Mix-only export of imported audio also verified against sources and stems");
   const audioOnly = await run("snoop_send_to_lmms", { ...q, partIds: [audio.id] });
   await verify(audioOnly);
   assert.equal(audioOnly.result.audioTracks.length, 1);

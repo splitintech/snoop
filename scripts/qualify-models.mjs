@@ -1,5 +1,6 @@
 // Exercise the real host and both provider wire formats with synthetic local
-// data. The optional live mode uses only loopback and the capabilities tool.
+// data. A preset API provider requires a separate, interactive opt-in.
+import { createInterface } from "node:readline/promises";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,9 +11,35 @@ import { endpoint } from "@snoop/models";
 import { fakeProvider } from "../tests/fixtures/model-api.mjs";
 
 const { values } = parseArgs({
-  options: { record: { type: "string" }, local: { type: "string" }, model: { type: "string" } },
+  options: {
+    remote: { type: "string" },
+    record: { type: "string" },
+    local: { type: "string" },
+    model: { type: "string" },
+  },
 });
-if (!!values.local !== !!values.model) throw new Error("Supply --local BASE_URL and --model ID together.");
+if (values.local !== undefined && values.remote !== undefined) throw Error("Choose one endpoint.");
+if (!!(values.local || values.remote) !== !!values.model) throw Error("Supply an endpoint and --model ID together.");
+let token;
+if (values.remote !== undefined) {
+  assert.ok(["openai", "anthropic"].includes(values.remote), "Only openai and anthropic presets are supported.");
+  token = process.env.SNOOP_TEST_API_KEY;
+  assert.ok(token && process.stdin.isTTY, "A terminal and SNOOP_TEST_API_KEY are required.");
+  const term = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    assert.equal(
+      await term.question(
+        "Send a synthetic tool probe and capabilities request to " +
+          values.remote +
+          "? Charges may apply. Type SEND to continue. ",
+      ),
+      "SEND",
+    );
+  } finally {
+    term.close();
+  }
+}
+delete process.env.SNOOP_TEST_API_KEY;
 const root = await mkdtemp(join(tmpdir(), "snoop-model-qualification-"));
 const env = { HOME: process.env.HOME, PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, SNOOP_SONGS_DIR: root };
 let host, api, fixture;
@@ -20,7 +47,7 @@ const report = {
   node: process.version,
   platform: process.platform,
   arch: process.arch,
-  mode: values.local ? "live loopback" : "synthetic HTTP providers",
+  mode: values.remote ? "live " + values.remote : values.local ? "live loopback" : "synthetic HTTP providers",
   checks: [],
 };
 try {
@@ -33,18 +60,17 @@ try {
       body: JSON.stringify(body),
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
+    if (!response.ok) throw new Error(values.remote ? "API qualification failed on " + route : result.error);
     return result;
   };
-  if (values.local) {
-    const target = endpoint({ provider: "custom", baseUrl: values.local });
-    if (!target.local) throw new Error("Live qualification accepts loopback only");
-    const profile = await post("models", {
-      provider: "custom",
-      id: "live",
-      model: values.model,
-      baseUrl: values.local,
-    });
+  if (values.local || values.remote) {
+    const target = values.remote
+      ? { provider: values.remote, apiKey: token, shareResults: true }
+      : { provider: "custom", baseUrl: values.local };
+    if (values.local && !endpoint(target).local) throw new Error("Use --remote for a supported API preset");
+    const profile = await post("models", { ...target, id: "live", model: values.model });
+    if (token) assert.ok(!JSON.stringify(profile).includes(token));
+    if (values.remote) assert.equal(profile.mode, "tools", "Provider did not pass a tool call and result probe.");
     report.capability = profile.mode;
     const result = await post("chat", {
       message: "Call snoop_capabilities once and report what it supports.",
