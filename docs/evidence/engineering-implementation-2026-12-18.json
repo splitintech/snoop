@@ -465,7 +465,7 @@
       }
     }
   },
-  "drills": "phase9/drills.json",
+  "drills": "archive/phase9-98b6d945/drills.json",
   "rehearsalConditions": "Virtual CoreMIDI, simulated GarageBand, native LMMS and a verified transfer bundle. Direct MCP and two loopback API fixtures plus real Apple on-device inference. No physical input, real MPC import or remote inference.",
   "rehearsals": [
     {

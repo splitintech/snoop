@@ -217,7 +217,7 @@ Two earlier attempts stopped. An on-device rehearsal returned no receipt for the
 
 ## Engineering implementation checks
 
-**18 December 2026. Local preview, 0 of 3 live runs accepted.** The [implementation evidence](evidence/engineering-implementation-2026-12-18.json), [native drills](evidence/phase9/drills.json) and mounted app have source fingerprint `98b6d94526974009f6a2bd3d3caed619dda9f40aaaf2b326593802a8a6357834`. The ad hoc Apple Silicon DMG has SHA-256 `0842dd1f44f18a36f7f565aafa392822fa5b42e6bbc7a7d7ee6c0c158076f1da`. Keep it separate from a production candidate. A production image must undergo its own three sessions and review.
+**18 December 2026. Local preview, 0 of 3 live runs accepted.** The [implementation evidence](evidence/engineering-implementation-2026-12-18.json), [native drills](evidence/archive/phase9-98b6d945/drills.json) and mounted app have source fingerprint `98b6d94526974009f6a2bd3d3caed619dda9f40aaaf2b326593802a8a6357834`. The ad hoc Apple Silicon DMG has SHA-256 `0842dd1f44f18a36f7f565aafa392822fa5b42e6bbc7a7d7ee6c0c158076f1da`. Keep it separate from a production candidate. A production image must undergo its own three sessions and review.
 
 | Area | Verified locally | Still needs observation or approval |
 | --- | --- | --- |
@@ -243,3 +243,36 @@ I rendered the same disposable LMMS project directly with the installed LMMS 1.3
 Comparing raw mixes 2 and 8 by overall run number showed that frames 41,984 through 41,999 in run 8 matched the two MIDI stems alone within one 16-bit PCM unit. The difference between the mixes matched the sum of both sample tracks within two units. The reference mix matched all four stems within three units across that interval. MIDI continued, so an exact-silence check alone would miss the loss. These files came directly from LMMS, before Snoop decoded or fitted the audio. This identifies a native rendering discrepancy. It does not establish an internal cause or prove that the original 129-sample incident had the same cause.
 
 The [evidence file](evidence/engineering-implementation-2026-12-18.json) includes the per-attempt diagnostics and raw comparison. Keep the local synthetic archives for reproduction. Inspect the failed render before starting another session. Never splice takes, discard failing attempts or reduce the reconstruction standard to accept a session.
+
+## December 19 audit follow-up
+
+**Local engineering preview. The three live sessions and owner review remain open.** The [verification report](evidence/audit-follow-up-2026-12-19.json) records build commit `c8bed0c` and source fingerprint `b6eac53343cd929af6c8be229ec199354dfae979ee9a0915c3bb8e6457390818`. The [current failure drills](evidence/phase9/drills.json) and the mounted desktop runtime have the same fingerprint. The Apple Silicon preview DMG uses ad hoc signing and has SHA-256 `2a31173e3954afcb5073ba435ba0458bc63b894ea8e0f2a607ba2127c074b201`.
+
+| Phases | Checked on this build | Open |
+| --- | --- | --- |
+| 0–1 | 265 main tests passed. All four stdio probes passed. 320 default app operations and 333 total app operations matched the contracts. | Hosted checks, delivery, device and permission evidence |
+| 2, 5 | 484 LMMS tests passed. The mixed MIDI and audio project passed eight native render comparisons. Mix-only export now checks its isolated stems as well. | Three Atelier checks, Decent Sampler with VSCO-2-CE, MCP Inspector and the intermittent LMMS trigger |
+| 3, 4 | Tested pitch and timing readback, Audio Unit identity, installer checks, controller events and arrangement verification using fixtures or virtual MIDI. An offline MPC bundle contained eight parts and two aligned 186,000-frame WAVs. | No MPK ports or MPC Beats installation detected. GarageBand 10.4.15 was closed and Terminal lacked Accessibility. Run [supervised checks](engineering.md#supervised-checks) with the actual devices, app controls and audio output. |
+| 6 | Apple on-device discovery, tool probe and song-list call succeeded. A disposable Keychain credential survived two host restarts, authenticated on loopback and was removed. OpenAI and Anthropic formats passed using local fixtures. | Paid or external provider inference, configured audio workers and weights |
+| 7 | The bridge rebuilt from cached archives and passed all 13 operations on a private LMMS process with dummy drivers. The saved project hash was unchanged. A [separate review packet](release.md#audio-evidence-and-bridge-review) binds the tested binary to its source, notices and receipt. | Redistribution decision pending. The desktop package excludes the plugin. |
+| 8 | Five Rust tests and seven Studio browser scenarios passed. The mounted preview passed signature, offline resources, access controls and WebView checks with 332 tools. The registry exposed all seven app operations under approval. | Accessibility attribution, recording access, real app execution, production signing and notarization |
+| 9 | Six native failure drills passed, including the interrupted render skipped by the ordinary test suite. The release gate returned 2 for missing local, API and MCP records. | Three separate live sessions on one reviewed image, listening and owner acceptance |
+
+### Sample timing and reconstruction
+
+At 124 BPM the 71,226-frame test WAV occupied a fractional tick count. Rounding to 147 ticks ended the solo at frame 71,129, omitting 96 input frames. Mix and solos agreed within three PCM units. Independent source comparison caught the missing tail. Automatic sizing now uses 148 ticks for that input. A dedicated test preserves the prior nearest-tick behavior when the operator specifies an explicit trim.
+
+Synthetic losses of 1, 16, 47, 48 and 129 frames now fail on either stereo channel, including differences below the whole-song RMS limit. The [replay command](verification.md#audio-and-native-app-checks) rejected both archived failures at −45.86 and −38.57 dB and localized the independent native comparison to frames 41,984–42,000. The timing correction explains the truncated tail. The cause of the earlier intermittent mid-render loss remains unknown. Retain failed attempts and keep the source continuity, peak and total residual checks enabled.
+
+### Rehearsal results
+
+Two sets of four disposable rehearsals completed. Each used a virtual MIDI source, simulated GarageBand, native LMMS and an offline MPC bundle. The last set recorded the new sample checks. Each run verified 45 original files, eight bars, 64 MIDI notes, two imported WAVs and four rendered stems. All four passed on their first render set. The Apple model generated the capture arguments twice before dispatching one action.
+
+| Client in the last set | Mix residual | Peak PCM difference | Source gaps |
+| --- | ---: | ---: | ---: |
+| Direct MCP | −65.23 dB | 3 | 0 |
+| OpenAI HTTP fixture | −65.34 dB | 3 | 0 |
+| Anthropic HTTP fixture | −65.13 dB | 3 | 0 |
+| Apple on-device | −65.26 dB | 3 | 0 |
+
+The three [live runs](release.md) require a physical device, actual applications, real client sessions and owner observations. The recorded rehearsals grant no live credit.

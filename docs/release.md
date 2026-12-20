@@ -80,3 +80,16 @@ npm run release:publish -- --candidate "$CANDIDATE_DIR"
 ```
 
 This command can create a public GitHub release and tag. It checks the gate, source fingerprint, reviewed image hash, signed app, notarization, remote main, workflow conclusions and absence of the tag. Confirm only after reading the full repository, version and SHA-256 prompt. It creates a draft on the reviewed commit and checks the uploaded DMG digest before making it public. It then checks the tag target and public digest. A failure after draft creation or publication requires inspection of GitHub state before taking further action. Never reuse a tag or bypass missing evidence.
+
+## Audio evidence and bridge review
+
+Each live run records the number of original audio inputs compared to their rendered solos, any detected gaps and the peak difference between the stereo mix and summed stems. The verifier rebuilds the expected padded WAV from each immutable revision file and checks its hash. The gate rejects missing track checks, nonzero gaps, excessive peak differences and residuals above −60 dB.
+
+Bridge redistribution has its own review. The desktop release excludes the GPL bridge binary. After building and testing a specific bridge, create a private input packet.
+
+```sh
+npm run qualify:bridge -- --record "$PRIVATE/bridge-test.json"
+npm run review:bridge -- --qualification "$PRIVATE/bridge-test.json" --packet "$PRIVATE/bridge-inputs.json"
+```
+
+Exit 2 indicates the decision is pending. The packet identifies the binary, qualification receipt, source, build script, notices, license and platform. Retain these exact inputs. Supply a decision only after an authorized reviewer has assessed source availability, notices and third-party redistribution. A decision file includes `kind` set to `bridge-redistribution-review`, `digest` copied from this packet, `reviewer`, `reference` for the underlying approval, UTC ISO `at`, `decision` set to `approved` and true values for `sourceAvailability`, `notices` and `thirdPartyReview`. Recheck with `npm run review:bridge -- --qualification "$PRIVATE/bridge-test.json" --decision "$PRIVATE/decision.json"`. The verifier checks correspondence to these inputs. It cannot authenticate an approver or replace independent review. This command has no publication or bundling step.

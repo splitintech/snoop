@@ -229,7 +229,7 @@ npm run qualify:rehearsal  # virtual MIDI and fixture clients with real LMMS
 npm run release:gate       # requires three live proofs and dated owner review
 ```
 
-See [local integrations](docs/verification.md#local-integrations) for repeated audio comparisons, Keychain checks and MCP Inspector. The optional [on-device model](docs/verification.md#on-device-inference) uses Apple Intelligence on a compatible Mac. See [qualification](docs/qualification.md) before adding `-- --live`. The three preflights for GarageBand, Akai and MPC Beats use exit code 2 for missing prerequisites or pending live checks.
+Use [supervised app checks and MPC Beats setup](docs/engineering.md#supervised-checks) for a disposable native session. See [local integrations](docs/verification.md#local-integrations) for repeated audio comparisons, Keychain checks and MCP Inspector. The optional [on-device model](docs/verification.md#on-device-inference) uses Apple Intelligence on a compatible Mac. See [qualification](docs/qualification.md) before adding `-- --live`. The three preflights for GarageBand, Akai and MPC Beats use exit code 2 for missing prerequisites or pending live checks.
 
 On macOS the tests also use real system services:
 
@@ -277,7 +277,7 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 
 ## Verification and release status
 
-See the [latest local checks](docs/qualification.md#engineering-implementation-checks) for the current source and desktop package. The earlier phase results below describe their respective builds.
+See the [latest local checks](docs/qualification.md#december-19-audit-follow-up) for the current source and desktop package. The earlier phase results below describe their respective builds.
 
 | Phase | Scope | State |
 | --- | --- | --- |
@@ -287,10 +287,10 @@ See the [latest local checks](docs/qualification.md#engineering-implementation-c
 | 3 | `snoop-garageband-mcp` | Implemented locally. Live project and export checks need Accessibility. |
 | 4 | `snoop-akai-mcp`: MPK mini IV and MPC Beats | Implemented locally. Physical ports, DIN, mappings and live app checks pending. |
 | 5 | `snoop-host` and the comprehensive `snoop-mcp` | Implemented locally. [Host qualification](docs/qualification.md#phase-5-local-host) passed on LMMS. Hardware and live UI checks remain open. |
-| 6 | `@snoop/models`, terminal chat and model-free commands | Implemented locally. [Local protocol checks](docs/qualification.md#phase-6-models), [on-device inference and Keychain persistence](docs/qualification.md#engineering-implementation-checks) passed. Remote model calls and live sessions remain open. |
+| 6 | `@snoop/models`, terminal chat and model-free commands | Implemented locally. [Local protocol checks](docs/qualification.md#phase-6-models), [on-device inference and Keychain persistence](docs/qualification.md#december-19-audit-follow-up) passed. Remote model calls and live sessions remain open. |
 | 7 | LMMS live bridge (GPL) | Implemented locally. [13/13 live tools passed](docs/qualification.md#phase-7-lmms-live-bridge) with dummy audio and MIDI. Binary distribution pending legal review. |
 | 8 | Snoop.app | Implemented locally. See [desktop checks and permission gates](docs/qualification.md#phase-8-desktop). |
-| 9 | Qualification on real apps and hardware for `v1.0.0` | [Gate implemented](docs/release.md). [Six drills passed](docs/qualification.md#engineering-implementation-checks). Three live proofs and owner review pending. |
+| 9 | Qualification on real apps and hardware for `v1.0.0` | [Gate implemented](docs/release.md). [Six drills passed](docs/qualification.md#december-19-audit-follow-up). Three live proofs and owner review pending. |
 
 | Evidence | Details |
 | --- | --- |
