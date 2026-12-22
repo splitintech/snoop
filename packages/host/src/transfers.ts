@@ -384,6 +384,14 @@ export async function reconstruct(
   return { ...attempts[0]!, attempts };
 }
 
+export function exactFrameShift(a: Buffer, b: Buffer) {
+  if (a.length !== b.length || a.length < 16 || a.length % 4 || a.equals(b)) return null;
+  const silent = (s: Buffer) => s.readUInt32LE(0) === 0;
+  const advanced = silent(a) && silent(b.subarray(-4)) && a.subarray(4).equals(b.subarray(0, -4));
+  const delayed = silent(b) && silent(a.subarray(-4)) && b.subarray(4).equals(a.subarray(0, -4));
+  return advanced === delayed ? null : advanced ? -1 : 1;
+}
+
 // Compare the mix and each isolated stem separately, without treating one mix
 // as a reference for another. Keep bounded evidence, never PCM in the report.
 export async function compareAttempts(a: RenderFiles, b: RenderFiles) {
@@ -409,7 +417,12 @@ export async function compareAttempts(a: RenderFiles, b: RenderFiles) {
       peak = Math.max(peak, delta);
       mismatches[(offset / 2) % 2]!++;
     }
-    if (peak) differences.push({ label, peak, firstFrame, lastFrame, mismatches });
+    if (peak) {
+      // Report a shift only when every channel of the entire overlap is bit-exact.
+      // Never shift the actual export, discard samples or waive reconstruction checks.
+      const shift = exactFrameShift(before.pcm, after.pcm);
+      differences.push({ label, peak, firstFrame, lastFrame, mismatches, ...(shift ? { offsetFrames: shift } : {}) });
+    }
   }
   return differences;
 }

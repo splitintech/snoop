@@ -27,7 +27,7 @@ export async function preflight() {
     };
     const gb = await get("gb_check_permissions", { passive: true });
     const mpk = await get("akai_detect_mpk");
-    const mpc = await get("mpcbeats_status");
+    const mpc = await get("mpc3_status");
     const lmms = await get("lmms_environment");
     const ports = mpk.ports.find((p) => p.kind === "midi").inputs;
     const version =
@@ -46,7 +46,7 @@ export async function preflight() {
     }
     if (!Object.values(gb.helpers).every(Boolean)) blockers.push("Build all native helpers");
     if (!gb.garageBand.installed) blockers.push("Install GarageBand");
-    if (!mpc.installed) blockers.push("Install MPC Beats");
+    if (!mpc.installed || !mpc.mpc3) blockers.push("Install and select MPC 3 Beats");
     if (!lmms.lmmsFound) blockers.push("Install LMMS");
     return {
       device,

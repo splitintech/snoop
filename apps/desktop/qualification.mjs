@@ -31,6 +31,7 @@ export async function session(root) {
     busy;
   const observe = (origin, r, model) => {
     if (!operations.includes(r.operation) || stopped) return;
+
     const previous = attempts.get(r.id);
     if (origin === "approved") {
       if (previous?.waiting && previous.inputDigest === r.inputDigest) previous.approved = true;
@@ -43,11 +44,13 @@ export async function session(root) {
         inputDigest: r.inputDigest,
         waiting: r.state === "awaiting_approval",
         approved: false,
+        controller: model ? (origin === "api" ? JSON.parse(model)[0] : JSON.parse(model)[2]) : "claude-code",
         modelDigest: model ? createHash("sha256").update(model).digest("hex") : null,
       });
     }
   };
-  let timer;
+  let timer,
+    imported = false;
   return {
     observe,
     env: {
@@ -62,6 +65,32 @@ export async function session(root) {
       await emit("started.json", { id, mode });
       if (mode === "mcp") await emit("client.json", { port: api.port, token: api.mcpToken });
       const poll = async () => {
+        if (!imported) {
+          const proof = await readFile(join(root, "inspect-mpc.json"), "utf8").catch((e) => {
+            if (e.code !== "ENOENT") throw e;
+          });
+          if (proof) {
+            imported = true;
+            const expectedTracks = JSON.parse(proof);
+            const read = async (name, args = {}) => {
+              const r = await host.dispatcher.submit(name, args);
+              if (r.state !== "succeeded") throw Error("Could not verify MPC");
+              return r.result;
+            };
+            const app = await read("mpc3_detect_edition");
+            const mapping = await read("mpc3_verify_mapping");
+            const { placement } = await read("mpcbeats_ax_probe", { expectedTracks });
+            if (
+              !app.mpc3 ||
+              app.edition === "desktop" ||
+              !mapping.available ||
+              !placement ||
+              placement.length !== expectedTracks.length
+            )
+              throw Error("MPC 3 Beats mapping or placement unverified");
+            await emit("placement.json", { session: id, version: app.version, placement });
+          }
+        }
         for (const [key, record] of attempts) {
           const r = await host.dispatcher.status(key);
           if (["queued", "running", "awaiting_approval"].includes(r.state)) continue;
@@ -80,7 +109,7 @@ export async function session(root) {
         }
       };
       timer = setInterval(() => {
-        if (stopped || busy || !attempts.size) return;
+        if (stopped || busy || (imported && !attempts.size)) return;
         busy = poll()
           .catch(() => {
             stopped = true;

@@ -52,6 +52,7 @@ function sample() {
         completedAt: start + (18 + i * 20) * 1000,
       })),
       manual: {
+        mpc: { version: "3.7", edition: "beats", tracks: 2, placementDigest: sha("arrangement" + mode), audible: true },
         before: sha("before" + mode),
         after: sha("after" + mode),
         imported: sha("import" + mode),
@@ -106,6 +107,8 @@ test("gate refuses absent, stale, repeated, out-of-order and simulated evidence"
     (x) => (x.mcp.claudeCode = null),
     (x) => (x.api.at = at(125)),
     (x) => x.api.receipts.reverse(),
+    (x) => (x.api.manual.mpc.tracks = 1),
+    (x) => (x.api.manual.mpc.edition = "desktop"),
     (x) => (x.api.receipts[2].createdAt = start),
     (x) => (x.local.receipts[0].completedAt -= 500),
     (x) => (x.api.receipts[0].origin = "local"),
@@ -218,7 +221,7 @@ test("required tools cannot be left planned at group, command or Snoop level", a
   const { requiredTools } = await import("../scripts/check-schemas.mjs");
   const { loadContracts } = await import("../scripts/check-parity.mjs");
   const { parityMap } = loadContracts();
-  assert.equal(requiredTools(parityMap).size, 333);
+  assert.equal(requiredTools(parityMap).size, 349);
   const group = parityMap.tools.find((t) => t.actions);
   group.status = "planned";
   assert.throws(() => requiredTools(parityMap), /Unfinished tool/);

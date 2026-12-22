@@ -69,7 +69,19 @@ const live = z.strictObject({
     .nullable(),
   receipts: z.array(record).length(operations.length),
   measures,
-  manual: z.strictObject({ before: hash, after: hash, imported: hash, confirmed: z.literal(true) }),
+  manual: z.strictObject({
+    mpc: z.strictObject({
+      version: z.string().regex(/^3\.\d+(?:\.\d+)*$/),
+      edition: z.literal("beats"),
+      tracks: positive,
+      placementDigest: hash,
+      audible: z.literal(true),
+    }),
+    before: hash,
+    after: hash,
+    imported: hash,
+    confirmed: z.literal(true),
+  }),
 });
 const failures = z.strictObject({
   kind: z.literal("drills"),
@@ -105,6 +117,7 @@ export function validateRun(input, mode, source, now = Date.now()) {
   }
   assert.ok(lower <= Date.parse(r.at), "Incomplete run");
   const m = r.measures;
+  assert.equal(r.manual.mpc.tracks, m.midiParts + m.wavTracks, "Incomplete MPC placement");
   assert.equal(m.stems, m.midiParts + m.wavTracks, "Missing LMMS tracks");
   assert.equal(m.sourceTracksChecked, m.wavTracks, "Missing sample input checks");
   assert.ok(m.peakDifference <= Math.max(4, m.stems), "Above-tolerance sample difference");
@@ -142,6 +155,10 @@ export function validateSet(input, source, testHash, now = Date.now()) {
   distinct(
     runs.slice(0, 2).map((r) => r.receipts[0].modelDigest),
     "Same model profile",
+  );
+  distinct(
+    runs.map((r) => r.manual.mpc.placementDigest),
+    "Reused MPC placement evidence",
   );
   const dmgSha256 = runs[0].dmgSha256;
   for (const r of runs) assert.equal(r.dmgSha256, dmgSha256, "Multiple DMG builds");

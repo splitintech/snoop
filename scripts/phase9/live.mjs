@@ -169,7 +169,7 @@ async function live(mode, image) {
     } else {
       console.log(
         "In Model settings, test and select a tool-capable " +
-          (mode === "local" ? "loopback model" : "remote HTTPS API model") +
+          (mode === "local" ? "Apple on-device loopback model" : "Google Gemini API model") +
           ". Use this profile for all five chat prompts.",
       );
     }
@@ -185,8 +185,13 @@ async function live(mode, image) {
       console.log(
         `${i + 1}/5   Please call only ${operation} once with these exact arguments and wait. ${JSON.stringify(args)}`,
       );
-      const { manifest, params, ...r } = await next(
+      const { manifest, params, controller, ...r } = await next(
         (f) => f.endsWith(".receipt.json") && !receipts.some((a) => a.actionId + ".receipt.json" === f),
+      );
+      assert.equal(
+        controller,
+        { local: "apple-on-device", api: "gemini", mcp: "claude-code" }[mode],
+        "Unexpected model controller",
       );
       assert.deepEqual(params, args, "Submitted arguments changed");
       assert.ok(
@@ -209,10 +214,33 @@ async function live(mode, image) {
       "Import the sequence and aligned WAVs into a fresh MPC Beats session. Check track count, start positions and playback.",
       proof.bundleFolder,
     );
+    const names = (await term.question("Enter the unique, visible Arrangement track names separated by commas. "))
+      .split(",")
+      .map((x) => x.trim());
+    const bundle = await json(join(proof.bundleFolder, "manifest.json"));
+    assert.ok(
+      names.every(Boolean) &&
+        new Set(names).size === bundle.parts.length + bundle.audio.length &&
+        names.length === new Set(names).size,
+    );
+    await put(join(root, "inspect-mpc.json"), names);
+    const arrangement = await next((f) => f === "placement.json", 30000);
+    assert.equal(arrangement.session, id);
+    assert.deepEqual(
+      arrangement.placement.map((x) => x.name),
+      names,
+    );
+    manual.mpc = {
+      version: arrangement.version,
+      tracks: names.length,
+      placementDigest: sha(JSON.stringify(arrangement)),
+      edition: "beats",
+      audible: true,
+    };
     manual.imported = await screenshot(term, "the imported MPC Beats arrangement", receipts.at(-1).completedAt);
     manual.confirmed =
       (await term.question(
-        "Type CONFIRM if the physical controller, named client, manual edit, import and playback were all correct. ",
+        "Type CONFIRM if the physical controller, named client, manual edit, activated MPC 3 Beats edition, physical controls, imported rows and audible playback were all correct. ",
       )) === "CONFIRM";
     assert.ok(manual.confirmed);
     console.log("Quit the qualification Snoop window with Command-Q and exit Claude Code if used.");

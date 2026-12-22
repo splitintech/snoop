@@ -123,7 +123,7 @@ async function qualify(d) {
       reference ??= files;
       rounds.push({ ...check, comparison });
       await writeFile(join(root, name + "-analysis.json"), JSON.stringify(rounds.at(-1)), { flag: "wx" });
-      assert.ok(check.verified, JSON.stringify(check));
+      assert.ok(check.verified, JSON.stringify({check,comparison}));
     }
     report.mixedAudio = rounds;
     report.checks.push(
