@@ -19,7 +19,7 @@ This is the v1.0 target. The [standalone servers](#connect-an-mcp-client) alread
 - **Move songs between apps.** Send Snoop's MIDI and audio to GarageBand, LMMS or MPC Beats, and collect GarageBand's audio back with a manifest.
 - **Keep every original.** Each change is a new revision in `~/Music/Snoop/<song>/rev-NNN/`. Nothing overwrites the file you started from.
 - **Approve before anything changes.** Every tool has a risk level (read, draft, write or destructive). Approvals happen in Snoop.app, never through an MCP tool.
-- **Use any model.** Built-in chat works with OpenAI-compatible endpoints (LM Studio, Ollama, llama.cpp, OpenAI, OpenRouter) and the Anthropic Messages API, or skip it and use any MCP client.
+- **Use any model.** Built-in chat works with OpenAI-compatible endpoints (LM Studio, Ollama, llama.cpp, OpenAI, Gemini, OpenRouter) and the Anthropic Messages API, or skip it and use any MCP client.
 
 ## Limits
 
@@ -93,6 +93,8 @@ The server lists 97 tools by default. See the [guarded app workflows](docs/engin
 
 `gb_analyze_audio` measures integrated loudness and estimates intersample peaks. To preview a new master, pass `master: { "title": "Print", "lufs": -14, "peakDb": -1, "dryRun": true }`. The gain is capped by the peak ceiling, so the result can fall short of the loudness target. Check `plan.peakLimited`. A write produces a new 24-bit WAV and measures it again. Analysis uses 48 kHz stereo 16-bit PCM, so the output bit depth does not restore precision from the original source.
 
+**[Music Studio](docs/music-studio.md)** supports approved music generation, auditioning, excerpt selection and importing into a new revision. Each engine needs its own environment and live check.
+
 **Akai and MPC Beats preview.** After the same build, start the Akai server from the repository root.
 
 ```sh
@@ -118,14 +120,14 @@ Use `akai_listen_controls` for the Software Control Port. Check DINsrc on the de
 
 ## Tools and toolsets
 
-Eight upstream projects contribute 374 tool names. After merging overlapping names and adding 21 Snoop tools, the catalogue contains **333 tools in 31 toolsets**. Some names combine several upstream operations. The catalogue marks a name fully implemented only once every source is covered. Live app checks are tracked [separately](docs/qualification.md).
+Eight upstream projects contribute 374 tool names. After merging overlapping names and adding 37 Snoop tools, the catalogue contains **349 tools in 35 toolsets**. Some names combine several upstream operations. The catalogue marks a name fully implemented only once every source is covered. Live app checks are tracked [separately](docs/qualification.md).
 
 | Server | Toolsets | Snoop tools | Covers |
 | --- | --- | --- | --- |
 | `snoop-garageband-mcp` | 10 | 97 default, 106 with both optional groups | Projects, tracks, mixing, sounds, loops, live playing, offline composition, UI escape hatch |
 | `snoop-lmms-mcp` | 14 | 175 default, 179 with both optional groups | Projects, composition, tracks, notes, drums, arrangement, samples, mixing, rendering, review, live session |
-| `snoop-akai-mcp` | 7 | 48 | MIDI ports, capture, output, MIDI files, MPC programs, MPC Beats and the Droplets plugin |
-| `snoop-mcp` | Core sets on startup | 320 app tools by default, 12 song tools and 4 discovery tools | Available app operations, songs, revisions and transfers |
+| `snoop-akai-mcp` | 11 | 64 | MPK MIDI, inMusic setup, MPC projects, DAW profiles, Studio Instrument Collection and Droplets |
+| `snoop-mcp` | Core sets on startup | 336 app tools by default, 22 host tools and 4 discovery tools | Available app operations, songs, revisions and transfers |
 
 Hundreds of tool schemas crowd a model's context, especially a local model's. So `snoop-mcp` lists a **core** set by default, plus `snoop_list_toolsets`, `snoop_enable_toolset`, `snoop_search_tools` and `snoop_call_tool`. Enabling a toolset adds its tools and notifies the client. Toolsets that use the network, downloaded models or external VST3 workers (`gb.network`, `gb.models`, `lmms.network`, `lmms.vst3`) stay hidden until the owner turns them on. Set `SNOOP_ENABLE_LMMS_VST3=1` only after qualifying a local worker. `snoop-lmms-mcp` already works this way: `SNOOP_ENABLE_LMMS_NETWORK=1` lists its three network tools, and `SNOOP_LMMS_TOOLSETS=core,notes,mixing` lists fewer tools for a small model.
 
@@ -165,7 +167,7 @@ See the [routing, button mapping and hardware checks](docs/mpk-mini-iv.md).
 
 *These setup steps come from Akai's MPK mini IV user guide and GarageBand guide.*
 
-1. Update the firmware with Akai's updater (version 1.43 at the time of writing). inMusic Software Center 1.12 or later supports macOS 27 and installs MPC Beats.
+1. Choose **Get my MPK ready** in Studio. Review the [inMusic and MPC 3 Beats setup](docs/mpk-mini-iv.md). The owner handles account access, registration, installation and any firmware change.
 2. For GarageBand, install Akai's MPK mini IV control script from <https://inmusic.to/mini4begin>. Then open **GarageBand › Settings › Audio/MIDI**, choose **Akai Professional MPK mini IV** as the MIDI controller and accept **Auto Assign**.
 3. Choose the **DAW** preset on the keyboard when GarageBand is in control. Knob modes cover Smart Controls, volume and pan, sends, EQ, navigation and user mappings. Pad modes are Drum (chromatic from C1), Track Record and Solo/Mute.
 4. To send Snoop's output to external gear, set **DINsrc** to **USB** in the keyboard's global settings.
@@ -285,7 +287,7 @@ See the [latest local checks](docs/qualification.md#december-19-audit-follow-up)
 | 1 | `@snoop/song`, `@snoop/midi`, `@snoop/ax` shared libraries, TypeScript build, Swift helper | **Done** (2026-12-15) |
 | 2 | `snoop-lmms-mcp`: Sarutobi's server on MCP SDK v2, ZipseLu's tools ported, 1.3 dialect bridge, undo, qualification on real LMMS | **Done** (2026-12-18) |
 | 3 | `snoop-garageband-mcp` | Implemented locally. Live project and export checks need Accessibility. |
-| 4 | `snoop-akai-mcp`: MPK mini IV and MPC Beats | Implemented locally. Physical ports, DIN, mappings and live app checks pending. |
+| 4 | `snoop-akai-mcp`: MPK mini IV and MPC Beats | Implemented locally. USB endpoints observed. Physical performance, DIN, mappings and live app checks pending. |
 | 5 | `snoop-host` and the comprehensive `snoop-mcp` | Implemented locally. [Host qualification](docs/qualification.md#phase-5-local-host) passed on LMMS. Hardware and live UI checks remain open. |
 | 6 | `@snoop/models`, terminal chat and model-free commands | Implemented locally. [Local protocol checks](docs/qualification.md#phase-6-models), [on-device inference and Keychain persistence](docs/qualification.md#december-19-audit-follow-up) passed. Remote model calls and live sessions remain open. |
 | 7 | LMMS live bridge (GPL) | Implemented locally. [13/13 live tools passed](docs/qualification.md#phase-7-lmms-live-bridge) with dummy audio and MIDI. Binary distribution pending legal review. |

@@ -10,6 +10,18 @@ Connect the keyboard over USB. Call `akai_midi_ports` for the exact CoreMIDI nam
 | Software Control Port | Use this to monitor or bind transport buttons. |
 | Din Port | Use `akai_send_din` only after confirming the physical routing. |
 
+## Get my MPK ready
+
+The Akai MCP server includes inMusic Software Center setup. In Studio run **Get my MPK ready** or call `inmusic_verify_setup` for the local inventory and remaining owner steps. A downloaded app and an installed app have separate status. Only request `inmusic_open` to open the verified application. Complete account access, registration, software installation and activation yourself. Snoop does not read account credentials or install firmware.
+
+Follow the [Akai downloads and guides](https://www.akaipro.com/mpk-download/#guidesmanuals). Use the [GarageBand guide](https://cdn.inmusicbrands.com/akai/mpk-mini-4/MPK%20mini%20IV%20-%20GarageBand%20Setup%20Guide%20-%20v1.1.pdf) with the control script. For [MPC 3 Beats](https://cdn.inmusicbrands.com/akai/AD41/MPK%20mini%20IV%20-%20MPC%203%20Beats%20Setup%20Guide%20-%20v1.0.pdf), confirm the active edition and test the automatic mapping. The legacy MPC Beats MIDI Learn path remains available separately. Call `akai_daw_profile` for the chosen DAW. A suggested setup stays unverified until the controller responds in that application.
+
+### USB without a DIN cable
+
+Run `npm run qualify:usb` for the four inputs and five outputs. Close personal projects and run `npm run qualify:usb -- --live` to wait up to five minutes for a note. The monitor counts activity by input and starts a 16-second take on the music port after the cue. Play keys and pads in each two-second bar, vary velocity, move the pitch wheel and a knob, and operate sustain if available. Press Play and Stop once each after playing. Use `--bindings` followed by the JSON array of measured button bindings when necessary.
+
+The check listens only. It compares the original and quantized note counts, checks the grid, prints aggregate counts and discards the disposable recording. A missing cue or incomplete take cannot pass. USB endpoint enumeration cannot establish five-pin DIN signal delivery. The independent loopback test requires a physical cable and a second interface.
+
 ## Capture and playback
 
 1. For GarageBand control, install the [Akai control script](https://inmusic.to/mini4begin). Select the MPK mini IV under GarageBand Settings → Audio/MIDI and confirm Auto Assign. Use the DAW preset for that script. Use a User preset for custom MIDI mappings.

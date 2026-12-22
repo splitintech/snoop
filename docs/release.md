@@ -33,7 +33,29 @@ This signs the native add-ons, helpers, Node and app in order. The Node executab
 
 1. Connect one physical MPK mini IV. Use its MIDI music input. Disconnect duplicate or virtual devices with the same name. Have GarageBand in English, LMMS and MPC Beats installed. Run `npm run qualify:preflight`. The live runner checks the connected CoreMIDI device and endpoint before and after the take. It rejects virtual sources, ambiguous matches and changed identities. Confirm the physical setup in person.
 2. Close personal projects. Use a clean GarageBand session with no project open. Dismiss the chooser and other dialogs. Verify Accessibility and Automation for Snoop.app with the owner present. Avoid recording other personal material.
-3. Prepare a tool-capable local model (see [on-device inference](verification.md#on-device-inference)), a remote HTTPS API profile and Claude Code. Check model costs and data sharing before making calls. Use a disposable profile for each launch. The journal stores local paths and arguments in the private session. Keep chat, pictures, music and credentials out of Git.
+3. Prepare the Apple on-device model (see [on-device inference](verification.md#on-device-inference)), a Google Gemini profile and Claude Code. Check model costs and data sharing before making calls. Use a disposable profile for each launch. The journal stores local paths and arguments in the private session. Keep chat, pictures, music and credentials out of Git.
+
+### Verify each prerequisite
+
+Set `DMG` to the exact final notarized image alongside its candidate record. Run each supervised check individually from the matching checkout. The command below takes one check name per invocation. It never starts a batch. Run the standalone commands in [verification](verification.md) during development.
+
+```sh
+npm run qualify:criterion -- inspector "$DMG"
+```
+
+| Check name | What to prepare |
+| --- | --- |
+| `inspector` | Local Inspector CLI for all four servers |
+| `keychain` | Disposable account round trip and deletion on this Mac |
+| `reliability` | Same native LMMS installation for three fresh sessions with ten independent comparisons each |
+| `inmusic` | Installed software and owner-confirmed registration and activation |
+| `akai` | Append `--return-port "Interface name"` for the isolated physical DIN return. Check DINsrc and connect it first. Optional `--bindings` follows the port. |
+| `garageband` | Empty session, Accessibility and Automation, MPK assignment, native editing and AU checks |
+| `mpc3` | Activated Beats edition, MPK DAW preset, disposable XPJ and audible playback |
+| `sic` | Studio Instrument Collection AU panel open on the only armed disposable track |
+| `ace-step` and `lyria-4` | Run separately with the matching [private settings](music-studio.md). Review each action and any charges before proceeding. |
+
+A successful check saves a sanitized receipt for this source and DMG. Any blocked check, failed process, changed source or changed DMG prevents recording a pass. The receipts bind the command output by digest. Keep the original terminal output private for owner review. The reliability receipt also binds three distinct session reports with the render counts, worst residuals and maximum peak differences. Any unresolved failure still needs investigation before approval. Archive the previous set before replacing a candidate.
 
 ## 3. Run the proof three times
 
@@ -55,7 +77,7 @@ Follow the five prompts from the launcher, using normal chat messages. Review ex
 | 2. Open and edit | Open revision 2 as a fresh GarageBand project. Capture a PNG of the piano roll, move one note by hand and capture the changed view. Enter each new PNG path at the prompt. Leave the project name and path unchanged. |
 | 3. Collect | Stop playback and recording, turn Cycle off, and keep one or two audible tracks. Collect individual WAVs into revision 3. Check mute and solo restoration. |
 | 4. Render | Export stems. The host constructs an LMMS project with the original MIDI and GarageBand WAVs and renders both mix and stems. A failed reconstruction stops the run. |
-| 5. Import | Import the bundle into a new MPC Beats project. Load the sequence and aligned audio at the beginning, check the track count and listen. Capture the resulting arrangement as a new PNG. Confirm the actual device, client, edit and playback. Exit the qualification app and Claude Code when prompted. |
+| 5. Import | Import the bundle into an activated MPC 3 Beats project and enter the distinct visible Arrangement track names in order for readback. Load the sequence and aligned audio at the beginning, check the track count and listen. Capture the resulting arrangement as a new PNG. Confirm the actual device, client, edit and playback. Exit the qualification app and Claude Code when prompted. |
 
 Completion revalidates all retained source hashes. The launcher saves a private verified summary and a sanitized mode record. Keep the original screenshots and private workspace for owner inspection. A failed or interrupted run needs inspection before a fresh session. Never merge steps from different attempts. Quit the qualification app to release the mounted image.
 
