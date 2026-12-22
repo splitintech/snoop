@@ -394,6 +394,38 @@ export function exactFrameShift(a: Buffer, b: Buffer) {
 
 // Compare the mix and each isolated stem separately, without treating one mix
 // as a reference for another. Keep bounded evidence, never PCM in the report.
+// A native sample can begin a frame ahead, go silent inside a buffer,
+// then resume at the original position. Check all stereo bytes on both
+// sides of a single dropout. A partial match must never imply recovery.
+export function sampleRestart(reference: Buffer, attempt: Buffer) {
+  if (reference.length !== attempt.length || reference.length % 4 || reference.length < 64) return null;
+  const frames = reference.length / 4;
+  let start = 0;
+  while (start + 1 < frames && attempt.readUInt32LE(start * 4) === reference.readUInt32LE((start + 1) * 4)) start++;
+  // The first disagreement with the shifted reference must be a gap.
+  if (!start || start + 4 >= frames || reference.readUInt32LE(0) !== 0) return null;
+  let end = start;
+  while (end < frames && attempt.readUInt32LE(end * 4) === 0) {
+    if (reference.readUInt32LE(end * 4) === 0) return null;
+    end++;
+  }
+  if (end - start < 4 || end >= frames || attempt.subarray(0, start * 4).equals(reference.subarray(0, start * 4)))
+    return null;
+  // The first nonzero frame sometimes repeats once before the two streams agree.
+  const repeated = attempt.readUInt32LE(end * 4) !== reference.readUInt32LE(end * 4);
+  if (repeated && (end + 1 >= frames || attempt.readUInt32LE(end * 4) !== attempt.readUInt32LE((end + 1) * 4)))
+    return null;
+  const resume = repeated ? end + 1 : end;
+  if (!attempt.subarray(resume * 4).equals(reference.subarray(resume * 4))) return null;
+  return {
+    initialOffsetFrames: -1,
+    firstSilentFrame: start,
+    silentFrames: end - start,
+    realignedFrame: resume,
+    ...(repeated ? { repeatedFrame: end } : {}),
+  };
+}
+
 export async function compareAttempts(a: RenderFiles, b: RenderFiles) {
   const files = [a.mix, ...a.stems],
     next = [b.mix, ...b.stems];
@@ -421,7 +453,23 @@ export async function compareAttempts(a: RenderFiles, b: RenderFiles) {
       // Report a shift only when every channel of the entire overlap is bit-exact.
       // Never shift the actual export, discard samples or waive reconstruction checks.
       const shift = exactFrameShift(before.pcm, after.pcm);
-      differences.push({ label, peak, firstFrame, lastFrame, mismatches, ...(shift ? { offsetFrames: shift } : {}) });
+      const restart = shift ? null : (sampleRestart(before.pcm, after.pcm) ?? sampleRestart(after.pcm, before.pcm));
+      differences.push({
+        label,
+        peak,
+        firstFrame,
+        lastFrame,
+        mismatches,
+        ...(shift ? { offsetFrames: shift } : {}),
+        ...(restart
+          ? {
+              restart: {
+                ...restart,
+                affected: after.pcm.readUInt32LE(restart.firstSilentFrame * 4) === 0 ? "second" : "first",
+              },
+            }
+          : {}),
+      });
     }
   }
   return differences;

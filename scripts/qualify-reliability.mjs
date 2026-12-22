@@ -16,7 +16,8 @@ for (let i = 0; i < 3; i++) {
     stdio: ["ignore", "ignore", "inherit"],
   });
   const report = await readFile(path);
-  const { mixedAudio, lmms } = JSON.parse(report);
+  const { mixedAudio, lmms, guardedAttempts } = JSON.parse(report);
+  assert.equal(guardedAttempts, 1, "Guarded export required a retry. Review the failure before qualification.");
   assert.equal(mixedAudio.length, 10);
   for (const r of mixedAudio) {
     assert.ok(r.verified && r.aligned && r.residualDb !== null && r.residualDb <= -60 && r.diagnostic.peak <= 4);

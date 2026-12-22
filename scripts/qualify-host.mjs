@@ -25,7 +25,13 @@ const env = {
   SNOOP_STATE_DIR: join(root, "state"),
 };
 const sha = (data) => createHash("sha256").update(data).digest("hex");
-const report = { session:randomBytes(16).toString("hex"), node: process.version, platform: process.platform, arch: process.arch, checks: [] };
+const report = {
+  session: randomBytes(16).toString("hex"),
+  node: process.version,
+  platform: process.platform,
+  arch: process.arch,
+  checks: [],
+};
 const record = process.argv[2] === "--record" ? process.argv[3] : undefined;
 async function qualify(d) {
   async function run(name, args = {}) {
@@ -103,6 +109,7 @@ async function qualify(d) {
     // Re-render the exact same project, never a reconstruction generated
     // from its own stems. Each native mix and solo render gets a fresh path.
     const rounds = [];
+    report.mixedAudio = rounds;
     const folder = join(root, "lmms");
     const project = basename(lmmsCopy.result.project);
     let reference;
@@ -123,15 +130,16 @@ async function qualify(d) {
       reference ??= files;
       rounds.push({ ...check, comparison });
       await writeFile(join(root, name + "-analysis.json"), JSON.stringify(rounds.at(-1)), { flag: "wx" });
-      assert.ok(check.verified, JSON.stringify({check,comparison}));
+      assert.ok(check.verified, JSON.stringify({ check, comparison }));
+      assert.deepEqual(comparison, [], "Independent render changed beyond rounding tolerance");
     }
-    report.mixedAudio = rounds;
     report.checks.push(
       roundsRequested + " independent native mix and four-stem renders from the unchanged MIDI and WAV project",
     );
   }
   const guardedMix = await run("snoop_export", { ...q, format: "mix" });
   await verify(guardedMix);
+  report.guardedAttempts = guardedMix.result.render.attempts.length;
   assert.equal(guardedMix.result.render.check.verified, true);
   assert.equal(guardedMix.result.render.stems.length, 4);
   assert.deepEqual(guardedMix.result.render.check.diagnostic.gaps, []);
@@ -156,6 +164,13 @@ try {
   if (record) await writeFile(record, json, { flag: "wx" });
   process.stdout.write(json);
   passed = true;
+} catch (error) {
+  if (record && repeat)
+    await writeFile(record + ".failed.json", JSON.stringify({ ...report, passed: false }, null, 2) + "\n", {
+      flag: "wx",
+      mode: 0o600,
+    });
+  throw error;
 } finally {
   await api?.close();
   await host?.close();

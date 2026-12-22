@@ -92,7 +92,7 @@ export function capabilities(p: Provider, c?: Settings) {
     provider: p,
     mode,
     destination: endpoint,
-    configured: configured && p !== "udio",
+    configured: configured && p !== "udio" && p !== "suno",
     verified: false,
     requestCents: c?.requestCents ?? 0,
     maxCents: c?.maxCents ?? 0,

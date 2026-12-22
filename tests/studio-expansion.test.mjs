@@ -18,7 +18,7 @@ import {
   capabilities,
   providers,
 } from "../packages/host/dist/generators.js";
-import { exactFrameShift, checkStems } from "../packages/host/dist/transfers.js";
+import { exactFrameShift, sampleRestart, compareAttempts, checkStems } from "../packages/host/dist/transfers.js";
 import {
   chooseMpc,
   mpcEdition,
@@ -253,4 +253,32 @@ test("one-frame sample slip is classified without accepting a corrupt reconstruc
   assert.equal((await checkStems(f, [s])).issue, "residual");
   early[53] ^= 1;
   assert.equal(exactFrameShift(pcm, early), null);
+});
+
+test("a stereo dropout following a timing slip stays a failure even after exact realignment", async (t) => {
+  const dir = await folder(t),
+    clean = join(dir, "reference.wav"),
+    damaged = join(dir, "damaged.wav");
+  const pcm = Buffer.alloc(48000 * 4);
+  for (let i = 1; i < 47999; i++) pcm.writeUInt32LE(0x11220000 + i, i * 4);
+  const early = Buffer.from(pcm);
+  pcm.copy(early, 0, 4, 4 * 513);
+  early.fill(0, 512 * 4, 665 * 4);
+  const expected = { initialOffsetFrames: -1, firstSilentFrame: 512, silentFrames: 153, realignedFrame: 665 };
+  assert.deepEqual(sampleRestart(pcm, early), expected);
+  await writeFile(clean, wave(pcm));
+  await writeFile(damaged, wave(early));
+  for (const [first, second, affected] of [
+    [clean, damaged, "second"],
+    [damaged, clean, "first"],
+  ]) {
+    const diffs = await compareAttempts({ mix: clean, stems: [first] }, { mix: clean, stems: [second] });
+    assert.deepEqual(diffs[0].restart, { ...expected, affected });
+  }
+  assert.equal((await checkStems(damaged, [damaged], [clean])).issue, "source-dropout");
+  early.copy(early, 665 * 4, 666 * 4, 667 * 4);
+  assert.deepEqual(sampleRestart(pcm, early), { ...expected, realignedFrame: 666, repeatedFrame: 665 });
+  early[8194] ^= 1;
+  assert.equal(sampleRestart(pcm, early), null);
+  assert.equal(sampleRestart(pcm, pcm), null);
 });
