@@ -3,7 +3,9 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { coreMidi, type MidiBackend } from "@snoop/midi";
-import { liveRig } from "./live.js";
+import {softwareTools} from "./software.js";
+import {instrumentTools} from "./instruments.js";
+import { detect, liveRig } from "./live.js";
 import { midiTools } from "./midi.js";
 import { projectTools } from "./project.js";
 import { programTools } from "./program.js";
@@ -39,12 +41,15 @@ export function createAkaiRegistry(
   for (const s of sets)
     if (!Object.hasOwn(contract.toolsets, s)) throw new Error("Unknown SNOOP_AKAI_TOOLSETS entry " + s);
   const rig = liveRig(root, () => options.backend ?? coreMidi(), options.now, options.hosted);
+  const sys=options.system ?? system(env);
   const all = [
     ...rig.tools,
     ...midiTools(root),
     ...programTools(root),
     ...projectTools(root),
-    ...beatsTools(root, options.system ?? system(env)),
+    ...beatsTools(root, sys),
+    ...softwareTools(sys,()=>detect(options.backend??coreMidi())),
+    ...instrumentTools(sys,options.backend),
     ...dropletsTools(options.fetch ?? fetch),
   ];
   const seen = new Set<string>();

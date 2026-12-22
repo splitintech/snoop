@@ -161,6 +161,26 @@
       "server": "snoop-akai-mcp",
       "availability": "toolset",
       "description": "MPC Beats application status, lifecycle, bundles and controller inspection."
+    },
+    "akai.inmusic": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "Guided inMusic Software Center setup and product inventory."
+    },
+    "akai.mpc3": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "MPC 3 edition and automatic controller checks."
+    },
+    "akai.sic": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "Studio Instrument Collection preset search, control and audition."
+    },
+    "akai.profiles": {
+      "server": "snoop-akai-mcp",
+      "availability": "toolset",
+      "description": "MPK mini IV setup profiles and controller diagnostics."
     }
   },
   "tools": [
@@ -3136,6 +3156,102 @@
       "toolset": "akai.beats",
       "status": "implemented",
       "description": "Start and stop MPC Beats transport with application output measurement."
+    },
+    {
+      "canonical": "inmusic_status",
+      "toolset": "akai.inmusic",
+      "status": "implemented",
+      "description": "Distinguish downloaded, installed, conflicting and running Software Center copies."
+    },
+    {
+      "canonical": "inmusic_inventory",
+      "toolset": "akai.inmusic",
+      "status": "implemented",
+      "description": "Read local Akai applications, Audio Units and port counts."
+    },
+    {
+      "canonical": "inmusic_setup_plan",
+      "toolset": "akai.inmusic",
+      "status": "implemented",
+      "description": "List missing software and supervised vendor steps."
+    },
+    {
+      "canonical": "inmusic_verify_setup",
+      "toolset": "akai.inmusic",
+      "status": "implemented",
+      "description": "Rescan installation and separate observed readiness from manual checks."
+    },
+    {
+      "canonical": "inmusic_open",
+      "toolset": "akai.inmusic",
+      "status": "implemented",
+      "description": "Open one verified installed Software Center copy. Leave all account and setup actions to the owner."
+    },
+    {
+      "canonical": "inmusic_visible_products",
+      "toolset": "akai.inmusic",
+      "status": "implemented",
+      "description": "Read only known product labels from the foreground Software Center. Never infer a license."
+    },
+    {
+      "canonical": "mpc3_status",
+      "toolset": "akai.mpc3",
+      "status": "implemented",
+      "description": "Inspect configured or discovered MPC application version without inferring activation."
+    },
+    {
+      "canonical": "mpc3_detect_edition",
+      "toolset": "akai.mpc3",
+      "status": "implemented",
+      "description": "Read the visible MPC 3 edition. Activation must be confirmed in MPC."
+    },
+    {
+      "canonical": "mpc3_verify_mapping",
+      "toolset": "akai.mpc3",
+      "status": "implemented",
+      "description": "Check automatic mapping prerequisites. Physical responses require separate observation."
+    },
+    {
+      "canonical": "akai_daw_profile",
+      "toolset": "akai.profiles",
+      "status": "implemented",
+      "description": "Read controller setup and port diagnostics for one supported DAW."
+    },
+    {
+      "canonical": "sic_status",
+      "toolset": "akai.sic",
+      "status": "implemented",
+      "description": "Find registered Studio Instrument Collection Audio Units."
+    },
+    {
+      "canonical": "sic_search_presets",
+      "toolset": "akai.sic",
+      "status": "implemented",
+      "description": "Rank exposed instrument presets by search, genre, tempo and role words. Does not select anything."
+    },
+    {
+      "canonical": "sic_parameters",
+      "toolset": "akai.sic",
+      "status": "implemented",
+      "description": "Read available instrument parameters and loaded preset for recall."
+    },
+    {
+      "canonical": "sic_load_preset",
+      "toolset": "akai.sic",
+      "status": "implemented",
+      "description": "Load one exact visible preset and verify its name in the same instrument window."
+    },
+    {
+      "canonical": "sic_verify_sound",
+      "toolset": "akai.sic",
+      "status": "implemented",
+      "description": "Verify the selected preset and active instrument identity. Use sic_audition for measured output."
+    },
+    {
+      "canonical": "sic_audition",
+      "toolset": "akai.sic",
+      "status": "implemented",
+      "description": "Play one quiet, bounded note on the Snoop preview source. Isolate other MIDI listeners first."
     }
   ]
 }

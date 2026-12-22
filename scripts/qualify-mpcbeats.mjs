@@ -9,6 +9,9 @@ import { qualify } from "./qualification.mjs";
 
 await qualify("akai", async ({ call, live, root, report, blocked }) => {
   const { installed, running, version } = await call("mpcbeats_status");
+  const modern = /^3\./.test(version ?? "");
+  if (process.argv.includes("--mpc3") && !modern)
+    return blocked("Select one installed MPC 3 bundle with MPC_BEATS_APP.");
   const maps = await call("mpcbeats_controller_map");
   report("MPC Beats", { installed, running, version, maps: maps.maps.length, mpkMiniIV: maps.mpkMiniIV });
   const parts = Object.fromEntries(
@@ -65,7 +68,7 @@ await qualify("akai", async ({ call, live, root, report, blocked }) => {
   if (!probe.measured || !probe.windows || !probe.nodes)
     return blocked("Open MPC Beats and grant Accessibility to measure its controls.");
   const native = process.argv.includes("--native");
-  if (!native && !maps.mpkMiniIV) return blocked("Verify the MPK mini IV MIDI mapping in MPC Beats.");
+  if (!modern && !native && !maps.mpkMiniIV) return blocked("Verify the MPK mini IV MIDI mapping in MPC Beats.");
   if (!native)
     console.log(
       "Import the files from",
@@ -74,8 +77,30 @@ await qualify("akai", async ({ call, live, root, report, blocked }) => {
     );
   const term = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    if (native) await mpcPerformance(term, call, root, bundle, parts, probe, report);
-    if ((await term.question("Verify the active MPK mini IV mapping with MIDI Learn, then type MAPPED. ")) !== "MAPPED")
+    if (modern) {
+      const app = await call("mpc3_detect_edition");
+      const mapping = await call("mpc3_verify_mapping");
+      if (app.edition === "desktop" || !mapping.available)
+        return blocked("Activate Beats and connect a unique MPK mini IV DAW and music port pair.");
+      if (
+        (await term.question("Check the active, licensed MPC 3 Beats edition and red DAW preset. Type BEATS. ")) !==
+        "BEATS"
+      )
+        return blocked("Edition or activation unconfirmed");
+      for (const control of mapping.checks.slice(1)) {
+        if (
+          (await term.question("Operate " + control + " on the MPK and verify the response in MPC. Type YES. ")) !==
+          "YES"
+        )
+          return blocked("Physical control unconfirmed");
+      }
+      report("MPC 3 Beats", { version, automatic: true, physicalResponses: "owner-confirmed" });
+    }
+    if (native) await mpcPerformance(term, call, root, bundle, parts, probe, report, modern);
+    if (
+      !modern &&
+      (await term.question("Verify the active MPK mini IV mapping with MIDI Learn, then type MAPPED. ")) !== "MAPPED"
+    )
       return blocked("Active controller mapping unconfirmed");
     if (
       (await term.question(

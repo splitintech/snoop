@@ -33,8 +33,8 @@ export const EXTRACTORS = {
   },
 };
 
-const PREFIX_TO_TOOLSET = { gb: "gb.", lmms: "lmms.", akai: "akai.", mpcbeats: "akai.", snoop: "snoop." };
-const CANONICAL = /^(gb|lmms|akai|mpcbeats|snoop)_[a-z0-9_]+$/;
+const PREFIX_TO_TOOLSET = { gb: "gb.", lmms: "lmms.", akai: "akai.", mpcbeats: "akai.", mpc3: "akai.", inmusic: "akai.", sic: "akai.", snoop: "snoop." };
+const CANONICAL = /^(gb|lmms|akai|mpcbeats|mpc3|inmusic|sic|snoop)_[a-z0-9_]+$/;
 const STATUSES = new Set(["planned", "implemented", "excluded"]);
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "test", "tests", "__tests__", "fixtures"]);
 
@@ -120,7 +120,7 @@ export function checkParity({ root = repoRoot, upstreamTools, parityMap, scan = 
 
   const checkTarget = (where, canonical, toolset) => {
     if (typeof canonical !== "string" || !CANONICAL.test(canonical)) {
-      errors.push(`${where}: canonical "${canonical}" must look like gb_, lmms_, akai_, mpcbeats_ or snoop_ followed by snake_case`);
+      errors.push(`${where}: canonical "${canonical}" must look like gb_, lmms_, akai_, mpcbeats_, mpc3_, sic_, inmusic_ or snoop_ followed by snake_case`);
       return;
     }
     if (!Object.hasOwn(toolsets, toolset)) {

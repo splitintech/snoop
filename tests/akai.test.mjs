@@ -663,3 +663,46 @@ test("native MPC import verifies the panel, sequence and stem rows, file hashes 
   assert.ok(opened.originalVerified);
   assert.equal(state.title, "Studio.xpj");
 });
+test("new Akai MCP tools integrate vendor setup, automatic mapping, controller profiles and a scoped AU",async t=>{
+ const gb="com.apple.garageband10",center="com.electron.inmusic-software-center";
+ const title="Studio Instrument Collection";
+ let preset="Piano",opened=0;
+ const sent=[];
+ const {call,backend}=await setup(t,{system:{
+ status:async()=>({installed:true,running:true,version:"3.5",bundleId:"fixture.mpc"}),
+ openCenter:async()=>{opened++},
+ readCenter:async()=>({installed:true,downloaded:false,running:true,conflict:false,path:"/private/secret.app",version:"1.41.0"}),
+ audioUnits:async()=>[{name:title,kind:"instrument"}],
+ runningApps:async()=>[{pid:21,bundleId:gb,active:true},{pid:22,bundleId:center,active:true}],
+ trusted:async()=>true,
+ sleep:async()=>{},
+ snapshot:async app=>({nodes:app===gb?[
+ {role:"AXWindow",path:[0],title},
+ {role:"AXList",path:[0,1],title:"Presets"},
+ {role:"AXRow",path:[0,1,0],actions:["AXPress"],title:"Warm pad"},
+ {role:"AXButton",path:[0,2],title:"Preset",value:preset},
+ {role:"AXSlider",path:[0,3],title:"Attack",value:5}
+ ]:[{role:"AXStaticText",title:"MPC 3 Beats"},{role:"AXTextField",value:"private account"}],truncated:false}),
+ press:async(id,target)=>{assert.equal(id,gb);assert.deepEqual(target.path,[0,1,0]);preset="Warm pad"},
+ measurePlayback:async(id,play)=>{await play();return {pid:21,aboveThreshold:10}}
+ }});
+ backend.openVirtualOutput=()=>({send:b=>sent.push(b),close:()=>{}});
+ assert.equal((await call("inmusic_status")).path,undefined);
+ assert.ok((await call("inmusic_inventory")).instruments.length);
+ assert.ok((await call("inmusic_setup_plan")).steps.length);
+ assert.ok((await call("inmusic_verify_setup")).pending.length);
+ await call("inmusic_open");assert.equal(opened,1);
+ assert.deepEqual((await call("inmusic_visible_products")).products,["MPC 3 Beats"]);
+ assert.ok((await call("mpc3_status")).mpc3);
+ assert.equal((await call("mpc3_detect_edition")).edition,"beats");
+ assert.equal((await call("mpc3_verify_mapping")).verified,false);
+ for(const daw of ["garageband","mpc3","live","logic","fl","cubase"])assert.equal((await call("akai_daw_profile",{daw})).dispatch,false);
+ assert.equal((await call("sic_status")).registered,true);
+ assert.equal((await call("sic_search_presets",{query:"warm"})).presets[0].name,"Warm pad");
+ const q={window:title,preset:"Warm pad"};
+ assert.equal((await call("sic_load_preset",{...q,expected:"Piano"})).loaded,"Warm pad");
+ assert.equal((await call("sic_parameters")).parameters[0].value,5);
+ assert.equal((await call("sic_verify_sound",q)).selected,true);
+ assert.equal((await call("sic_audition",{...q,isolated:true})).measured,true);
+ assert.deepEqual(sent.slice(0,2),[[144,60,36],[128,60,0]]);
+});

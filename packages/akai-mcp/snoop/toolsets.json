@@ -28,12 +28,29 @@
     "akai.beats": {
       "availability": "toolset",
       "description": "MPC Beats application status, lifecycle, bundles and controller inspection."
+    },
+    "akai.inmusic": {
+      "availability": "toolset",
+      "description": "Guided inMusic Software Center setup and product inventory."
+    },
+    "akai.mpc3": {
+      "availability": "toolset",
+      "description": "MPC 3 edition and automatic controller checks."
+    },
+    "akai.sic": {
+      "availability": "toolset",
+      "description": "Studio Instrument Collection preset search, control and audition."
+    },
+    "akai.profiles": {
+      "availability": "toolset",
+      "description": "MPK mini IV setup profiles and controller diagnostics."
     }
   },
   "tools": {
     "akai_build_drum_program": "akai.mpc",
     "akai_build_keygroup_program": "akai.mpc",
     "akai_check_mpc_project": "akai.mpc",
+    "akai_daw_profile": "akai.profiles",
     "akai_detect_mpk": "akai.core",
     "akai_droplets_cancel_fugue": "akai.droplets",
     "akai_droplets_cancel_fugues_by_tag": "akai.droplets",
@@ -69,6 +86,15 @@
     "akai_summarize_program": "akai.mpc",
     "akai_transport": "akai.output",
     "akai_write_midi_file": "akai.files",
+    "inmusic_inventory": "akai.inmusic",
+    "inmusic_open": "akai.inmusic",
+    "inmusic_setup_plan": "akai.inmusic",
+    "inmusic_status": "akai.inmusic",
+    "inmusic_verify_setup": "akai.inmusic",
+    "inmusic_visible_products": "akai.inmusic",
+    "mpc3_detect_edition": "akai.mpc3",
+    "mpc3_status": "akai.mpc3",
+    "mpc3_verify_mapping": "akai.mpc3",
     "mpcbeats_activate_mapping": "akai.beats",
     "mpcbeats_ax_probe": "akai.beats",
     "mpcbeats_controller_map": "akai.beats",
@@ -78,6 +104,12 @@
     "mpcbeats_open_project": "akai.beats",
     "mpcbeats_quit": "akai.beats",
     "mpcbeats_status": "akai.beats",
-    "mpcbeats_verify_playback": "akai.beats"
+    "mpcbeats_verify_playback": "akai.beats",
+    "sic_audition": "akai.sic",
+    "sic_load_preset": "akai.sic",
+    "sic_parameters": "akai.sic",
+    "sic_search_presets": "akai.sic",
+    "sic_status": "akai.sic",
+    "sic_verify_sound": "akai.sic"
   }
 }

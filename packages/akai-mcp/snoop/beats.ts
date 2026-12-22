@@ -4,6 +4,7 @@ import { readdir, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
+import { locateMpc,readCenter,openCenter } from "./software.js";
 import * as z from "zod/v4";
 import * as ax from "@snoop/ax";
 import { audioInfo, decodeAudio, RATE, tickToSeconds, wave } from "@snoop/song";
@@ -94,19 +95,12 @@ export function system(env: NodeJS.ProcessEnv) {
   const path = resolve(env.MPC_BEATS_APP || "/Applications/MPC Beats.app");
   return {
     async status() {
-      const version = await ax.appVersion(path);
-      const id = version
-        ? (
-            await run(
-              "/usr/bin/plutil",
-              ["-extract", "CFBundleIdentifier", "raw", "-o", "-", join(path, "Contents/Info.plist")],
-              { timeout: 10000 },
-            )
-          ).stdout.trim()
-        : null;
-      const app = (await ax.runningApps()).find((a) => (id ? a.bundleId === id : a.name === "MPC Beats"));
-      return { installed: !!version, version, bundleId: app?.bundleId ?? id, running: !!app };
+      const {selected,conflict}=await locateMpc(env);
+      const matches=selected?(await ax.runningApps()).filter(a=>a.bundleId===selected.id):[];
+      const ambiguous=conflict||matches.length>1||!!(matches[0]?.path&&matches[0].path!==selected?.path);
+      return {installed:!!selected&&!ambiguous,conflict:ambiguous,version:selected?.version??null,bundleId:ambiguous?null:selected?.id??null,running:!ambiguous&&matches.length===1};
     },
+    openCenter,readCenter,
     runningApps: ax.runningApps,
     clickMenu: ax.clickMenu,
     press: ax.press,
@@ -114,7 +108,11 @@ export function system(env: NodeJS.ProcessEnv) {
     typeText: ax.typeText,
     measurePlayback: ax.measurePlayback,
     sleep: (ms:number) => new Promise<void>(resolve=>setTimeout(resolve,ms)),
-    launch: ax.launch,
+    launch: async (id:string,opts?:{activate?:boolean})=>{
+      const {selected}=await locateMpc(env);
+      if(!selected||selected.id!==id)throw Error("MPC selection changed.");
+      await run("/usr/bin/open",[...(opts?.activate?[]:["-g"]),selected.path],{timeout:30000});
+    },
     quit: ax.quit,
     windows: ax.windows,
     snapshot: ax.snapshot,
@@ -216,7 +214,7 @@ export function beatsTools(root: string, sys: ReturnType<typeof system>) {
       "Scan local MPC mapping files for MPK mini IV support. Cannot infer the active mapping.",
       empty,
       "read",
-      async () => maps(sys.maps),
+      async () => /^3\./.test((await sys.status()).version??"")?{maps:[],mpkMiniIV:false,automatic:true,activeMapping:"Verify physical DAW preset responses in MPC 3."}:maps(sys.maps),
     ),
     tool(
       "mpcbeats_ax_probe",

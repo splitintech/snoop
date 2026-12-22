@@ -75,7 +75,7 @@ export async function garagePerformance(call, project, verify, report) {
     term.close();
   }
 }
-export async function mpcPerformance(term, call, root, bundle, parts, probe, report) {
+export async function mpcPerformance(term, call, root, bundle, parts, probe, report, automatic = false) {
   const windowTitle = probe.mainTitle;
   assert.ok(windowTitle && !probe.truncated, "Require an empty visible MPC project.");
   const execute = async (name, fields) => {
@@ -83,12 +83,14 @@ export async function mpcPerformance(term, call, root, bundle, parts, probe, rep
     await review(term, name, args, "MPC Beats");
     return call(name, args);
   };
-  console.log(JSON.stringify(probe.controls, null, 2));
-  const mapping = await term.question("MPK mini IV preset name in the exposed MIDI Learn menu? ");
-  const expected = await term.question("Current MIDI Learn selector value? ");
-  const active = await execute("mpcbeats_activate_mapping", { mapping, expected });
-  assert.ok(active.verified || active.alreadySelected);
-  report("MIDI Learn", { verified: true, alreadySelected: !!active.alreadySelected });
+  if (!automatic) {
+    console.log(JSON.stringify(probe.controls, null, 2));
+    const mapping = await term.question("MPK mini IV preset name in the exposed MIDI Learn menu? ");
+    const expected = await term.question("Current MIDI Learn selector value? ");
+    const active = await execute("mpcbeats_activate_mapping", { mapping, expected });
+    assert.ok(active.verified || active.alreadySelected);
+    report("MIDI Learn", { verified: true, alreadySelected: !!active.alreadySelected });
+  }
   assert.equal(
     await term.question("Expose Arrangement in the empty disposable project. Type EMPTY to confirm. "),
     "EMPTY",
