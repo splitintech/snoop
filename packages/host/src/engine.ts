@@ -42,6 +42,7 @@ export class Dispatcher {
     private vault: Vault,
     tools: Tool[],
     modelKeys: Credentials,
+    readonly music: import("./music.js").Music,
     private now = Date.now,
   ) {
     this.engine = new Engine(store, vault, now);

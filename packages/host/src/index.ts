@@ -9,6 +9,7 @@ import { EncryptedVault, masterKey } from "@splitin/spiderman-vault";
 import { digest } from "@splitin/spiderman-core";
 import { appPort } from "./apps.js";
 import { Dispatcher } from "./engine.js";
+import { Music } from "./music.js";
 import { songTools } from "./songs.js";
 import type { Args, Port, Tool } from "./tools.js";
 export type { Args, Port, Tool, Spec } from "./tools.js";
@@ -105,7 +106,9 @@ export async function createHost(options: Options = {}) {
       return tool.run(args);
     };
     let dispatcher: Dispatcher;
-    const song = songTools(roots, vault, call, (id) => dispatcher.status(id), apps, now);
+    const keys = options.modelKeys ?? credentials(ephemeral || !!options.key);
+    const music = new Music(roots.songs, keys, digest(state).slice(0, 16));
+    const song = songTools(roots, vault, call, (id) => dispatcher.status(id), apps, music, now);
     let taking = false;
     const guard = (tool: Tool): Tool => {
       if (tool.name === "akai_listen_controls")
@@ -120,6 +123,12 @@ export async function createHost(options: Options = {}) {
             const { action } = result.actions[0]!;
             if (!["play", "continue", "stop", "rewind", "panic"].includes(action))
               throw new Error("Invalid transport action.");
+            if (action !== "panic" && byName.has("gb_midi_controller_status")) {
+              const controller = (await call("gb_midi_controller_status", { openSettings: false })) as {
+                mpkMiniIV: boolean | null;
+              };
+              if (controller.mpkMiniIV === true) return { ...result, dispatch: "native-controller", proposal: null };
+            }
             const proposal =
               action === "panic"
                 ? await dispatcher.submit("gb_all_notes_off", {})
@@ -141,13 +150,7 @@ export async function createHost(options: Options = {}) {
         },
       };
     };
-    dispatcher = new Dispatcher(
-      store,
-      vault,
-      [...apps, ...song].map(guard),
-      options.modelKeys ?? credentials(ephemeral || !!options.key),
-      now,
-    );
+    dispatcher = new Dispatcher(store, vault, [...apps, ...song].map(guard), keys, music, now);
     await dispatcher.init();
     const cleanup = setInterval(() => void vault.purge().catch(() => {}), 60000);
     cleanup.unref();
@@ -158,7 +161,10 @@ export async function createHost(options: Options = {}) {
       roots,
       close() {
         clearInterval(cleanup);
-        return (closing ??= dispatcher.drain().finally(release));
+        return (closing ??= dispatcher
+          .drain()
+          .finally(() => music.close())
+          .finally(release));
       },
     };
   } catch (e) {

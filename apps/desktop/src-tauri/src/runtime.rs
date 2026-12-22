@@ -35,7 +35,7 @@ fn allowed(method: &str, path: &str) -> bool {
     match (method, parts.as_slice()) {
         ("GET", ["", "v1", "tools" | "actions" | "models"]) => true,
         ("POST", ["", "v1", "commands" | "call" | "chat" | "models"]) => true,
-        ("POST", ["", "v1", "models", "discover"]) => true,
+        ("POST", ["", "v1", "music", "settings"] | ["", "v1", "models", "discover"]) => true,
         ("GET", ["", "v1", "actions", id] | ["", "v1", "actions", id, "preview"])
         | ("POST", ["", "v1", "actions", id, "approve" | "cancel"]) => digest(id),
         ("POST", ["", "v1", "models", id, "select" | "probe"])
@@ -251,6 +251,7 @@ mod tests {
             ("GET", "/v1/tools"),
             ("POST", "/v1/chat"),
             ("POST", "/v1/models/home/probe"),
+            ("POST", "/v1/music/settings"),
             ("GET", &format!("/v1/actions/{id}/preview")),
             ("POST", &format!("/v1/actions/{id}/approve")),
         ] {

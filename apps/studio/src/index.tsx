@@ -42,10 +42,18 @@ import {
 } from "./api";
 import { Data, ErrorLine, Mark, Modal, Receipt, Signal } from "./Elements";
 import { Capture, Devices, Review, SongEditor, Songs, Tools } from "./Panels";
+import { MusicPage, SetupPage } from "./Workspaces";
 import { ModelPanel } from "./Models";
 import "./style.css";
 
-const pages = { Studio: AudioLines, Songs: Library, Tools: LayoutGrid, Activity };
+const pages = {
+  Studio: AudioLines,
+  Music: Headphones,
+  Akai: KeyboardMusic,
+  Songs: Library,
+  Tools: LayoutGrid,
+  Activity,
+};
 type Page = keyof typeof pages;
 type Sheet =
   | "Model settings"
@@ -213,7 +221,14 @@ function App() {
   }
   async function completed(a: Action) {
     if (a.state !== "succeeded") return;
-    if (["snoop_apply_to_copy", "snoop_capture_from_akai", "snoop_collect_from_garageband"].includes(a.operation)) {
+    if (
+      [
+        "snoop_apply_to_copy",
+        "snoop_capture_from_akai",
+        "snoop_collect_from_garageband",
+        "snoop_music_import",
+      ].includes(a.operation)
+    ) {
       await refreshSongs();
       const saved = a.result as { songId?: string; revision?: number };
       if (saved?.songId && saved.revision) await choose(saved.songId, saved.revision);
@@ -544,6 +559,8 @@ function App() {
             </div>
           </section>
         )}
+        {page === "Music" && <MusicPage revision={revision} record={record} review={review} />}
+        {page === "Akai" && <SetupPage revision={revision} record={record} review={review} />}
         {page === "Songs" && (
           <Songs
             songs={songs}

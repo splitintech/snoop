@@ -137,6 +137,7 @@ export function ModelPanel({ models, changed }: { models: Models; changed: (m: M
                       {
                         "lm-studio": "LM Studio",
                         ollama: "Ollama",
+                        gemini: "Google Gemini",
                         openai: "OpenAI",
                         openrouter: "OpenRouter",
                         anthropic: "Anthropic",

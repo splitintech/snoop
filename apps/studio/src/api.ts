@@ -86,7 +86,7 @@ export const openSettings = (pane: string) => invoke<void>("settings", { pane })
 export const ready = (tools: number) => invoke<void>("studio_ready", { tools });
 export const title = (s: string) =>
   s
-    .replace(/^(lmms|snoop|gb|akai|mpcbeats)_/, "")
+    .replace(/^(lmms|snoop|gb|akai|mpcbeats|mpc3|sic|inmusic)_/, "")
     .replaceAll("_", " ")
     .replace(/^\w/, (x) => x.toUpperCase());
 export const label = (s: string) => s.replaceAll("_", " ");
@@ -165,13 +165,13 @@ export async function checkDevices(permission: Permissions | undefined): Promise
           : "Connect one MPK mini IV music input over USB and refresh.",
       ];
     }),
-    device("MPC Beats", async () => {
-      const r = await read<{ installed: boolean; running: boolean }>("mpcbeats_status");
+    device("MPC 3 Beats", async () => {
+      const r = await read<{ installed: boolean; running: boolean;mpc3?:boolean }>("mpcbeats_status");
       return [
-        r.installed && r.running,
-        r.running ? "Ready" : r.installed ? "Closed" : "Missing",
+        false,
+        r.running ? "Check mapping" : r.installed ? "Closed" : "Missing",
         r.running
-          ? "MPC Beats is running."
+          ? "Verify the active edition, MPK mapping and playback in Akai."
           : r.installed
             ? "Open the app for live controls."
             : "You can still prepare a bundle to import later.",

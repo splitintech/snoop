@@ -1,5 +1,7 @@
 import { join } from "node:path";
-import { lstat, readdir } from "node:fs/promises";
+import { selection as excerpt } from "./generators.js";
+import { randomUUID } from "node:crypto";
+import { lstat, readdir, mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import { digest, type Vault } from "@splitin/spiderman-core";
@@ -68,9 +70,10 @@ export function songTools(
   call: Call,
   status: (id: string) => Promise<Args>,
   apps: Tool[],
+  music: import("./music.js").Music,
   now = Date.now,
 ) {
-  const tools: Tool[] = [];
+  const tools: Tool[] = music.tools();
   const songsDir = roots.songs;
   function add<T extends z.ZodObject>(
     name: string,
@@ -335,6 +338,108 @@ export function songTools(
     },
     true,
     "port",
+  );
+  add(
+    "snoop_music_import",
+    "Copy a verified take or clip to the chosen bar in a fresh revision. Never overwrite a source.",
+    source.extend({
+      clip: excerpt,
+      sha256: Sha256,
+      bar: z.int().min(1).max(9999),
+      name: z.string().trim().min(1).max(100),
+    }),
+    "write",
+    async (q) => {
+      const base = (await current(q.songId, q.revision))!,
+        song = structuredClone(base.song);
+      if (song.meters.length !== 1) throw Error("Use a single-meter destination for bar alignment");
+      const meter = song.meters[0]!,
+        startTick = ((q.bar - 1) * song.ppq * meter.numerator * 4) / meter.denominator;
+      const clip = await music.clip(q.clip);
+      if (clip.sha256 !== q.sha256) throw Error("Clip changed. Review its waveform again.");
+      const id = "take-" + randomUUID(),
+        file = "audio/" + id + ".wav";
+      song.parts.push({
+        kind: "audio",
+        name: q.name,
+        id,
+        file,
+        startTick,
+        sha256: clip.sha256,
+        source: clip.provider + " " + q.clip.id,
+      });
+      song.lengthTicks = Math.max(
+        song.lengthTicks,
+        Math.ceil(secondsToTicks(song, tickToSeconds(song, startTick) + clip.seconds)),
+      );
+      return {
+        ...(await commit(SongSchema.parse(song), base, "Imported " + clip.provider, [{ path: file, data: clip.wav }])),
+        partId: id,
+        startTick,
+      };
+    },
+  );
+  add(
+    "snoop_music_to_garageband",
+    "Place one stereo revision part on two mono tracks of a new GarageBand copy. Requires an empty, matching 4/4 donor saved by the owner.",
+    source.extend({
+      partId: Slug,
+      donor: z.string().regex(/^donors\/[a-z0-9][a-z0-9 _-]{0,79}\.band$/i),
+      track: z.int().min(1).max(254),
+    }),
+    "write",
+    async (q) => {
+      const base = (await current(q.songId, q.revision))!,
+        s = base.song;
+      const part = s.parts.find((p) => p.id === q.partId);
+      if (
+        !part ||
+        part.kind !== "audio" ||
+        s.tempos.length !== 1 ||
+        s.meters.length !== 1 ||
+        s.meters[0]!.numerator !== 4 ||
+        s.meters[0]!.denominator !== 4 ||
+        part.startTick % (s.ppq * 4)
+      )
+        throw Error("Select a bar-aligned 4/4 audio part with constant tempo");
+      const info = z.object({
+        tempo: z.number(),
+        audio: z.array(
+          z.object({ bar: z.number(), beat: z.number(), track: z.number(), file: z.string(), seconds: z.number() }),
+        ),
+      });
+      const donor = info.parse(await call("gb_inspect_band_file", { path: q.donor }));
+      if (donor.tempo !== s.tempos[0]!.bpm || donor.audio.length)
+        throw Error("Choose an empty donor with matching tempo");
+      const data = await checkedBytes(base.dir, part.file, part.sha256);
+      const bar = part.startTick / (4 * s.ppq) + 1,
+        name = "take-" + randomUUID(),
+        track = q.track;
+      const folder = join(roots.garageband, "stems");
+      await mkdir(folder, { recursive: true });
+      await noLink(folder);
+      const wav = "stems/" + name + ".wav";
+      await writeFile(join(roots.garageband, wav), data, { flag: "wx", mode: 0o600 });
+      const filename = name + ".band",
+        args = { donor: q.donor, filename, audio: [{ wav, bar, track, pair: track + 1 }] };
+      await call("gb_build_band_file", { ...args, dry_run: true });
+      await recheck(base);
+      await checkedBytes(roots.garageband, wav, part.sha256);
+      await call("gb_build_band_file", { ...args, dry_run: false });
+      const path = "bands/" + filename,
+        result = info.parse(await call("gb_inspect_band_file", { path }));
+      if (
+        result.tempo !== donor.tempo ||
+        result.audio.length !== 2 ||
+        ![track, track + 1].every((t) =>
+          result.audio.some((p) => p.track === t && p.bar === bar && p.beat === 1 && p.file && p.seconds > 0),
+        )
+      )
+        throw Error("GarageBand placement readback failed. Inspect the new copy.");
+      await recheck(base);
+      return { path, placement: result.audio, verified: true };
+    },
+    true,
   );
   return tools;
 }

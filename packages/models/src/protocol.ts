@@ -5,6 +5,7 @@ export const presets = {
   "lm-studio": "http://127.0.0.1:1234/v1",
   ollama: "http://127.0.0.1:11434/v1",
   "llama.cpp": "http://127.0.0.1:8080/v1",
+  gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
   openai: "https://api.openai.com/v1",
   openrouter: "https://openrouter.ai/api/v1",
   anthropic: "https://api.anthropic.com/v1",
@@ -18,7 +19,7 @@ const modelId = z
   .max(256)
   .regex(/^[^\u0000-\u001f\u007f]+$/);
 export const destination = z.strictObject({
-  provider: z.enum(["lm-studio", "ollama", "llama.cpp", "openai", "openrouter", "anthropic", "custom"]),
+  provider: z.enum(["lm-studio", "ollama", "llama.cpp", "openai", "gemini", "openrouter", "anthropic", "custom"]),
   baseUrl: z.string().max(2048).optional(),
   protocol: z.enum(["openai", "anthropic"]).optional(),
 });
@@ -192,7 +193,7 @@ export function modelAdapter(target: Endpoint, apiKey?: string, request: typeof 
   target = endpoint(target);
   const isClaude = target.protocol === "anthropic";
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
-  if (!apiKey && ["openai", "anthropic", "openrouter"].includes(target.provider))
+  if (!apiKey && ["gemini", "openai", "anthropic", "openrouter"].includes(target.provider))
     throw new ModelError("An API key is required", "authentication");
   if (isClaude) headers["anthropic-version"] = "2023-06-01";
   if (apiKey) {

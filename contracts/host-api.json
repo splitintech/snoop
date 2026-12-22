@@ -782,6 +782,69 @@
           }
         }
       }
+    },
+    "/v1/music/settings": {
+      "post": {
+        "operationId": "configureMusicProvider",
+        "description": "Save or disconnect a music provider in the owner Keychain. Never return the credential.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "provider"
+                ],
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "ace-step",
+                      "lyria-4",
+                      "yue2",
+                      "heartmula",
+                      "diffrhythm2",
+                      "musicgen",
+                      "elevenlabs",
+                      "stable-audio",
+                      "suno",
+                      "udio"
+                    ]
+                  },
+                  "endpoint": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "apiKey": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "maxCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "requestCents": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "remove": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Public configuration summary or removal confirmation"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1131,6 +1194,7 @@
               "lm-studio",
               "ollama",
               "llama.cpp",
+              "gemini",
               "openai",
               "openrouter",
               "anthropic",
@@ -1168,6 +1232,7 @@
               "lm-studio",
               "ollama",
               "llama.cpp",
+              "gemini",
               "openai",
               "openrouter",
               "anthropic",
@@ -1219,6 +1284,7 @@
               "lm-studio",
               "ollama",
               "llama.cpp",
+              "gemini",
               "openai",
               "openrouter",
               "anthropic",

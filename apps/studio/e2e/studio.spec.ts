@@ -46,6 +46,8 @@ const test = base.extend<{ studio: Fixture }>({
       akai_detect_mpk: { found: false },
       akai_midi_ports: { inputs: ["Fixture MIDI"], musicalInputs:["Fixture MIDI"] },
       mpcbeats_status: { installed: false, running: false },
+      inmusic_verify_setup: {observed:{center:{installed:false,downloaded:true},mpc:{mpc3:false},instruments:[],ports:{music:true,daw:false}},steps:["Install Software Center."],pending:["Confirm activation."]},
+      akai_daw_profile:{setup:"Use the red DAW preset.",test:["knobs","pads"]},
       gb_launch: { launched: true },
       gb_delete_track: { removed: true },
       gb_uncertain: {},
@@ -278,4 +280,23 @@ test("a lost write response warns the owner and is never replayed", async ({ pag
   await click(page, "Refresh");
   await expect(page.getByRole("main")).toContainText("unknown outcome");
   expect(studio.calls.filter((x) => x === "gb_uncertain")).toHaveLength(1);
+});
+test("guided Akai setup and music review stay local until approval",async({page,studio})=>{
+ await click(page,"Akai");
+ await expect(page.getByText("Install Software Center.")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Open Software Center"})).toBeDisabled();
+ await page.getByLabel("Controller profile").selectOption("mpc3");
+ await expect(page.getByText("Use the red DAW preset.")).toBeVisible();
+ await click(page,"Music");
+ await expect(page.getByRole("heading",{name:"Music Studio"})).toBeVisible();
+ await page.getByLabel("Music engine").selectOption("udio");
+ await expect(page.getByText(/No public API/)).toBeVisible();
+ await page.getByLabel("Music engine").selectOption("ace-step");
+ await page.getByText("Connect ACE-Step 1.5").click();
+ await click(page,"Save settings");
+ await page.getByLabel("Describe the music").fill("A quiet piano");
+ await click(page,"Review generation");
+ await expect(page.getByRole("dialog")).toContainText("A quiet piano");
+ await expect(page.getByRole("dialog")).toContainText("127.0.0.1:8001");
+ expect(studio.errors).toEqual([]);
 });
