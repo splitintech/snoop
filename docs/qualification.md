@@ -276,3 +276,28 @@ Two sets of four disposable rehearsals completed. Each used a virtual MIDI sourc
 | Apple on-device | −65.26 dB | 3 | 0 |
 
 The three [live runs](release.md) require a physical device, actual applications, real client sessions and owner observations. The recorded rehearsals grant no live credit.
+
+## Studio preview on December 22, 2026
+
+The [local verification report](evidence/studio-qualification-2026-12-22.json) covers engineering commit `60af595`. The Apple Silicon image is an ad hoc preview. The [release gate](release.md) stays open with **zero of three live runs**. No software was installed, no account was activated and no API inference or external publication was performed in this check.
+
+| Area | Verified here | Still open |
+| --- | --- | --- |
+| Phases 0–2 | Four direct stdio probes, schema checks for 336 default and 349 total app operations. 277 core and 483 LMMS tests passed. | Hosted CI and GitHub delivery. Seven default skips cover the pinned GarageBand donor, interrupted render, four dependency tests and OGG encoding. The interrupted render passed separately in the six drills. |
+| Phase 3 | 97 default GarageBand tools. Tested stereo handoff, refusal of wrong bar and original integrity with a simulated adapter. | Terminal Accessibility was unavailable. Verify real app permissions, MPK selection, piano roll, meter, key, Audio Units, exports and restoration with an expendable project. |
+| Phase 4 | 64 Akai tools. One physical MPK mini IV exposed four USB inputs and five outputs. Software Center 1.41.0 was detected in Downloads. | No cue arrived in 90 seconds or the subsequent five-minute check across all four inputs. A silent window is inconclusive. Performance, sustain, physical transport and DIN remain unverified. The owner has no DIN cable. The installed Software Center, MPC 3 Beats and Studio Instrument Collection checks did not pass. |
+| Phase 5 | Verified refusal of three bad native renders. Two separate smoke comparisons then passed at about −72.18 dB. The guarded smoke export used one attempt. | The three longer series stopped at comparisons 25, 27 and 1. The 30-comparison requirement remains unmet. |
+| Phase 6 | Apple on-device inference executed a read-only tool. Temporary model credentials survived restarts and were removed. Music credentials were restored, redacted and removed. Provider protocol fixtures passed. | Gemini service, ACE-Step, Lyria, optional audio workers and remaining providers need real configuration and supervised checks. MCP Inspector is missing. |
+| Phase 7 | All 13 live LMMS bridge operations passed against an isolated project. A separate distribution review packet was generated. | Distribution review remains pending. The bridge stays outside the app. |
+| Phase 8 | Eight Studio browser tests and five Rust tests passed. The mounted DMG passed offline bundle, signature, scoped access and WebView checks with 358 host operations, including 22 host-specific operations. | Finder denied the default disk image layout step. The local packager produced the validated DMG without Finder automation. Developer ID signing, notarization and owner permissions remain open. |
+| Phase 9 | Six native drills were rerun for the same source fingerprint as the mounted preview. Earlier drill evidence was archived. | The notarized candidate, prerequisites, Apple, Gemini and Claude Code runs, screenshots and owner review are outstanding. |
+
+### Native audio findings
+
+The first series showed an exact one-frame advance of stem four. In the second series the same stem ran one frame early until frame 58,880. Both channels then lost 153 frames. Frame 59,033 repeated the next frame, and the rest matched the reference from frame 59,034 onward. Replaying both recordings reproduced these classifications. In the final series the very first mix failed reconstruction and the failed session report was retained. The historical synthetic fixtures continue to fail as expected.
+
+The detector never shifts a delivered file or changes the acceptance thresholds. The host can attempt one fresh render for a completed, measurable mismatch after verifying the inputs. A guarded retry cannot qualify a clean series. The observations establish the failure patterns. They do not establish an internal cause in LMMS.
+
+### Scope of later integrations
+
+The Akai workspace offers profile guidance and visible-preset search and recall. Profiles require individual hardware tests. The [music interface](music-studio.md) includes native request formats for ACE-Step, Lyria, ElevenLabs and Stable Audio. Four other engines require an owner-provided worker. Suno and Udio are handoffs. None of those music services received a live request during this check.

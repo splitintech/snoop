@@ -1,0 +1,418 @@
+{
+  "kind": "local-engineering-preview",
+  "date": "2026-12-22",
+  "preview": {
+    "kind": "rehearsal",
+    "version": "0.0.0",
+    "head": "60af5951c69f617700077ae0f256ed306ffee430",
+    "sourceSha256": "e13f94e079d4bec05bb4b4e926c1de9d3c58464a2db8a3b27d33ea31b36603cc",
+    "team": null,
+    "submissions": [],
+    "name": "Snoop_0.0.0_aarch64.dmg",
+    "sha256": "389ff1b3f7bd93c9092f55a72211c33a6cc8e69632770b9eb83dbb002bc99d94",
+    "check": {
+      "identifier": "com.splitin.snoop",
+      "sha256": "389ff1b3f7bd93c9092f55a72211c33a6cc8e69632770b9eb83dbb002bc99d94",
+      "sourceSha256": "e13f94e079d4bec05bb4b4e926c1de9d3c58464a2db8a3b27d33ea31b36603cc",
+      "scopeVerified": true,
+      "node": "v24.13.0",
+      "packages": 27,
+      "tools": 358,
+      "automation": [
+        "gb_move_piano_note",
+        "gb_insert_audio_unit",
+        "gb_audition_audio_unit",
+        "mpcbeats_import_bundle",
+        "mpcbeats_activate_mapping",
+        "mpcbeats_open_project",
+        "mpcbeats_verify_playback"
+      ],
+      "checks": {
+        "snoop_list_songs": "succeeded",
+        "lmms_environment": "succeeded",
+        "akai_detect_mpk": "succeeded",
+        "mpcbeats_status": "succeeded",
+        "akai_midi_ports": "succeeded",
+        "snoop_capabilities": "succeeded"
+      },
+      "signatureVerified": true,
+      "offlineBundleVerified": true,
+      "webviewReady": true,
+      "passiveAttribution": {
+        "accessibility": "unobserved",
+        "helperResponsible": "com.splitin.snoop",
+        "appleEvents": "com.splitin.snoop"
+      }
+    }
+  },
+  "suites": {
+    "core": {
+      "passed": 277,
+      "failed": 0,
+      "skipped": 2
+    },
+    "lmms": {
+      "passed": 483,
+      "failed": 0,
+      "skipped": 5
+    },
+    "studioBrowserPassed": 8,
+    "rustPassed": 5,
+    "nativeDrills": [
+      "stale-revision",
+      "duplicate-prompt",
+      "surprise-dialog",
+      "missing-patch",
+      "killed-render",
+      "unplugged-mpk"
+    ]
+  },
+  "stdio": [
+    {
+      "server": "garageband",
+      "tools": 97,
+      "tool": "gb_check_permissions",
+      "ok": true
+    },
+    {
+      "server": "akai",
+      "tools": 64,
+      "tool": "akai_detect_mpk",
+      "ok": true
+    },
+    {
+      "server": "lmms",
+      "tools": 175,
+      "tool": "lmms_environment",
+      "ok": true
+    },
+    {
+      "server": "snoop",
+      "tools": 68,
+      "tool": "snoop_list_songs",
+      "ok": true
+    }
+  ],
+  "vendor": {
+    "center": {
+      "installed": false,
+      "downloaded": true,
+      "running": false,
+      "conflict": false,
+      "version": "1.41.0"
+    },
+    "ports": {
+      "music": true,
+      "daw": true,
+      "plugin": true,
+      "controls": true,
+      "din": true
+    },
+    "au": 0,
+    "mpc3": false
+  },
+  "hardware": {
+    "deviceBacked": true,
+    "endpointCounts": [
+      [
+        "midi",
+        1,
+        1
+      ],
+      [
+        "daw",
+        1,
+        1
+      ],
+      [
+        "plugin",
+        1,
+        1
+      ],
+      [
+        "controls",
+        1,
+        1
+      ],
+      [
+        "din",
+        0,
+        1
+      ]
+    ],
+    "cueChecks": [
+      {
+        "seconds": 90,
+        "inputs": [
+          "midi"
+        ],
+        "noteOn": 0
+      },
+      {
+        "seconds": 300,
+        "inputs": [
+          "midi",
+          "daw",
+          "plugin",
+          "controls"
+        ],
+        "noteOn": 0,
+        "cc": 0,
+        "transport": 0
+      }
+    ],
+    "performanceVerified": false,
+    "transportVerified": false,
+    "dinVerified": false
+  },
+  "appleModel": {
+    "kind": "on-device",
+    "model": "apple-on-device",
+    "discovery": true,
+    "probe": "tools",
+    "read": "snoop_list_songs",
+    "state": "succeeded",
+    "stop": "answer"
+  },
+  "keychain": {
+    "kind": "disposable-keychain",
+    "hostRestarts": 2,
+    "authenticatedLoopback": true,
+    "removed": true
+  },
+  "musicKeychain": {
+    "syntheticCredential": true,
+    "redacted": true,
+    "restored": true,
+    "removed": true,
+    "apiRequests": 0
+  },
+  "bridge": {
+    "toolsPassed": 13,
+    "packetSha256": "13b528e23bb042ae212da9e964f3cd027f1ef89a5df1787f54606f29fe9430fd",
+    "review": "pending",
+    "bundled": false
+  },
+  "audio": {
+    "lmms": "1.3.0-alpha.2",
+    "cleanThirty": false,
+    "independentSeries": [
+      {
+        "verified": false,
+        "aligned": true,
+        "frames": 743226,
+        "residualDb": -44.98055935085931,
+        "issue": "residual",
+        "diagnostic": {
+          "silentStems": [],
+          "gaps": [],
+          "tolerance": 4,
+          "clipped": 0,
+          "peak": 198,
+          "peakFrame": 71226,
+          "channel": "left",
+          "firstFrame": 23228,
+          "lastFrame": 71226,
+          "mismatches": [
+            46632,
+            46618
+          ],
+          "longestRun": [
+            54,
+            54
+          ],
+          "localized": true
+        },
+        "comparison": [
+          {
+            "label": "stem-4",
+            "peak": 197,
+            "firstFrame": 23228,
+            "lastFrame": 71226,
+            "mismatches": [
+              46559,
+              46559
+            ]
+          }
+        ],
+        "series": 1,
+        "firstFailedComparison": 25
+      },
+      {
+        "verified": false,
+        "aligned": true,
+        "frames": 743226,
+        "residualDb": -42.82911575085205,
+        "issue": "source-dropout",
+        "diagnostic": {
+          "silentStems": [],
+          "gaps": [
+            {
+              "stem": 4,
+              "channel": "left",
+              "firstFrame": 58880,
+              "lastFrame": 59032,
+              "frames": 153
+            },
+            {
+              "stem": 4,
+              "channel": "right",
+              "firstFrame": 58880,
+              "lastFrame": 59032,
+              "frames": 153
+            }
+          ],
+          "tolerance": 4,
+          "clipped": 0,
+          "peak": 1720,
+          "peakFrame": 58928,
+          "channel": "right",
+          "firstFrame": 23228,
+          "lastFrame": 59033,
+          "mismatches": [
+            34790,
+            34779
+          ],
+          "longestRun": [
+            160,
+            160
+          ],
+          "localized": true
+        },
+        "comparison": [
+          {
+            "label": "stem-4",
+            "peak": 1719,
+            "firstFrame": 23228,
+            "lastFrame": 59033,
+            "mismatches": [
+              34736,
+              34736
+            ]
+          }
+        ],
+        "series": 2,
+        "firstFailedComparison": 27
+      },
+      {
+        "verified": false,
+        "aligned": true,
+        "frames": 743226,
+        "residualDb": -39.25912054110158,
+        "issue": "residual",
+        "diagnostic": {
+          "silentStems": [],
+          "gaps": [],
+          "tolerance": 4,
+          "clipped": 0,
+          "peak": 1721,
+          "peakFrame": 35364,
+          "channel": "left",
+          "firstFrame": 35328,
+          "lastFrame": 71226,
+          "mismatches": [
+            34894,
+            34877
+          ],
+          "longestRun": [
+            479,
+            479
+          ],
+          "localized": true
+        },
+        "comparison": [],
+        "series": 3,
+        "firstFailedComparison": 1
+      }
+    ],
+    "isolatedReplayComparisons": [
+      [
+        {
+          "label": "stem-4",
+          "peak": 1719,
+          "firstFrame": 23228,
+          "lastFrame": 59033,
+          "mismatches": [
+            34736,
+            34736
+          ],
+          "restart": {
+            "initialOffsetFrames": -1,
+            "firstSilentFrame": 58880,
+            "silentFrames": 153,
+            "realignedFrame": 59034,
+            "repeatedFrame": 59033,
+            "affected": "second"
+          }
+        }
+      ],
+      [
+        {
+          "label": "stem-4",
+          "peak": 197,
+          "firstFrame": 23228,
+          "lastFrame": 71226,
+          "mismatches": [
+            46559,
+            46559
+          ],
+          "offsetFrames": -1
+        }
+      ]
+    ],
+    "shortSmoke": {
+      "residualDb": [
+        -72.1774480483177,
+        -72.17745288886641
+      ],
+      "guardedAttempts": 1
+    }
+  },
+  "optional": [
+    {
+      "name": "groovebox",
+      "status": "blocked",
+      "requires": [
+        "LMMS_ATELIER_DSP"
+      ]
+    },
+    {
+      "name": "instruments",
+      "status": "blocked",
+      "requires": [
+        "LMMS_ATELIER_DSP"
+      ]
+    },
+    {
+      "name": "workshop",
+      "status": "blocked",
+      "requires": [
+        "LMMS_ATELIER_INSTRUMENTS"
+      ]
+    },
+    {
+      "name": "sampled",
+      "status": "blocked",
+      "requires": [
+        "SNOOP_ENABLE_LMMS_VST3=1 (explicit owner opt-in)",
+        "LMMS_VST3_PYTHON",
+        "LMMS_DECENT_SAMPLER_VST3",
+        "LMMS_SAMPLE_LIBRARIES with VSCO-2-CE",
+        "LMMS_PERSONA_LIVE_SAMPLED=1"
+      ]
+    },
+    {
+      "name": "MCP Inspector",
+      "status": "blocked",
+      "requires": [
+        "SNOOP_INSPECTOR_BIN or mcp-inspector on PATH"
+      ]
+    }
+  ],
+  "release": {
+    "state": "blocked",
+    "liveRuns": 0,
+    "ownerApproved": false,
+    "submitted": false
+  }
+}
