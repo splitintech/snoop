@@ -201,7 +201,7 @@ async function live(mode, image) {
       assert.ok(r.approved === i < 3 && r.waiting === r.approved, "Approval path changed");
       if (i === 0) assert.deepEqual(await identify(port), device, "MPK changed during capture");
       await proof.advance(operation, manifest);
-      receipts.push(r);
+      receipts.push({ ...r, controller });
       if (i === 1) {
         manual.before = await screenshot(term, "the new GarageBand piano roll before editing", r.completedAt);
         const after = Date.now();

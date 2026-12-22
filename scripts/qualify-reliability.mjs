@@ -1,4 +1,5 @@
 // Preserve all failed native sessions. Three fresh hosts, ten independent comparisons each.
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFile, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +15,8 @@ for (let i = 0; i < 3; i++) {
   execFileSync(process.execPath, ["scripts/qualify-host.mjs", "--record", path, "--repeat", "--rounds=10"], {
     stdio: ["ignore", "ignore", "inherit"],
   });
-  const { mixedAudio, lmms } = JSON.parse(await readFile(path, "utf8"));
+  const report = await readFile(path);
+  const { mixedAudio, lmms } = JSON.parse(report);
   assert.equal(mixedAudio.length, 10);
   for (const r of mixedAudio) {
     assert.ok(r.verified && r.aligned && r.residualDb !== null && r.residualDb <= -60 && r.diagnostic.peak <= 4);
@@ -23,6 +25,7 @@ for (let i = 0; i < 3; i++) {
   }
   sessions.push({
     lmms,
+    reportSha256: createHash("sha256").update(report).digest("hex"),
     comparisons: mixedAudio.length,
     worstDb: Math.max(...mixedAudio.map((r) => r.residualDb)),
     peak: Math.max(...mixedAudio.map((r) => r.diagnostic.peak)),

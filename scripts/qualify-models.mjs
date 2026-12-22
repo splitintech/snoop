@@ -22,7 +22,10 @@ if (values.local !== undefined && values.remote !== undefined) throw Error("Choo
 if (!!(values.local || values.remote) !== !!values.model) throw Error("Supply an endpoint and --model ID together.");
 let token;
 if (values.remote !== undefined) {
-  assert.ok(["openai", "anthropic"].includes(values.remote), "Only openai and anthropic presets are supported.");
+  assert.ok(
+    ["openai", "anthropic", "gemini"].includes(values.remote),
+    "Select the openai, anthropic or gemini preset.",
+  );
   token = process.env.SNOOP_TEST_API_KEY;
   assert.ok(token && process.stdin.isTTY, "A terminal and SNOOP_TEST_API_KEY are required.");
   const term = createInterface({ input: process.stdin, output: process.stdout });

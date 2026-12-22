@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { operations, modes, session } from "../apps/desktop/qualification.mjs";
 import { checkTake, seed, verifier } from "../scripts/phase9/artifacts.mjs";
+import { criteria, command } from "../scripts/phase9/criteria.mjs";
 import { drills, sha, validateSet, verifyReview } from "../scripts/phase9/gate.mjs";
 
 const source = sha("source"),
@@ -25,6 +26,27 @@ function sample() {
       passed: [...drills],
     },
   };
+  for (const check of criteria)
+    data[check] = {
+      kind: "qualification",
+      check,
+      passed: true,
+      sourceSha256: source,
+      dmgSha256: dmg,
+      at: at(2),
+      outputSha256: sha(check),
+      ...(check === "reliability"
+        ? {
+            sessions: [0, 1, 2].map((n) => ({
+              lmms: "1.3.0-alpha.2",
+              comparisons: 10,
+              worstDb: -66,
+              peak: 3,
+              reportSha256: sha("native" + n),
+            })),
+          }
+        : {}),
+    };
   for (const mode of modes) {
     const id = sha(mode).slice(0, 32);
     data[mode] = {
@@ -44,6 +66,7 @@ function sample() {
         actionId: sha(mode + i),
         inputDigest: sha("input" + i),
         origin: mode,
+        controller: { local: "apple-on-device", api: "gemini", mcp: "claude-code" }[mode],
         modelDigest: mode === "mcp" ? null : sha(mode),
         waiting: i < 3,
         approved: i < 3,
@@ -94,6 +117,18 @@ test("the release gate binds owner review to the exact three runs, dated ledger 
 });
 test("gate refuses absent, stale, repeated, out-of-order and simulated evidence", () => {
   for (const mutate of [
+    ...criteria.map((name) => (x) => delete x[name]),
+    (x) => x.reliability.sessions.pop(),
+    (x) => (x.reliability.sessions[0].worstDb = -59),
+    (x) => (x.reliability.sessions[0].comparisons = 9),
+    (x) => (x.reliability.sessions[0].peak = 5),
+    (x) => (x.reliability.sessions[0] = x.reliability.sessions[2]),
+    (x) => (x.sic.sourceSha256 = sha("stale")),
+    (x) => (x.inspector.dmgSha256 = sha("other")),
+    (x) => (x["ace-step"].passed = false),
+    (x) => (x["lyria-4"].check = "ace-step"),
+    (x) => (x.inmusic.at = at(121)),
+    (x) => (x.local.receipts[0].controller = "gemini"),
     (x) => delete x.local,
     (x) => (x.drills.native = false),
     (x) => x.drills.passed.pop(),
@@ -232,4 +267,22 @@ test("required tools cannot be left planned at group, command or Snoop level", a
   command.status = "implemented";
   parityMap.snoopTools[0].status = "planned";
   assert.throws(() => requiredTools(parityMap), /Unfinished tool/);
+});
+
+test("each release check invokes only the supervised path and binds its results to review", () => {
+  assert.throws(() => command("reliability", ["--rounds=1"]));
+  assert.throws(() => command("akai", []));
+  assert.throws(() => command("unknown", []));
+  assert.throws(() => command("inspector", ["--offline"]));
+  assert.deepEqual(command("akai", ["--return-port", "physical"]), [
+    "scripts/qualify-akai.mjs",
+    "--live",
+    "--din-usb",
+    "--return-port",
+    "physical",
+  ]);
+  const data = sample(),
+    before = validate(data);
+  data.sic.outputSha256 = sha("new result");
+  assert.notEqual(validate(data).evidenceSha256, before.evidenceSha256);
 });

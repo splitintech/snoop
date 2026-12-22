@@ -6,6 +6,7 @@ import { createInterface } from "node:readline/promises";
 import { z } from "zod";
 import { operations, modes } from "../../apps/desktop/qualification.mjs";
 import { checkSchemas } from "../check-schemas.mjs";
+import { criteria, criterion } from "./criteria.mjs";
 import { fingerprint } from "./source.mjs";
 
 export const drills = [
@@ -28,6 +29,7 @@ const record = z.strictObject({
   inputDigest: hash,
   operation: z.enum(operations),
   origin: z.enum(modes),
+  controller: z.enum(["apple-on-device", "gemini", "claude-code"]),
   modelDigest: hash.nullable(),
   waiting: z.boolean(),
   approved: z.boolean(),
@@ -106,6 +108,7 @@ export function validateRun(input, mode, source, now = Date.now()) {
   for (const [i, a] of r.receipts.entries()) {
     assert.equal(a.session, r.session);
     assert.equal(a.origin, mode);
+    assert.equal(a.controller, { local: "apple-on-device", api: "gemini", mcp: "claude-code" }[mode]);
     assert.equal(a.operation, operations[i]);
     assert.equal(a.waiting, i < 3);
     assert.equal(a.approved, i < 3);
@@ -162,10 +165,11 @@ export function validateSet(input, source, testHash, now = Date.now()) {
   );
   const dmgSha256 = runs[0].dmgSha256;
   for (const r of runs) assert.equal(r.dmgSha256, dmgSha256, "Multiple DMG builds");
+  const prerequisites = criteria.map((name) => criterion(input[name], name, source, dmgSha256, now));
   return {
     dmgSha256,
-    evidenceSha256: sha(JSON.stringify({ drills: d, runs })),
-    last: Math.max(...[d, ...runs].map((x) => Date.parse(x.at))),
+    evidenceSha256: sha(JSON.stringify({ drills: d, runs, prerequisites })),
+    last: Math.max(...[d, ...runs, ...prerequisites].map((x) => Date.parse(x.at))),
   };
 }
 export function verifyReview(set, raw, ledger, now = Date.now()) {
@@ -194,7 +198,7 @@ async function gate() {
   const read = async (name) => JSON.parse(await readFile(join(evidence, name + ".json"), "utf8"));
   const records = {},
     missing = [];
-  for (const name of ["drills", ...modes]) {
+  for (const name of ["drills", ...modes, ...criteria]) {
     try {
       records[name] = await read(name);
     } catch (e) {
@@ -207,11 +211,12 @@ async function gate() {
   if (process.argv[2] === "--review") {
     assert.ok(process.stdin.isTTY && process.argv[3], "Pass the reviewed DMG in an interactive terminal");
     assert.equal(sha(await readFile(process.argv[3])), set.dmgSha256);
+    console.table(criteria.map((name) => records[name]));
     console.table(modes.map((m) => ({ mode: m, session: records[m].session, ...records[m].measures })));
     const term = createInterface({ input: process.stdin, output: process.stdout });
     try {
       const answer = await term.question(
-        "After comparing all nine screenshots, private receipts, device, clients and playback with the records, type REVIEWED to confirm. ",
+        "After checking the qualification receipts and comparing all nine screenshots, private receipts, device, clients and playback with the records, type REVIEWED to confirm. ",
       );
       assert.equal(answer, "REVIEWED");
     } finally {

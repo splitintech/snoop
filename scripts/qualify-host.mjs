@@ -25,7 +25,7 @@ const env = {
   SNOOP_STATE_DIR: join(root, "state"),
 };
 const sha = (data) => createHash("sha256").update(data).digest("hex");
-const report = { node: process.version, platform: process.platform, arch: process.arch, checks: [] };
+const report = { session:randomBytes(16).toString("hex"), node: process.version, platform: process.platform, arch: process.arch, checks: [] };
 const record = process.argv[2] === "--record" ? process.argv[3] : undefined;
 async function qualify(d) {
   async function run(name, args = {}) {
