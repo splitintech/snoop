@@ -1056,8 +1056,7 @@ pre {
   }
 }
 
-.labgrid,.fields,.portrow{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.labgrid{align-items:start}
+.fields{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .module,.lab form,.lab label{display:grid;gap:15px;min-width:0}
 .module{border-radius:16px;border:1px solid var(--line);background:var(--muted);padding:22px}
 .lab label{gap:7px;font-weight:560}
@@ -1068,12 +1067,3 @@ pre {
 .lab .fields{grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:8px}
 .lab summary{cursor:pointer;display:flex;align-items:center;gap:8px;color:var(--green)}
 .lab details[open]>summary{margin-bottom:12px}
-.lab .gear{border-bottom:1px solid var(--line);padding-bottom:12px}
-.lab .take{width:100%;justify-content:space-between;text-align:left}
-.lab .take.chosen{border-color:var(--green)}
-.lab .wave{display:flex;gap:1px;align-items:center;height:86px;padding:12px 0}
-.lab .wave i{flex:1;background:var(--green);border-radius:2px}
-.emptytake{display:grid;justify-items:center;text-align:center;padding:38px 10px;gap:14px}
-.emptytake svg.lucide{height:42px;width:42px;color:var(--green)}
-.portrow{gap:6px;font-family:var(--mono);font-size:12px;color:var(--dim)}
-@media(max-width:990px){.labgrid{grid-template-columns:minmax(0,1fr)}}

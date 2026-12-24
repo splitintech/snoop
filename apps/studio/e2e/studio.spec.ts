@@ -8,6 +8,7 @@ import { createHost, serveLocal, type Tool } from "@snoop/host";
 const fixtureUrl = new URL("../../../tests/fixtures/model-api.mjs", import.meta.url);
 type Fixture = {
   stalePreview?: boolean;
+  takes?: unknown[];
   chatMessages: string[];
   selections: number;
   patchPages: number[];
@@ -74,7 +75,7 @@ const test = base.extend<{ studio: Fixture }>({
       gb_set_sound: {},
       gb_list_plugins: { total: 1, items: [unit] },
       akai_studio_instruments: { matches: [unit], candidates: [unit] },
-      sic_search_presets: { window: "Keys", current: "Original", totalVisible: 1, presets: [{ name: "Stage Piano" }] },
+      sic_search_presets: { window: "Keys", current: "Original", totalVisible: 1, presets: [{ name: "Stage Piano", reasons: ["Piano"], score: 1 }] },
       sic_load_preset: {},
       lmms_list_instruments: {
         nativePlugins: [{ id: "kicker", family: "Kick drum synthesis" }],
@@ -214,6 +215,12 @@ const test = base.extend<{ studio: Fixture }>({
           if (cmd === "studio_ready") return;
           if (cmd !== "host_request" || !args.path.startsWith("/v1/")) throw new Error("Unexpected IPC");
           if (args.path==="/v1/chat") s.chatMessages.push((args.body as {message:string}).message);
+          if (s.takes && args.path === "/v1/call") {
+            const name = (args.body as { name: string }).name;
+            if (name === "snoop_music_history") return { state: "succeeded", result: s.takes };
+            if (name === "snoop_music_select_clip")
+              return { state: "succeeded", result: { seconds: 20, sha256: "0".repeat(64), peaks: [0.1, 0.9] } };
+          }
           const res = await fetch(server.url + args.path, {
             method: args.method,
             headers: { authorization: "Bearer " + server.ownerToken, "content-type": "application/json" },
@@ -436,6 +443,103 @@ test("a lost write response warns the owner and is never replayed", async ({ pag
   await expect(page.getByRole("main")).toContainText("unknown outcome");
   expect(studio.calls.filter((x) => x === "gb_uncertain")).toHaveLength(1);
 });
+async function checkCards(page: Page, stacked: boolean) {
+  await page.evaluate(() => document.fonts.ready);
+  const grid = page.locator(".workspace");
+  const result = await grid.evaluate((root) => {
+    const modules = [...root.querySelectorAll(".module")];
+    const overflow = [root, ...modules]
+      .filter((el) => el.scrollWidth > el.clientWidth + 1)
+      .map((el) => el.className);
+    const cards = modules.map((el) => el.getBoundingClientRect());
+    const [first, second] = cards;
+    if (!first || !second) throw new Error("Expected two workspace cards");
+    const overlaps = cards.some((rect, i) =>
+      cards
+        .slice(i + 1)
+        .some(
+          (other) =>
+            rect.left < other.right &&
+            rect.right > other.left &&
+            rect.top < other.bottom &&
+            rect.bottom > other.top,
+        ),
+    );
+    return {
+      overflow,
+      overlaps,
+      stacked: second.top >= first.bottom,
+      aligned: first.top === second.top,
+      sameLeft: first.left === second.left,
+    };
+  });
+  expect(result).toEqual({ overflow: [], overlaps: false, stacked, aligned: !stacked, sameLeft: stacked });
+}
+
+test("Music and Akai cards align, stack and keep setup and favorites accessible", async ({ page, studio }) => {
+  await click(page, "Music");
+  await expect(page.getByRole("heading", { name: "No takes yet" })).toBeVisible();
+  await checkCards(page, false);
+  await expect(page.getByRole("button", { name: "Review generation" })).toBeInViewport({ ratio: 1 });
+  await screen(page, "music-cards");
+  await click(page, "Favorites");
+  await expect(page.getByRole("heading", { name: "No favorites yet" })).toBeVisible();
+  await click(page, "Show all");
+  await click(page, "Check all usage");
+  await expect(page.locator(".usageCard [role=status]")).toContainText("0 requests");
+  await page.setViewportSize({ width: 830, height: 610 });
+  await page.getByText("Connect ACE-Step 1.5").press("Enter");
+  await expect(page.getByLabel("Local worker or private GPU origin")).toBeVisible();
+  await checkCards(page, true);
+  await screen(page, "music-compact");
+  await click(page, "Akai");
+  await expect(page.locator(".controllerCard")).toContainText("Partial connection");
+  await expect(page.locator(".controllerCard")).toContainText("Optional");
+  await checkCards(page, true);
+  await page.getByText("Owner checks", { exact: true }).press("Enter");
+  await expect(page.getByText("Confirm activation.")).toBeVisible();
+  await screen(page, "akai-compact");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByText("Owner checks", { exact: true }).click();
+  await checkCards(page, false);
+  await screen(page, "akai-cards");
+  await page.getByLabel("Sound, genre or track role").fill("Stage");
+  await page.getByLabel("Sound, genre or track role").press("Enter");
+  await expect(page.getByRole("button", { name: "Stage Piano" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Audition", exact: true })).toBeDisabled();
+  await click(page, "Refresh preset index");
+  await expect(page.getByRole("button", { name: "Save current to A" })).toBeEnabled();
+  await checkCards(page, false);
+  expect(studio.writes).toEqual([]);
+});
+
+test("Music keeps the queue visible when filtering and shows the selected take editor", async ({
+  page,
+  studio,
+}) => {
+  studio.takes = [
+    { id: "running", state: "running", stage: "Processing", percent: 42 },
+    { id: "queued", state: "queued", position: 1 },
+    { id: "ready", state: "complete", seconds: 31.5 },
+    { id: "saved", state: "complete", seconds: 20, favorite: true },
+  ].map((j) => ({ provider: "ace-step", costLimitCents: 0, created: 1700000000000, ...j }));
+  await click(page, "Music");
+  await expect(page.locator(".queueSummary")).toContainText("Queue 2/10");
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "42");
+  await expect(page.locator(".takeList .take")).toHaveCount(4);
+  await click(page, "Favorites");
+  await expect(page.locator(".takeList .take")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Stop processing" })).toHaveCount(2);
+  await page.locator(".takeList .take").last().click();
+  await expect(page.getByRole("button", { name: "Remove favorite" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preview up to 30s" })).toBeEnabled();
+  await checkCards(page, false);
+  await page.setViewportSize({ width: 830, height: 610 });
+  await checkCards(page, true);
+  await screen(page, "music-queue");
+  expect(studio.writes).toEqual([]);
+});
+
 test("guided Akai setup and music review stay local until approval",async({page,studio})=>{
  await click(page,"Akai");
  await expect(page.getByText("Install Software Center.")).toBeVisible();

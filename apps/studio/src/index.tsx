@@ -50,6 +50,7 @@ import { SessionPage } from "./Sessions";
 import { MusicPage, SetupPage } from "./Workspaces";
 import { ModelPanel } from "./Models";
 import "./style.css";
+import "./workspaces.css";
 import { InstrumentBrowser } from "./InstrumentBrowser";
 import { InstrumentIcon } from "./InstrumentIcon";
 import { requestSoundChange, soundContext, type Sound } from "./instrumentCatalog";

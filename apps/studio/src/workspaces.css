@@ -1,0 +1,596 @@
+/* Music and Akai share a desk width. Respond to the space left by the sidebar. */
+.workspace.page {
+  container-type: inline-size;
+  --space: 16px;
+  --soft: #adb2b8;
+  flex: 1;
+  gap: var(--space);
+  padding: 34px max(32px, calc((100% - 1080px) / 2)) 38px;
+  overflow-wrap: anywhere;
+  color-scheme: dark;
+}
+.workspaceTop {
+  margin-bottom: 6px;
+  min-height: 42px;
+  flex-wrap: wrap;
+}
+.workspaceTop .songSelection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--soft);
+  min-width: 0;
+}
+.workspaceTop h1 {
+  min-width: 0;
+}
+.workspaceTop button {
+  background: #1c1e20;
+}
+.musicGrid,
+.akaiGrid,
+.comparisonGrid,
+.slotPair,
+.musicResults {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space);
+}
+.workspace .module {
+  --ink: var(--green);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 21px 22px;
+  border: 1px solid #303235;
+  border-radius: 16px;
+  background: #181a1c;
+  min-width: 0;
+}
+.workspace .module > * {
+  min-width: 0;
+}
+.workspace .cardTitle,
+.workspace .cardTitle h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+.workspace .cardTitle {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 1px;
+}
+.workspace .cardTitle h2 {
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.workspace .cardTitle h2 svg {
+  color: var(--ink);
+  width: 21px;
+  height: 21px;
+}
+.workspace .cardTag,
+.providerName {
+  font-size: 12.5px;
+  color: #c3c7cc;
+  font-weight: 550;
+}
+.workspace .cardTag {
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: #25282b;
+}
+.workspace .engineMode::first-letter {
+  text-transform: uppercase;
+}
+.workspace .cardTag.good {
+  background: #263121;
+}
+.workspace .good {
+  color: var(--green);
+}
+.workspace p {
+  color: var(--soft);
+  font-size: 13.5px;
+}
+.workspace form,
+.manualHandoff,
+.ranking,
+.slotControls,
+.takeList,
+.compareSlot {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+}
+.workspace .fields {
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(112px, 100%), 1fr));
+  align-items: end;
+}
+.workspace .fields > button {
+  align-self: stretch;
+}
+.workspace label,
+.workspace summary {
+  font-size: 13px;
+}
+.workspace .inline {
+  flex-wrap: nowrap;
+  line-height: 1.45;
+  font-weight: 460;
+}
+.workspace :is(input:not([type="checkbox"]), select, textarea) {
+  appearance: none;
+  font-size: 14px;
+  line-height: 20px;
+  min-height: 40px;
+  background-color: #111315;
+  color: #ebedec;
+  border: 1px solid #383c40;
+  padding: 9px 12px;
+  border-radius: 9px;
+  transition: border-color 0.16s;
+}
+.workspace input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.workspace :is(textarea, input)::placeholder {
+  color: #9299a2;
+}
+.workspace :is(input, textarea, select):hover {
+  border-color: #565c60;
+}
+.workspace :is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.workspace.lab select {
+  background: #111315
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath stroke='%23c2c8ce' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
+    right 12px center no-repeat;
+  padding-right: 38px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.workspace textarea {
+  field-sizing: fixed;
+  max-height: 340px;
+  resize: vertical;
+  min-height: 60px;
+}
+.workspace textarea[name="prompt"] {
+  min-height: 80px;
+}
+.workspace summary {
+  justify-content: flex-start;
+  padding: 5px 0;
+  min-height: 32px;
+}
+.workspace summary svg:not(.disclosureArrow) {
+  transform: none;
+}
+.workspace .disclosureArrow {
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  color: var(--dim);
+}
+.workspace summary:hover .disclosureArrow {
+  color: var(--green);
+}
+.workspace .module button {
+  min-height: 39px;
+  font-size: 13.5px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.workspace .module button:disabled {
+  opacity: 0.68;
+}
+
+/* Music Studio */
+.musicGrid {
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+}
+.generateCard {
+  align-self: start;
+}
+.generateCard .gear {
+  margin-top: -8px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.generateCard .gear form {
+  padding: 1px 0 8px;
+}
+.workspace .module .generateAction,
+.workspace .usageCard > button {
+  min-height: 42px;
+}
+.musicResults {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+}
+.musicGrid:has(.gear[open]) .musicResults:has(.emptyTakes) {
+  align-self: start;
+}
+.workspace .takesCard {
+  --ink: #c6adff;
+}
+.takesCard button.favoriteFilter {
+  min-height: 32px;
+  padding: 6px 10px;
+  font-size: 13px;
+  gap: 6px;
+}
+.favoriteFilter svg.lucide {
+  height: 15px;
+  width: 15px;
+}
+.favoriteFilter[aria-pressed="true"] svg {
+  fill: #ffda88;
+  color: #ffda88;
+}
+.queueSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: #c9cccf;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.queueSummary > span:last-child {
+  margin-left: auto;
+  color: var(--dim);
+}
+.queueSlots {
+  display: flex;
+  gap: 3px;
+}
+.queueSlots i {
+  background: #3c4044;
+  width: 4px;
+  height: 11px;
+  border-radius: 1px;
+}
+.queueSlots .filled {
+  background: var(--ink);
+}
+.emptyTakes {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  flex: 1;
+  gap: 6px;
+  min-height: 206px;
+  text-align: center;
+  padding-bottom: 12px;
+}
+.emptyTakes p {
+  max-width: 32ch;
+}
+.emptyReel {
+  width: min(100%, 275px);
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.takeList {
+  max-height: 320px;
+  overflow: auto;
+  padding: 5px;
+  margin: -5px;
+  gap: 9px;
+}
+.takeList > div {
+  display: grid;
+  gap: 7px;
+}
+.takeList .take {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+.takeList .take > span:last-child {
+  text-align: right;
+}
+.take[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: #282432;
+}
+.takeList progress {
+  accent-color: var(--ink);
+  width: 100%;
+}
+.workspace .wave {
+  display: flex;
+  gap: 1px;
+  align-items: center;
+  height: 86px;
+  padding-block: 12px;
+  overflow: hidden;
+}
+.workspace .wave i {
+  flex: 1;
+  background: var(--green);
+  border-radius: 2px;
+}
+.workspace .usageCard {
+  --ink: #70dcd4;
+}
+.usageFigures {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.usageFigures > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+}
+.usageFigures > div + div {
+  padding-left: 16px;
+  border-left: 1px solid #32363a;
+}
+.usageFigures dt {
+  font-size: 12.5px;
+  color: var(--soft);
+}
+.usageFigures dd {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 610;
+  font-variant-numeric: tabular-nums;
+}
+
+/* MPK setup and sound selection */
+.akaiGrid:has(.setupGuides details[open]) .controllerCard {
+  align-self: start;
+}
+.workspace .controllerCard {
+  background: linear-gradient(125deg, #20251f60, transparent 70%), #181a1c;
+}
+.hardwareBody {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  align-items: center;
+  gap: 19px;
+}
+.controllerArt {
+  color: var(--green);
+  width: 100%;
+  max-width: 230px;
+  justify-self: center;
+}
+.portList > div,
+.softwareItem,
+.portList span,
+.softwareItem > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  min-height: 34px;
+}
+.portList > div > svg,
+.softwareItem > svg {
+  color: var(--dim);
+  width: 16px;
+  height: 16px;
+}
+.portList span,
+.softwareItem > span:last-child {
+  margin-left: auto;
+  gap: 5px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.portList span svg,
+.softwareItem span svg {
+  height: 13px;
+  width: 13px;
+}
+.portList span svg.lucide-circle {
+  height: 7px;
+  width: 7px;
+}
+.portList .good,
+.softwareItem .good {
+  color: var(--green);
+}
+.softwareItem > span.needsSetup {
+  color: #f2c68a;
+}
+.workspace .softwareCard {
+  --ink: #70dcd4;
+  gap: 10px;
+}
+.softwareItem {
+  min-height: 36px;
+  gap: 9px;
+}
+.softwareItem + .softwareItem {
+  border-top: 1px solid var(--line);
+}
+.softwareItem > span:last-child {
+  flex-shrink: 0;
+}
+.softwareItem span small {
+  display: inline;
+  margin-left: 3px;
+}
+.workspace .cardHint {
+  font-size: 12.5px;
+}
+.controllerCard .cardHint {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.softwareCard > button {
+  margin-top: auto;
+}
+.setupGuides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 24px;
+}
+.setupGuides details[open] {
+  width: 100%;
+}
+.setupGuides :is(ul, ol) {
+  padding-left: 20px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--soft);
+}
+.setupGuides li + li {
+  margin-top: 8px;
+}
+.workspace .mappingCard {
+  --ink: #ffa488;
+}
+.akaiGrid:has(.soundCard h3) .mappingCard {
+  align-self: start;
+}
+.permissionsLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+.permissionsLine span:not(:last-child)::after {
+  content: "·";
+  margin-left: 9px;
+}
+.workspace .soundCard {
+  --ink: #c6adff;
+}
+.workspace .soundCard form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.workspace .soundCard form > button,
+.workspace .mappingCard > button {
+  margin-top: auto;
+}
+.compareCard,
+.checkingDevices {
+  grid-column: 1 / -1;
+}
+.comparisonGrid {
+  gap: 24px;
+}
+.slotControls {
+  border-left: 1px solid var(--line);
+  padding-left: 24px;
+}
+.compareSlot {
+  background: #121416;
+  border: 1px solid #303235;
+  padding: 14px;
+  gap: 9px;
+  border-radius: 11px;
+}
+.compareSlot strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+@container (max-width: 935px) {
+  .workspace .module {
+    padding: 17px;
+  }
+  .hardwareBody {
+    grid-template-columns: minmax(0, 1fr) 206px;
+    gap: 12px;
+  }
+  .usageFigures > div + div {
+    padding-left: 8px;
+  }
+  .usageFigures dt {
+    font-size: 12px;
+  }
+  .workspace .fields {
+    gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(min(94px, 100%), 1fr));
+  }
+}
+@container (max-width: 755px) {
+  .musicGrid,
+  .akaiGrid,
+  .comparisonGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspaceTop {
+    margin-bottom: 0;
+  }
+  .hardwareBody {
+    grid-template-columns: 1fr 1.2fr;
+  }
+  .slotControls {
+    border: none;
+    border-top: 1px solid var(--line);
+    padding: 18px 0 0;
+  }
+}
+@container (max-width: 480px) {
+  .workspaceTop h1 {
+    font-size: 25px;
+  }
+  .workspace .slotPair,
+  .hardwareBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .controllerArt {
+    max-width: 160px;
+  }
+  .softwareItem {
+    flex-wrap: wrap;
+  }
+  .usageFigures {
+    gap: 8px;
+  }
+  .usageFigures dd {
+    font-size: 17px;
+  }
+}
+@media (max-height: 870px) {
+  .workspace.page {
+    padding-block: 24px;
+  }
+  .workspaceTop {
+    margin-bottom: 2px;
+  }
+  .workspace .generateCard,
+  .generateCard form {
+    gap: 12px;
+  }
+}
+@media (max-width: 980px), (max-height: 775px) {
+  .workspace.page {
+    padding: 20px max(20px, calc((100% - 1080px) / 2)) 24px;
+    --space: 14px;
+  }
+}

@@ -1,7 +1,32 @@
 import { Instruments } from "./Instruments";
 import { useEffect, useState } from "react";
-import { AudioLines, CheckCircle2, Settings2, Play, RefreshCw, Star } from "lucide-react";
-import { call, explain, pending, read, reference, request, result, type Action, type Args, type Revision } from "./api";
+import {
+  AudioLines,
+  ChartColumn,
+  Headphones,
+  ListMusic,
+  Music2,
+  Piano,
+  Settings2,
+  Play,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Star,
+} from "lucide-react";
+import { CardTitle, Disclosure, Reel, SetupCards, type Setup } from "./WorkspaceCards";
+import {
+  call,
+  explain,
+  pending,
+  read,
+  reference,
+  request,
+  result,
+  type Action,
+  type Args,
+  type Revision,
+} from "./api";
 import { ErrorLine } from "./Elements";
 
 export type Props = { revision?: Revision; review: (id: string) => void; record: (a: Action) => void };
@@ -118,9 +143,9 @@ function GenerationSettings({ cap, reload }: { cap: Cap; reload: () => Promise<v
   }
   return (
     <details className="gear">
-      <summary>
-        <Settings2 /> {cap.configured ? "Provider settings" : "Connect " + names[cap.provider]}
-      </summary>
+      <Disclosure>
+        <Settings2 aria-hidden /> {cap.configured ? "Provider settings" : "Connect " + names[cap.provider]}
+      </Disclosure>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -129,8 +154,8 @@ function GenerationSettings({ cap, reload }: { cap: Cap; reload: () => Promise<v
       >
         {remote ? (
           <p>
-            {cap.destination} · Each submission requires review. Set a conservative upper estimate in cents. Apply a
-            hard spending limit at the provider.
+            {cap.destination} · Each submission requires review. Set a conservative upper estimate in cents. Apply
+            a hard spending limit at the provider.
           </p>
         ) : (
           <label>
@@ -165,7 +190,9 @@ function GenerationSettings({ cap, reload }: { cap: Cap; reload: () => Promise<v
           I checked the provider terms, account, hardware and output rights for this use.
         </label>
         {!remote && (
-          <small>For a metered GPU, set a nonzero estimate and ceiling. Use zero only for an unmetered worker.</small>
+          <small>
+            For a metered GPU, set a nonzero estimate and ceiling. Use zero only for an unmetered worker.
+          </small>
         )}
         <div className="fields">
           <label>
@@ -234,13 +261,14 @@ export function MusicPage(props: Props) {
       uncertain: number;
     }>();
   const queue = jobs.filter((job) => ["running", "queued"].includes(job.state));
+  const visibleJobs = showSaved ? jobs.filter((j) => j.favorite || queue.includes(j)) : jobs;
   const usage = jobs.filter((job) => job.provider === provider);
   const uncertain = usage.filter(
     (j) => j.state === "unknown_outcome" || j.state === "submitted" || j.state === "cancelled",
   );
   const other = jobs.find((job) => job.id === compareId && job.id !== id && job.state === "complete");
   const cap = caps.find((c) => c.provider === provider),
-    active = jobs.find((j) => j.id === id);
+    active = visibleJobs.find((j) => j.id === id);
   const reload = async () => setCaps(await read<Cap[]>("snoop_music_providers"));
   useEffect(() => {
     void reload().catch((e) => fail(explain(e)));
@@ -340,18 +368,20 @@ export function MusicPage(props: Props) {
     );
   }
   return (
-    <section className="page lab">
-      <div className="heading">
+    <section className="page lab workspace musicWorkspace">
+      <div className="heading workspaceTop">
         <h1>Music Studio</h1>
-        <span>{revision ? revision.song.title + " · v" + revision.revision : "No song selected"}</span>
+        <span className="songSelection">
+          <Music2 aria-hidden />
+          {revision ? revision.song.title + " · v" + revision.revision : "No song selected"}
+        </span>
       </div>
       <ErrorLine message={error} />
-      <div className="labgrid">
-        <div className="module">
-          <div className="heading">
-            <h2>Generate</h2>
-            <small>{cap?.mode}</small>
-          </div>
+      <div className="musicGrid">
+        <section className="module generateCard">
+          <CardTitle icon={AudioLines} title="Generate">
+            {cap && <span className="cardTag engineMode">{cap.handoff ? "Manual" : cap.mode}</span>}
+          </CardTitle>
           <label>
             Music engine
             <select
@@ -370,7 +400,7 @@ export function MusicPage(props: Props) {
           </label>
           {cap &&
             (cap.handoff ? (
-              <div>
+              <div className="manualHandoff">
                 <p>{cap.handoff}</p>
                 <p>
                   Visit <code>{cap.destination}</code> yourself. Confirm your account and rights, then review the
@@ -389,8 +419,8 @@ export function MusicPage(props: Props) {
               <>
                 {cap.connector && (
                   <p>
-                    Use an authorized Suno access token for <code>{cap.connector}</code>. Check the connection, then
-                    select the approved tool in provider settings. A submission may use credits.
+                    Use an authorized Suno access token for <code>{cap.connector}</code>. Check the connection,
+                    then select the approved tool in provider settings. A submission may use credits.
                   </p>
                 )}
                 <GenerationSettings key={provider} cap={cap} reload={reload} />
@@ -400,7 +430,9 @@ export function MusicPage(props: Props) {
                       <button
                         disabled={busy}
                         onClick={() =>
-                          void perform(() => propose("snoop_music_check", { provider, destination: cap.destination }))
+                          void perform(() =>
+                            propose("snoop_music_check", { provider, destination: cap.destination }),
+                          )
                         }
                       >
                         Check connection
@@ -411,7 +443,10 @@ export function MusicPage(props: Props) {
                     </div>
                     <small>
                       {cap.check
-                        ? "Verified " + cap.check.scope + " · " + new Date(cap.check.checkedAt).toLocaleTimeString()
+                        ? "Verified " +
+                          cap.check.scope +
+                          " · " +
+                          new Date(cap.check.checkedAt).toLocaleTimeString()
                         : "Connection unverified. Refresh status after approval."}
                     </small>
                     {cap.check?.runtime && (
@@ -440,24 +475,29 @@ export function MusicPage(props: Props) {
                       name="prompt"
                       required
                       maxLength={2000}
-                      rows={4}
+                      rows={3}
                       placeholder="Warm electric piano, broken drum groove and a quiet bridge"
                     />
                   </label>
                   <div className="fields">
                     <label>
                       Genre
-                      <input name="genre" maxLength={100} />
+                      <input name="genre" placeholder="e.g. Jazz" maxLength={100} />
                     </label>
                     <label>
                       Mood
-                      <input name="mood" maxLength={100} />
+                      <input name="mood" placeholder="e.g. Relaxed" maxLength={100} />
                     </label>
                   </div>
                   {cap.lyrics && (
                     <label>
                       Lyrics · optional
-                      <textarea name="lyrics" maxLength={2000} rows={3} placeholder="Leave blank for an instrumental" />
+                      <textarea
+                        name="lyrics"
+                        maxLength={2000}
+                        rows={2}
+                        placeholder="Leave blank for an instrumental"
+                      />
                     </label>
                   )}
                   <div className="fields">
@@ -475,7 +515,14 @@ export function MusicPage(props: Props) {
                     </label>
                     <label>
                       BPM
-                      <input name="bpm" type="number" min={30} max={300} defaultValue={revision?.song.tempos[0]?.bpm} />
+                      <input
+                        name="bpm"
+                        placeholder="Auto"
+                        type="number"
+                        min={30}
+                        max={300}
+                        defaultValue={revision?.song.tempos[0]?.bpm}
+                      />
                     </label>
                     <label>
                       Key
@@ -545,195 +592,239 @@ export function MusicPage(props: Props) {
                         (!cap.verified || !cap.reviewedTerms)) ||
                       (!!cap.connector && (!cap.sunoTool || !cap.check?.tools?.includes(cap.sunoTool)))
                     }
-                    className="primary"
+                    className="primary generateAction"
                   >
-                    <AudioLines />
+                    <AudioLines aria-hidden />
                     Review generation
                   </button>
                 </form>
               </>
             ))}
-        </div>
-        <div className="module">
-          <div className="heading">
-            <h2>Takes</h2>
-            <button aria-pressed={showSaved} onClick={() => savedOnly(!showSaved)}>
-              <Star /> {showSaved ? "Show all" : "Favorites"}
-            </button>
-          </div>
-          <small>Queue {queue.length}/10 · One job at a time</small>
-          <small>
-            {names[provider]} · {usage.length} recent requests ·{" "}
-            {usage.reduce((n, j) => n + (j.estimatedCents ?? j.costLimitCents), 0)}¢ estimated ·{" "}
-            {usage.reduce((n, j) => n + (j.seconds ?? 0), 0).toFixed(1)}s retained
-          </small>
-          <small>Estimates include cancellations and unknown outcomes. Confirm billing with the provider.</small>
-          <button
-            disabled={busy}
-            onClick={() => void perform(async () => setBilling(await read("snoop_music_usage", { provider })))}
-          >
-            Check all {names[provider]} usage
-          </button>
-          {billing?.provider === provider && (
-            <small>
-              {billing.requests} requests · {billing.estimatedCents}¢ estimated · {billing.retainedSeconds.toFixed(1)}s
-              · {billing.uncertain} uncertain
-              {billing.reportedCents !== null &&
-                " · " + billing.reportedCents + "¢ reported for " + billing.reportedRequests + " requests"}
-              {!!billing.tokens && " · " + billing.tokens + " tokens"}
-              {!!billing.characterCredits && " · " + billing.characterCredits + " character credits"}
-            </small>
-          )}
-          {!jobs.length && (
-            <div className="emptytake">
-              <AudioLines />
-              <p>Completed takes and active jobs appear here. Select a take to listen or trim it.</p>
-            </div>
-          )}
-          {jobs
-            .filter((j) => !showSaved || j.favorite || ["queued", "running"].includes(j.state))
-            .map((j) => (
-              <div key={j.id}>
-                <button
-                  className={"take " + (j.id === id ? "chosen" : "")}
-                  onClick={() => {
-                    select(j.id);
-                    from("0");
-                    to("");
-                    share(false);
-                  }}
-                >
-                  <span>
-                    {j.favorite ? "★ " : ""}
-                    {names[j.provider]}
-                    <small>{new Date(j.created).toLocaleString()}</small>
-                  </span>
-                  <span>
-                    {j.seconds ? j.seconds.toFixed(1) + "s" : j.state}
-                    {j.costLimitCents > 0 && <small>≤ {j.costLimitCents}¢</small>}
-                  </span>
-                </button>
-                {j.state === "running" && (
-                  <div>
-                    <small>{j.stage ?? "Starting"}</small>
-                    <progress aria-label="Generation progress" max={100} value={j.percent} />
-                  </div>
-                )}
-                {j.state === "queued" && <small>Position {j.position}</small>}
-                {(j.state === "running" || j.state === "queued") && (
-                  <button
-                    disabled={busy}
-                    onClick={() => void perform(() => propose("snoop_music_cancel", { id: j.id }))}
-                  >
-                    Stop processing
-                  </button>
-                )}
-              </div>
-            ))}
-          {active?.message && <p>{active.message}</p>}
-          {active?.state === "complete" && (
-            <>
-              <button
-                disabled={busy}
-                onClick={() => void perform(() => propose("snoop_music_favorite", { id, favorite: !active.favorite }))}
-              >
-                <Star />
-                {active.favorite ? "Remove favorite" : "Save favorite"}
+        </section>
+        <div className="musicResults">
+          <section className="module takesCard">
+            <CardTitle icon={Headphones} title="Takes">
+              <button className="favoriteFilter" aria-pressed={showSaved} onClick={() => savedOnly(!showSaved)}>
+                <Star aria-hidden /> {showSaved ? "Show all" : "Favorites"}
               </button>
-              {active.usage?.billedCents !== undefined && <small>Worker reported {active.usage.billedCents}¢</small>}
-              {active.usage?.tokens !== undefined && <small>{active.usage.tokens} tokens</small>}
-              {active.usage?.characters !== undefined && <small>{active.usage.characters} character credits</small>}
-              <label>
-                Compare this take with
-                <select value={other?.id ?? ""} onChange={(e) => compare(e.target.value)}>
-                  <option value="">Choose another take</option>
-                  {jobs
-                    .filter((j) => j.id !== id && j.state === "complete")
-                    .map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {names[j.provider]} · {new Date(j.created).toLocaleString()} · {j.seconds?.toFixed(1)}s
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {other && (
-                <div className="fields">
-                  {[active, other].map((take, i) => {
-                    const first = Number(start);
-                    const last = Math.min(Number(end || Infinity), first + 30, active.seconds!, other.seconds!);
-                    return (
+            </CardTitle>
+            <div className="queueSummary">
+              <ListMusic aria-hidden /> Queue {queue.length}/10
+              <span className="queueSlots" aria-hidden="true">
+                {Array.from({ length: 10 }, (_, i) => (
+                  <i key={i} className={i < queue.length ? "filled" : ""} />
+                ))}
+              </span>
+              <span>One job at a time</span>
+            </div>
+            {!visibleJobs.length ? (
+              <div className="emptyTakes">
+                <Reel />
+                <h3>{showSaved ? "No favorites yet" : "No takes yet"}</h3>
+                <p>
+                  {showSaved
+                    ? "Save a take with the star to find it here."
+                    : "Preview, trim and compare your takes here."}
+                </p>
+              </div>
+            ) : (
+              <div className="takeList" role="group" aria-label="Recent takes">
+                {visibleJobs.map((j) => (
+                  <div key={j.id}>
+                    <button
+                      className="take"
+                      aria-pressed={j.id === id}
+                      onClick={() => {
+                        select(j.id);
+                        from("0");
+                        to("");
+                        share(false);
+                      }}
+                    >
+                      <span>
+                        {j.favorite ? "★ " : ""}
+                        {names[j.provider]}
+                        <small>{new Date(j.created).toLocaleString()}</small>
+                      </span>
+                      <span>
+                        {j.seconds ? j.seconds.toFixed(1) + "s" : j.state}
+                        {j.costLimitCents > 0 && <small>≤ {j.costLimitCents}¢</small>}
+                      </span>
+                    </button>
+                    {j.state === "running" && (
+                      <div>
+                        <small>{j.stage ?? "Starting"}</small>
+                        <progress aria-label="Generation progress" max={100} value={j.percent} />
+                      </div>
+                    )}
+                    {j.state === "queued" && <small>Position {j.position}</small>}
+                    {(j.state === "running" || j.state === "queued") && (
                       <button
-                        key={take.id}
-                        disabled={busy || !(first >= 0 && last > first)}
-                        onClick={() =>
-                          void perform(() => propose("snoop_music_preview", { id: take.id, start: first, end: last }))
-                        }
+                        disabled={busy}
+                        onClick={() => void perform(() => propose("snoop_music_cancel", { id: j.id }))}
                       >
-                        <Play />
-                        {i ? "B" : "A"} · {names[take.provider]} · {Math.max(0, last - first).toFixed(1)}s
+                        Stop processing
                       </button>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="wave" aria-label="Excerpt waveform">
-                {clip?.peaks.map((p, i) => (
-                  <i key={i} style={{ height: Math.max(2, 100 * Math.sqrt(p)) + "%" }} />
+                    )}
+                  </div>
                 ))}
               </div>
-              <div className="fields">
+            )}
+            {active?.message && <p>{active.message}</p>}
+            {active?.state === "complete" && (
+              <>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(() => propose("snoop_music_favorite", { id, favorite: !active.favorite }))
+                  }
+                >
+                  <Star />
+                  {active.favorite ? "Remove favorite" : "Save favorite"}
+                </button>
+                {active.usage?.billedCents !== undefined && (
+                  <small>Worker reported {active.usage.billedCents}¢</small>
+                )}
+                {active.usage?.tokens !== undefined && <small>{active.usage.tokens} tokens</small>}
+                {active.usage?.characters !== undefined && (
+                  <small>{active.usage.characters} character credits</small>
+                )}
                 <label>
-                  Start (s)
-                  <input type="number" min={0} step={0.1} value={start} onChange={(e) => from(e.target.value)} />
+                  Compare this take with
+                  <select value={other?.id ?? ""} onChange={(e) => compare(e.target.value)}>
+                    <option value="">Choose another take</option>
+                    {jobs
+                      .filter((j) => j.id !== id && j.state === "complete")
+                      .map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {names[j.provider]} · {new Date(j.created).toLocaleString()} · {j.seconds?.toFixed(1)}s
+                        </option>
+                      ))}
+                  </select>
                 </label>
-                <label>
-                  End (s)
-                  <input
-                    type="number"
-                    min={0}
-                    step={0.1}
-                    value={end}
-                    placeholder={String(active.seconds)}
-                    onChange={(e) => to(e.target.value)}
-                  />
-                </label>
-              </div>
-              <button
-                disabled={!clip || busy}
-                onClick={() => void perform(() => propose("snoop_music_preview", selection))}
-              >
-                <Play />
-                Preview up to 30s
-              </button>
-              {revision ? (
-                <>
+                {other && (
+                  <div className="fields">
+                    {[active, other].map((take, i) => {
+                      const first = Number(start);
+                      const last = Math.min(Number(end || Infinity), first + 30, active.seconds!, other.seconds!);
+                      return (
+                        <button
+                          key={take.id}
+                          disabled={busy || !(first >= 0 && last > first)}
+                          onClick={() =>
+                            void perform(() =>
+                              propose("snoop_music_preview", { id: take.id, start: first, end: last }),
+                            )
+                          }
+                        >
+                          <Play />
+                          {i ? "B" : "A"} · {names[take.provider]} · {Math.max(0, last - first).toFixed(1)}s
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="wave" role="img" aria-label="Excerpt waveform">
+                  {clip?.peaks.map((p, i) => (
+                    <i key={i} style={{ height: Math.max(2, 100 * Math.sqrt(p)) + "%" }} />
+                  ))}
+                </div>
+                <div className="fields">
                   <label>
-                    Place at bar
-                    <input value={bar} type="number" min={1} max={9999} onChange={(e) => place(e.target.value)} />
+                    Start (s)
+                    <input type="number" min={0} step={0.1} value={start} onChange={(e) => from(e.target.value)} />
                   </label>
-                  <button
-                    className="primary"
-                    disabled={busy || !clip}
-                    onClick={() =>
-                      void perform(() =>
-                        propose("snoop_music_import", {
-                          ...reference(revision),
-                          clip: selection,
-                          sha256: clip!.sha256,
-                          name: names[active.provider],
-                          bar: Number(bar),
-                        }),
-                      )
-                    }
-                  >
-                    Import into new revision
-                  </button>
-                </>
-              ) : (
-                <p>Select a song to import this take.</p>
-              )}
-            </>
-          )}
+                  <label>
+                    End (s)
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.1}
+                      value={end}
+                      placeholder={String(active.seconds)}
+                      onChange={(e) => to(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <button
+                  disabled={!clip || busy}
+                  onClick={() => void perform(() => propose("snoop_music_preview", selection))}
+                >
+                  <Play />
+                  Preview up to 30s
+                </button>
+                {revision ? (
+                  <>
+                    <label>
+                      Place at bar
+                      <input
+                        value={bar}
+                        type="number"
+                        min={1}
+                        max={9999}
+                        onChange={(e) => place(e.target.value)}
+                      />
+                    </label>
+                    <button
+                      className="primary"
+                      disabled={busy || !clip}
+                      onClick={() =>
+                        void perform(() =>
+                          propose("snoop_music_import", {
+                            ...reference(revision),
+                            clip: selection,
+                            sha256: clip!.sha256,
+                            name: names[active.provider],
+                            bar: Number(bar),
+                          }),
+                        )
+                      }
+                    >
+                      Import into new revision
+                    </button>
+                  </>
+                ) : (
+                  <p>Select a song to import this take.</p>
+                )}
+              </>
+            )}
+          </section>
+          <section className="module usageCard">
+            <CardTitle icon={ChartColumn} title="Usage">
+              <span className="providerName">{names[provider]}</span>
+            </CardTitle>
+            <dl className="usageFigures">
+              <div>
+                <dt>Recent requests</dt>
+                <dd>{usage.length}</dd>
+              </div>
+              <div>
+                <dt>Estimated cost</dt>
+                <dd>{usage.reduce((n, j) => n + (j.estimatedCents ?? j.costLimitCents), 0)}¢</dd>
+              </div>
+              <div>
+                <dt>Retained audio</dt>
+                <dd>{usage.reduce((n, j) => n + (j.seconds ?? 0), 0).toFixed(1)}s</dd>
+              </div>
+            </dl>
+            <small>Estimates include cancellations and unknown outcomes. Confirm billing with the provider.</small>
+            <button
+              disabled={busy}
+              onClick={() => void perform(async () => setBilling(await read("snoop_music_usage", { provider })))}
+            >
+              <RefreshCw aria-hidden /> Check all usage
+            </button>
+            {billing?.provider === provider && (
+              <small role="status">
+                {billing.requests} requests · {billing.estimatedCents}¢ estimated ·{" "}
+                {billing.retainedSeconds.toFixed(1)}s · {billing.uncertain} uncertain
+                {billing.reportedCents !== null &&
+                  " · " + billing.reportedCents + "¢ reported for " + billing.reportedRequests + " requests"}
+                {!!billing.tokens && " · " + billing.tokens + " tokens"}
+                {!!billing.characterCredits && " · " + billing.characterCredits + " character credits"}
+              </small>
+            )}
+          </section>
         </div>
       </div>
       {revision &&
@@ -775,16 +866,6 @@ export function MusicPage(props: Props) {
   );
 }
 
-type Setup = {
-  observed: {
-    center: { installed: boolean; downloaded: boolean; version?: string; conflict: boolean };
-    mpc: { mpc3: boolean; version?: string };
-    instruments: unknown[];
-    ports: Record<string, boolean>;
-  };
-  steps: string[];
-  pending: string[];
-};
 type Browser = { current: string | null; window: string; presets: { name: string; score: number }[] };
 type Favorite = { name: string; parameters: { name: string; value: unknown }[] };
 export function SetupPage(props: Props) {
@@ -804,6 +885,7 @@ export function SetupPage(props: Props) {
   }>();
   const refresh = () =>
     perform(async () => {
+      check(undefined);
       scan(await read<Setup>("inmusic_verify_setup"));
       assign(undefined);
       check(await read("gb_check_permissions", { passive: true }));
@@ -811,77 +893,35 @@ export function SetupPage(props: Props) {
   useEffect(() => {
     void refresh();
   }, []);
-  const obs = data?.observed;
   return (
-    <section className="page lab">
-      <div className="heading">
+    <section className="page lab workspace akaiWorkspace">
+      <div className="heading workspaceTop">
         <h1>Get my MPK ready</h1>
         <button disabled={busy} onClick={() => void refresh()}>
-          <RefreshCw />
+          <RefreshCw aria-hidden />
           Check again
         </button>
       </div>
       <ErrorLine message={error} />
-      <div className="labgrid">
-        <div className="module">
-          <h2>Setup</h2>
-          {obs && (
-            <>
-              {[
-                ["Software Center", obs.center.installed && !obs.center.conflict, obs.center.version],
-                ["MPC 3", obs.mpc.mpc3, obs.mpc.version],
-                ["Studio Instrument Collection AU", !!obs.instruments.length, ""],
-              ].map(([label, ok, v]) => (
-                <div className="heading" key={String(label)}>
-                  <span>
-                    {label} {v}
-                  </span>
-                  {ok ? <CheckCircle2 className="success" /> : <small>Check setup</small>}
-                </div>
-              ))}
-              <div className="portrow">
-                {Object.entries(obs.ports).map(([k, v]) => (
-                  <span key={k} className={v ? "success" : ""}>
-                    {k} · {v ? "found" : "check"}
-                  </span>
-                ))}
-              </div>
-              <small>
-                {obs.ports.music ? "Music input detected" : "No music input"} ·{" "}
-                {obs.ports.daw ? "DAW control port detected" : "DAW controls unavailable"}. Test the keys and transport
-                separately. USB does not require DIN.
-              </small>
-              {obs.center.downloaded && !obs.center.installed && (
-                <small>Software Center is in Downloads. Installation and activation are still pending.</small>
-              )}
-              {permission && (
-                <small>
-                  GarageBand {permission.garageBand.running ? "running" : "closed"} · Accessibility{" "}
-                  {permission.accessibility ? "granted" : "needed"} · Automation {permission.automation}
-                </small>
-              )}
-              {data?.steps.map((s) => (
-                <p key={s}>{s}</p>
-              ))}
-              <button
-                disabled={!obs.center.installed || obs.center.conflict || busy}
-                onClick={() => void perform(() => propose("inmusic_open"))}
-              >
-                Open Software Center
-              </button>
-              <details>
-                <summary>Owner checks</summary>
-                {data?.pending.map((s) => (
-                  <p key={s}>{s}</p>
-                ))}
-              </details>
-            </>
-          )}
+      <div className="akaiGrid">
+        {data ? (
+          <SetupCards data={data} busy={busy} open={() => void perform(() => propose("inmusic_open"))} />
+        ) : (
+          busy && (
+            <p className="checkingDevices" role="status">
+              Checking your controller and software…
+            </p>
+          )
+        )}
+        <section className="module mappingCard">
+          <CardTitle icon={SlidersHorizontal} title="Controller mapping" />
           <label>
             Controller profile
             <select
               defaultValue=""
+              disabled={busy}
               onChange={(e) => {
+                show(undefined);
                 const daw = e.target.value;
                 void perform(async () => show(await read("akai_daw_profile", { daw })));
               }}
@@ -903,6 +943,26 @@ export function SetupPage(props: Props) {
               ))}
             </select>
           </label>
+          {permission && (
+            <div className="permissionsLine">
+              <span>GarageBand {permission.garageBand.running ? "running" : "closed"}</span>
+              <span>Accessibility {permission.accessibility ? "granted" : "needed"}</span>
+              <span>Automation {permission.garageBand.running ? permission.automation : "unchecked"}</span>
+            </div>
+          )}
+          {guide && (
+            <>
+              <p>{guide.setup}</p>
+              <small>Test on the controller · {guide.test.join(", ")}</small>
+            </>
+          )}
+          <small>
+            {mapping?.selected
+              ? (mapping.mpkMiniIV ? "MPK mini IV selected" : "Other controller selected") +
+                " · " +
+                mapping.selected
+              : "Open GarageBand Settings → Audio/MIDI to check the selected controller."}
+          </small>
           <button
             disabled={busy || !permission?.accessibility || !permission.garageBand.running}
             onClick={() =>
@@ -911,31 +971,12 @@ export function SetupPage(props: Props) {
           >
             Read GarageBand mapping
           </button>
-          <small>
-            {mapping?.selected
-              ? (mapping.mpkMiniIV ? "MPK mini IV selected" : "Other controller selected") + " · " + mapping.selected
-              : "Open GarageBand Settings → Audio/MIDI to read the controller selection."}
-          </small>
-          {guide && (
-            <>
-              <p>{guide.setup}</p>
-              <small>Test on the controller · {guide.test.join(", ")}</small>
-            </>
-          )}
-        </div>
-        <div className="module">
-          <h2>Instrument browser</h2>
-          <p>
-            Open the Studio Instrument Collection window in GarageBand. If the preset list is hidden, use Browse in the
-            plug-in.
-          </p>
-          <label>
-            Sound, genre or track role
-            <input value={query} onChange={(e) => write(e.target.value)} placeholder="Warm bass" />
-          </label>
-          <button
-            disabled={busy}
-            onClick={() =>
+        </section>
+        <section className="module soundCard">
+          <CardTitle icon={Piano} title="Instrument browser" />
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
               void perform(async () =>
                 list(
                   await read("sic_search_presets", {
@@ -948,11 +989,20 @@ export function SetupPage(props: Props) {
                       "",
                   }),
                 ),
-              )
-            }
+              );
+            }}
           >
-            Find sounds
-          </button>
+            <label>
+              Sound, genre or track role
+              <input value={query} onChange={(e) => write(e.target.value)} placeholder="Warm bass" />
+            </label>
+            <p>
+              Open Studio Instrument Collection in GarageBand. Choose Browse in the plug-in to show its presets.
+            </p>
+            <button className="primary" disabled={busy}>
+              <Search aria-hidden /> Find sounds
+            </button>
+          </form>
           {sounds && (
             <>
               {sounds.current && (
@@ -997,13 +1047,20 @@ export function SetupPage(props: Props) {
               )}
               {saved.map((s) => (
                 <details key={s.name}>
-                  <summary>★ {s.name}</summary>
+                  <Disclosure>
+                    <Star aria-hidden />
+                    {s.name}
+                  </Disclosure>
                   <p>{s.parameters.map((p) => p.name + " " + p.value).join(" · ") || "No readable parameters"}</p>
                   <button
                     disabled={busy || !sounds.current}
                     onClick={() =>
                       void perform(() =>
-                        propose("sic_load_preset", { window: sounds.window, preset: s.name, expected: sounds.current }),
+                        propose("sic_load_preset", {
+                          window: sounds.window,
+                          preset: s.name,
+                          expected: sounds.current,
+                        }),
                       )
                     }
                   >
@@ -1018,7 +1075,11 @@ export function SetupPage(props: Props) {
                   disabled={busy || !sounds.current}
                   onClick={() =>
                     void perform(() =>
-                      propose("sic_load_preset", { window: sounds.window, preset: s.name, expected: sounds.current }),
+                      propose("sic_load_preset", {
+                        window: sounds.window,
+                        preset: s.name,
+                        expected: sounds.current,
+                      }),
                     )
                   }
                 >
@@ -1027,7 +1088,7 @@ export function SetupPage(props: Props) {
               ))}
             </>
           )}
-        </div>
+        </section>
         <Instruments {...props} />
       </div>
     </section>
