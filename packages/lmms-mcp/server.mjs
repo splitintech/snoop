@@ -2013,6 +2013,7 @@ tool('export_midi', 'Export instrument patterns and arranged Beat/Bassline clips
 {
   tool('live_transport', 'Control playback in the open LMMS session through the snoop-lmms-bridge plugin.', {
     action: z.enum(['play', 'pause', 'stop', 'seek']), position: z.number().int().nonnegative().optional(),
+    project_token: z.string().min(1).max(64).optional(),
   }, async args => {
     if ((args.action === 'seek') !== (args.position !== undefined)) throw new Error('Provide position only for seek');
     return bridgeCall('transport', args);
@@ -2040,7 +2041,7 @@ tool('export_midi', 'Export instrument patterns and arranged Beat/Bassline clips
     ...clip, name: z.string().min(1).max(256).optional(), new_pos_ticks: index.optional(), length_ticks: index.min(1).optional(),
   }, async args => bridgeCall('update_clip', args));
   tool('live_replace_notes', 'Replace the notes in an open clip. An empty list clears the clip. Changes are unsaved.', {
-    ...patternSelector, notes: z.array(z.object({
+    ...patternSelector, expected_clip: z.string().regex(/^[0-9a-f]{64}$/).optional(), notes: z.array(z.object({
       key: z.number().int().min(12).max(119), pos: index,
       length: index.min(1), volume: z.number().int().min(0).max(200).optional(),
     })).max(512),

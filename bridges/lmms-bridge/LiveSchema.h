@@ -22,7 +22,7 @@ inline QHash<QString, QJsonObject> liveSchemas() {
     QHash<QString, QJsonObject> schemas;
     schemas["get_project_info"] = schemas["get_arrangement"] = object();
     schemas["get_notes"] = object({{"track_index", index}, {"pattern_index", index}}, {"track_index", "pattern_index"});
-    schemas["transport"] = object({{"action", text({"play","pause","stop","seek"})}, {"position", pos}}, {"action"});
+    schemas["transport"] = object({{"action", text({"play","pause","stop","seek"})}, {"position", pos}, {"project_token", text({}, 64)}}, {"action"});
     auto add = [&](QString cmd, QJsonObject props, QStringList required, bool track = false, bool clip = false) {
         props["project_token"] = text({}, 64);
         required << "project_token";
@@ -35,7 +35,7 @@ inline QHash<QString, QJsonObject> liveSchemas() {
     add("update_track", {{"name", name}, {"volume", volume}, {"panning", number(-100, 100)},
         {"muted", boolean()}, {"solo", boolean()}, {"fx_channel", index}}, {}, true);
     add("update_clip", {{"name", name}, {"new_pos_ticks", pos}, {"length_ticks", length}}, {}, true, true);
-    add("replace_notes", {{"pattern_index", index}, {"notes", notes}}, {"pattern_index", "notes"}, true);
+    add("replace_notes", {{"pattern_index", index}, {"notes", notes}, {"expected_clip", text({}, 64)}}, {"pattern_index", "notes"}, true);
     add("update_effect", {{"target_type", effectTarget}, {"target_index", index}, {"effect_index", index},
         {"enabled", boolean()}, {"wet", number(-1, 1)}}, {"target_type", "target_index", "effect_index"});
     add("get_parameters", {{"target_type", text({"song","track","instrument","mixer","effect"})},

@@ -17,6 +17,8 @@
 #include "PluginFactory.h"
 #include "SampleTrack.h"
 #include <QApplication>
+#include <QCryptographicHash>
+#include <QJsonDocument>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSet>
@@ -398,7 +400,14 @@ Json Commands::run(const QString& cmd, const Json& a) try {
         int pi = a["pattern_index"].toInt();
         auto* clip = dynamic_cast<MidiClip*>(at(instrument(trackAt(ti))->getClips(), pi, "pattern_index"));
         require(clip, "Expected a MIDI clip");
+        auto fingerprint = [&] {
+            const Json data{{"track", double(trackAt(ti)->id())}, {"clip", clipInfo(clip, pi)}, {"notes", notesInfo(clip)}};
+            return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(data).toJson(QJsonDocument::Compact),
+                QCryptographicHash::Sha256).toHex());
+        };
         if (cmd == "replace_notes") {
+            require(!a.contains("expected_clip") || a["expected_clip"].toString() == fingerprint(),
+                "Stale clip. Review the notes again.");
             const auto notes = a["notes"].toArray();
             for (const auto& n : notes)
                 require(qint64(clip->startPosition()) + n["pos"].toInt() + n["length"].toInt() <= MaxTicks,
@@ -413,6 +422,7 @@ Json Commands::run(const QString& cmd, const Json& a) try {
         }
         out["pattern_index"] = pi;
         out["notes"] = notesInfo(clip);
+        out["clip_hash"] = fingerprint();
     } else if (cmd == "update_effect") {
         require(a.contains("wet") || a.contains("enabled"), "Provide wet or enabled");
         auto* fx = effect(a["target_type"].toString());
