@@ -1,6 +1,6 @@
 # Snoop shared sessions, phases 10–17
 
-24 December 2026. Start from Studio 40939be in isolation. Preserve the GarageBand preview, the existing song revisions and both local checkouts. Keep work local.
+24 December 2026. The session milestones below extend Studio `40939be`. Their numbering is independent of the [product delivery phases](implementation-plan.md).
 
 1. Phase 10. Show detected MPK music and control endpoints, Akai software, permission and mapping status separately. Keep installation, device and licensing steps with the owner.
 2. Phase 11. Add durable, revision-bound session state with application identities and stable mappings from Snoop parts to native tracks. Validate inputs before any action. Show missing, changed and conflicting tracks.
@@ -55,4 +55,4 @@ Enable `snoop.session` with `snoop_enable_toolset`. All 17 operations take `song
 
 ## Verification boundary
 
-The earlier 24 December local preview passed native LMMS bridge checks, including refusal of stale project and clip writes, an editable clip pull using a GarageBand fixture, three mix and stem reconstruction passes, and virtual-device recovery drills. The mounted desktop image passed its offline, signature, WebView and scoped access checks with 372 tools. GarageBand UI and controller tests used fixtures. The preview is ad hoc signed. Qualify paired playback with actual instruments and owner permissions before relying on it in a performance. Distribution review, notarization, licensed installs and owner acceptance are separate.
+The [24 December integrated preview](qualification.md#december-24-integrated-preview) lists 17 session tools. Native LMMS reconstruction, bridge recovery and a calibration master passed. Paired edits and controller tests used a GarageBand fixture. Test both applications with the intended hardware, owner permissions and disposable projects before performance use. The local rehearsal is ad hoc signed. Distribution review, notarization, licensed installs and owner acceptance remain open.

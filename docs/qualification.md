@@ -2,6 +2,23 @@
 
 Checks on real apps and hardware, with dated results. Unit tests prove the code; these prove it against the installed apps. `v1.0.0` needs every gate in Phase 9 to pass; until then this page records each phase's real-app evidence.
 
+## December 24 integrated preview
+
+The 2026-12-24 engineering rehearsal used commit `c13ad1f` on Apple silicon. Its source fingerprint was `b2fb59e357d297aadcab9ed3911a37027af686295297189695122e078bd6e8ef`. The [checklist](implementation-plan.md) tracks the work required for release.
+
+| Exercise | Result and scope |
+| --- | --- |
+| Automated checks | 794 passed and 7 skipped. The interrupted-render drill and OGG test passed separately. A GarageBand donor and four optional LMMS integrations were unavailable. Studio passed 9 of 9 on rerun after timeouts. Five locked Rust tests passed. |
+| Runtime | Inspector reached the four server entry points. The ad hoc mounted image exposed 382 tools including 17 shared-session tools. Signature, offline resources, scope and WebView checks passed. |
+| Native LMMS | All 13 bridge operations and disconnect recovery passed with dummy MIDI and audio. The GarageBand peer used a fixture. |
+| Audio | A fixed checkout completed 30 independent mixed comparisons across three fresh sessions on LMMS 1.3.0-alpha.2. Worst residual −72.18 dB, peak sample difference 3, no gaps or retries. The limits remain −60 dB and 4. An earlier run with a changing source fingerprint was discarded. |
+| Master | The same disposable calibration recording produced identical WAV hashes in two runs. The verified stereo output measured 48 kHz, −16 LUFS, −14.59 dBTP and zero clipped samples. A full live return from both DAWs remains open. |
+| Models and recovery | Apple on-device inference successfully listed an empty test library. Disposable persistent Keychain rotation and deletion passed across three restarts. Six failure drills passed. |
+
+Eligible static sample projects use one silent bar of pre-roll to avoid a tick-zero startup discrepancy. The renderer verifies silence and tail length before trimming the same lead-in for the mix and every stem. The original intermittent trigger remains unconfirmed.
+
+No live release workflow earned credit. Physical controller and DIN, installed Akai software, native GarageBand grants, authorized provider runs, independent bridge review, Developer ID signing, notarization and owner acceptance remain open. Keep private performance evidence outside the public source tree.
+
 ## LMMS: `snoop-lmms-mcp` (Phase 2)
 
 **Run:** `npm run qualify:lmms`. Add `-- --record docs/evidence/<file>.json` to save the results. The script ([scripts/qualify-lmms.mjs](../scripts/qualify-lmms.mjs)) starts the server over MCP on a temporary workspace and deletes it afterwards. It needs LMMS and exits with code 2 without it.

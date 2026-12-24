@@ -6,11 +6,11 @@ Snoop is a music studio for macOS with an MIT-licensed core and an optional [GPL
 
 **Engineering preview.** The [local host and unified MCP server](docs/host.md) now run alongside the three standalone servers. The [model adapters, terminal chat and slash commands](docs/models.md) are available locally. The [desktop app](#desktop-app) builds locally for Apple silicon. Live GarageBand, MPK mini IV and MPC Beats qualification remains open.
 
-[Shared GarageBand and LMMS sessions](docs/shared-session-plan.md) · [Build status](#verification-and-release-status) · [Tools](#tools-and-toolsets) · [MPK mini IV](#set-up-the-mpk-mini-iv) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Shared GarageBand and LMMS sessions](docs/shared-session-plan.md) · [Delivery checklist](docs/implementation-plan.md) · [Build status](#verification-and-release-status) · [Tools](#tools-and-toolsets) · [MPK mini IV](#set-up-the-mpk-mini-iv) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 ## What you will be able to do
 
-This is the v1.0 target. The [standalone servers](#connect-an-mcp-client) already support individual steps. There is one release, and it ships when all of it passes together.
+This is the v1.0 target. The [standalone servers](#connect-an-mcp-client) already support individual steps. The [delivery checklist](docs/implementation-plan.md) separates the V1 acceptance criteria from the V1.1 and V1.2 integrations.
 
 - **Make and change songs by chat.** Ask for parts, sounds, tempo, key or structure. Snoop shows its plan, applies it to a copy, and reports what changed.
 - **Drive GarageBand.** Open Snoop's MIDI as a new project, set tempo, key and time signature, choose sounds, mix, add Apple Loops, and export the song or per-track stems. Anything else on screen is reachable through menu and accessibility tools.
@@ -279,7 +279,7 @@ The rebuild clones into `vendor/spiderman/.build` (ignored by git) and takes sev
 
 ## Verification and release status
 
-See the [latest local checks](docs/qualification.md#december-19-audit-follow-up) for the current source and desktop package. The earlier phase results below describe their respective builds.
+See the [latest local checks](docs/qualification.md#december-24-integrated-preview) for the integrated source and desktop package. The earlier phase results below describe their respective builds.
 
 | Phase | Scope | State |
 | --- | --- | --- |
@@ -293,6 +293,9 @@ See the [latest local checks](docs/qualification.md#december-19-audit-follow-up)
 | 7 | LMMS live bridge (GPL) | Implemented locally. [13/13 live tools passed](docs/qualification.md#phase-7-lmms-live-bridge) with dummy audio and MIDI. Binary distribution pending legal review. |
 | 8 | Snoop.app | Implemented locally. See [desktop checks and permission gates](docs/qualification.md#phase-8-desktop). |
 | 9 | Qualification on real apps and hardware for `v1.0.0` | [Gate implemented](docs/release.md). [Six drills passed](docs/qualification.md#december-19-audit-follow-up). Three live proofs and owner review pending. |
+| 10–13 | [Akai software and controller setup](docs/music-studio.md) | Guided setup, mapping and measurement paths are available. Installed software and physical controller acceptance are pending. |
+| 14–16 | Preset recommendations, DAW profiles and switching | Local tests cover ranking, recall and measurement rules. Hardware compatibility requires per-application evidence. |
+| 17–20 | [Music Studio](docs/music-studio.md) and provider clients | Queue, approvals, comparison, selection and usage tracking are available. Live services and approved DAW placement remain open. |
 
 | Evidence | Details |
 | --- | --- |
