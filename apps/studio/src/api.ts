@@ -47,6 +47,7 @@ export type Part = {
   name: string;
   id: string;
   kind: string;
+  startTick?: number;
   notes?: { tick: number; duration: number; pitch: number }[];
 };
 export type Song = {

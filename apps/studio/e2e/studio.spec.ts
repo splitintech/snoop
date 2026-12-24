@@ -48,6 +48,11 @@ const test = base.extend<{ studio: Fixture }>({
       mpcbeats_status: { installed: false, running: false },
       inmusic_verify_setup: {observed:{center:{installed:false,downloaded:true},mpc:{mpc3:false},instruments:[],ports:{music:true,daw:false}},steps:["Install Software Center."],pending:["Confirm activation."]},
       akai_daw_profile:{setup:"Use the red DAW preset.",test:["knobs","pads"]},
+      gb_status:{documents:[{name:"Unit.band",path:"/tmp/Unit.band"}]},
+      gb_get_project_settings:{tempo:96,timeSignature:"4/4"},
+      gb_get_mix:{tracks:[{track:1,name:"Drum kit",muted:false,soloed:false,volume:173,pan:64}]},
+      gb_transport:{recording:false,cycle:false,playing:false,bar:1,beat:1},
+      lmms_live_inspect:{name:"Unit.mmp",project_token:"fixture",playing:false,paused:false,position:0,tempo:96,numerator:4,denominator:4,ticks_per_bar:192,tracks:[{index:0,name:"Rhythm",type:"instrument",track_id:4,muted:true,solo:false,clips:[]}]},
       gb_launch: { launched: true },
       gb_delete_track: { removed: true },
       gb_uncertain: {},
@@ -298,5 +303,31 @@ test("guided Akai setup and music review stay local until approval",async({page,
  await click(page,"Review generation");
  await expect(page.getByRole("dialog")).toContainText("A quiet piano");
  await expect(page.getByRole("dialog")).toContainText("127.0.0.1:8001");
+ expect(studio.errors).toEqual([]);
+});
+
+test("shared session inspects only on request and binds both tracks after review", async ({page,studio})=>{
+ await click(page,"Create a beat");
+ await page.getByLabel("Song title").fill("North shore");
+ await click(page,"Create song");
+ await expect(page.getByText("North shore · Revision 1")).toBeVisible();
+ await click(page,"Sessions");
+ await expect(page.getByText("Offline",{exact:true})).toBeVisible();
+ expect(studio.calls).not.toContain("gb_transport");
+ await click(page,"Inspect open projects");
+ await expect(page.getByLabel("GarageBand track")).toHaveValue("1");
+ await click(page,"Link tracks");
+ await expect(page.getByRole("dialog")).toContainText("Unit.mmp");
+ await click(page,"Approve once");
+ await expect(page.getByText("1 linked")).toBeVisible();
+ await click(page,"Inspect open projects");
+ await expect(page.getByRole("button",{name:"Play both"})).toBeVisible();
+ await screen(page,"sessions");
+ await page.setViewportSize({width:830,height:610});
+ await screen(page,"sessions-small");
+ await click(page,"Play both");
+ await expect(page.getByRole("dialog")).toContainText("play");
+ await click(page,"Reject");
+ expect(studio.calls).not.toContain("lmms_live_transport");
  expect(studio.errors).toEqual([]);
 });

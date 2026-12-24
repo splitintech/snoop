@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
+  Cable,
   ArrowUp,
   AudioLines,
   ChevronDown,
@@ -42,12 +43,14 @@ import {
 } from "./api";
 import { Data, ErrorLine, Mark, Modal, Receipt, Signal } from "./Elements";
 import { Capture, Devices, Review, SongEditor, Songs, Tools } from "./Panels";
+import { SessionPage } from "./Sessions";
 import { MusicPage, SetupPage } from "./Workspaces";
 import { ModelPanel } from "./Models";
 import "./style.css";
 
 const pages = {
   Studio: AudioLines,
+  Sessions: Cable,
   Music: Headphones,
   Akai: KeyboardMusic,
   Songs: Library,
@@ -227,6 +230,10 @@ function App() {
         "snoop_capture_from_akai",
         "snoop_collect_from_garageband",
         "snoop_music_import",
+        "snoop_session_bind",
+        "snoop_session_notes",
+        "snoop_session_import",
+        "snoop_session_preset",
       ].includes(a.operation)
     ) {
       await refreshSongs();
@@ -558,6 +565,15 @@ function App() {
               )}
             </div>
           </section>
+        )}
+        {page === "Sessions" && (
+          <SessionPage
+            revision={latest ? revision : undefined}
+            record={record}
+            review={review}
+            choose={() => go("Songs")}
+            last={actions.find((a) => a.operation.startsWith("snoop_session_") && a.risk !== "read")}
+          />
         )}
         {page === "Music" && <MusicPage revision={revision} record={record} review={review} />}
         {page === "Akai" && <SetupPage revision={revision} record={record} review={review} />}

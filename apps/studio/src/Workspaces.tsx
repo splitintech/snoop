@@ -3,7 +3,7 @@ import { AudioLines, CheckCircle2, Settings2, Play, RefreshCw, Star } from "luci
 import { call, explain, pending, read, reference, request, result, type Action, type Args, type Revision } from "./api";
 import { ErrorLine } from "./Elements";
 
-type Props = { revision?: Revision; review: (id: string) => void; record: (a: Action) => void };
+export type Props = { revision?: Revision; review: (id: string) => void; record: (a: Action) => void };
 type Cap = {
   provider: string;
   mode: string;
@@ -40,7 +40,7 @@ const names: Record<string, string> = {
   suno: "Suno",
   udio: "Udio",
 };
-function useWork(props: Props) {
+export function useWork(props: Props) {
   const [error, fail] = useState(""),
     [busy, set] = useState(false);
   async function perform(fn: () => Promise<unknown>) {
@@ -501,7 +501,16 @@ export function SetupPage(props: Props) {
     [isolated, isolate] = useState(false);
   const storage = "snoop.sound." + (props.revision?.song.id ?? "favorites");
   const [saved, save] = useState<Favorite[]>(() => JSON.parse(localStorage.getItem(storage) ?? "[]"));
-  const refresh = () => perform(async () => scan(await read<Setup>("inmusic_verify_setup")));
+  const [permission, check] = useState<{
+    accessibility: boolean;
+    automation: string;
+    garageBand: { running: boolean };
+  }>();
+  const refresh = () =>
+    perform(async () => {
+      scan(await read<Setup>("inmusic_verify_setup"));
+      check(await read("gb_check_permissions", { passive: true }));
+    });
   useEffect(() => {
     void refresh();
   }, []);
@@ -540,6 +549,20 @@ export function SetupPage(props: Props) {
                   </span>
                 ))}
               </div>
+              <small>
+                {obs.ports.music ? "Music input detected" : "No music input"} ·{" "}
+                {obs.ports.daw ? "DAW control port detected" : "DAW controls unavailable"}. Test the keys and transport
+                separately. USB does not require DIN.
+              </small>
+              {obs.center.downloaded && !obs.center.installed && (
+                <small>Software Center is in Downloads. Installation and activation are still pending.</small>
+              )}
+              {permission && (
+                <small>
+                  GarageBand {permission.garageBand.running ? "running" : "closed"} · Accessibility{" "}
+                  {permission.accessibility ? "granted" : "needed"} · Automation {permission.automation}
+                </small>
+              )}
               {data?.steps.map((s) => (
                 <p key={s}>{s}</p>
               ))}
