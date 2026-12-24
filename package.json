@@ -53,6 +53,8 @@
     "qualify:models": "node scripts/qualify-models.mjs",
     "studio:dev": "vite apps/studio --host 127.0.0.1 --strictPort",
     "studio:build": "tsc -b apps/studio && vite build apps/studio",
+    "manual:build": "npm run build && node scripts/manual/build.mjs",
+    "manual:check": "npm run build && node scripts/manual/build.mjs --check",
     "studio:test": "npm run build && playwright test --config apps/studio/playwright.config.ts",
     "qualify:desktop": "node scripts/qualify-desktop.mjs",
     "desktop:stage": "node scripts/stage-desktop.mjs",

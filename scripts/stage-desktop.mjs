@@ -122,6 +122,7 @@ try {
       await copyFile(join(base, dir, "LICENSE"), join(notices, pkg + "-" + dir + "-LICENSE"));
   }
   await copyFile(join(root, "packages/garageband-mcp/LICENSE"), join(notices, "garageband-mcp-LICENSE"));
+  await copyFile(join(root, "apps/studio/public/Snoop-Manual.pdf"), join(stage, "Snoop-Manual.pdf"));
   const license = resolve(dirname(process.execPath), "../LICENSE");
   await copyFile(license, join(stage, "NODE-LICENSE"));
   for (const file of [

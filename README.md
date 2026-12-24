@@ -1,25 +1,40 @@
 # Snoop · Music Studio
 
-**Talk to your studio. GarageBand, LMMS, MPC Beats and the Akai MPK mini IV, from one chat or any MCP client.**
+**Keep your GarageBand sound, edit a copy in LMMS and come back to the original take whenever you need it.**
 
-Snoop is a music studio for macOS with an MIT-licensed core and an optional [GPL plugin for live LMMS control](bridges/lmms-bridge/README.md). Its MCP backend connects GarageBand, LMMS, MPC Beats and the Akai MPK mini IV. It uses [Spiderman](https://github.com/splitintech/spiderman) for durable actions, risk levels and approvals.
+![Snoop Studio showing the session sidebar, chat, connected apps, Instruments and the offline Manual](docs/assets/studio.png)
 
-**Engineering preview.** The [local host and unified MCP server](docs/host.md) now run alongside the three standalone servers. The [model adapters, terminal chat and slash commands](docs/models.md) are available locally. The [desktop app](#desktop-app) builds locally for Apple silicon. Live GarageBand, MPK mini IV and MPC Beats qualification remains open.
+*Studio in a disposable workspace. The connection indicators reflect the test setup. Your own instruments and available actions depend on the apps, permissions and devices on your Mac.*
 
-[Shared GarageBand and LMMS sessions](docs/shared-session-plan.md) · [Delivery checklist](docs/implementation-plan.md) · [Build status](#verification-and-release-status) · [Tools](#tools-and-toolsets) · [MPK mini IV](#set-up-the-mpk-mini-iv) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+Snoop brings GarageBand, LMMS, MPC Beats and the Akai MPK mini IV into one Mac workspace. Start with the desktop app, use the command line or connect a Model Context Protocol (MCP) client. You can inspect devices and run slash commands without setting up a chat model.
 
-## What you will be able to do
+**Engineering preview for Apple silicon.** Build from source with the [desktop instructions](#desktop-app). Live GarageBand, controller and MPC workflows still need [qualification](docs/qualification.md). The core is MIT licensed. The optional [live LMMS bridge](bridges/lmms-bridge/README.md) has its own GPL terms.
 
-This is the v1.0 target. The [standalone servers](#connect-an-mcp-client) already support individual steps. The [delivery checklist](docs/implementation-plan.md) separates the V1 acceptance criteria from the V1.1 and V1.2 integrations.
+[User manual (PDF)](apps/studio/public/Snoop-Manual.pdf) · [Get started](#run-locally) · [Choose an instrument](#choose-an-instrument) · [Connect an MCP client](#connect-an-mcp-client) · [Tool directory](#tools-and-toolsets) · [Troubleshooting](#troubleshooting)
 
-- **Make and change songs by chat.** Ask for parts, sounds, tempo, key or structure. Snoop shows its plan, applies it to a copy, and reports what changed.
-- **Drive GarageBand.** Open Snoop's MIDI as a new project, set tempo, key and time signature, choose sounds, mix, add Apple Loops, and export the song or per-track stems. Anything else on screen is reachable through menu and accessibility tools.
-- **Drive LMMS.** Write and edit `.mmp` projects: patterns, drums, arrangement, mixer, effects and automation. Render a mix and stems that add back up to the mix. *Works today.*
-- **Play and capture with an MPK mini IV.** Record a take and keep both the raw timing and a separate quantized groove. The MPK's transport buttons can drive Snoop. Send Snoop's parts back out through the keyboard's DIN port.
-- **Move songs between apps.** Send Snoop's MIDI and audio to GarageBand, LMMS or MPC Beats, and collect GarageBand's audio back with a manifest.
-- **Keep every original.** Each change is a new revision in `~/Music/Snoop/<song>/rev-NNN/`. Nothing overwrites the file you started from.
-- **Approve before anything changes.** Every tool has a risk level (read, draft, write or destructive). Approvals happen in Snoop.app, never through an MCP tool.
-- **Use any model.** Built-in chat works with OpenAI-compatible endpoints (LM Studio, Ollama, llama.cpp, OpenAI, Gemini, OpenRouter) and the Anthropic Messages API, or skip it and use any MCP client.
+## What you can do
+
+| What you want to do | Where to begin | What to check |
+| --- | --- | --- |
+| Find a sound | Open **Instruments** and search a family, preset or plug-in. | Adding a sound to a chat draft leaves the project alone. Review changes separately. |
+| Record a keyboard performance | Open **Akai**, check the MPK ports and request a short capture. | Use the playing port for notes and the DAW port for controls. Keep the raw take for comparison. |
+| Edit a song without losing a take | Open **Songs**, choose a revision and request an edit in a copy. | Compare the new revision with the original before using it elsewhere. |
+| Work across two apps | In **Sessions**, inspect both projects and pair the intended tracks. | Check direction and playback source before transferring. See the [shared session guide](docs/shared-session-plan.md). |
+| Prepare a mix or handoff | Ask for LMMS renders, GarageBand audio or an MPC Beats bundle. | Check the track list, destination and export format. MPC bundles have a separate import step. |
+| Automate a repeated task | Inspect **Tools**, try a slash command or connect an MCP client. | Review write requests in **Activity**. Check the receipt before retrying any interrupted operation. |
+
+## Choose an instrument
+
+![The Instruments panel showing Current GarageBand track, a search field and the instrument families](docs/assets/instruments.png)
+
+1. Open a scratch GarageBand project and select a software instrument you like.
+2. In Snoop, choose **Instruments → GarageBand → Current GarageBand track** to keep that sound. Use the other tabs to explore LMMS, Audio Units or Akai. Browsing a catalogue does not establish that every sound is installed.
+3. Try *“Keep the selected sound. Show me what you would change and wait for my approval.”* Use **Model settings** first if you want natural-language chat. To explore offline, type `/help` or open **Tools**.
+4. Check the proposed action and target. Approve only the operation you intended. Snoop can preserve a track selection without identifying its patch by ear.
+
+Open **Manual** in the left sidebar for the searchable [105-page user guide](apps/studio/public/Snoop-Manual.pdf). Start on page 6 for the selected synth walkthrough, page 13 for 128 prompt examples, page 39 for the MIDI note reference or page 54 for the tool directory. The guide is bundled with Studio.
+
+[Set up the MPK](#set-up-the-mpk-mini-iv) · [Choose a model](#choose-a-model) · [Build status](#verification-and-release-status) · [Delivery checklist](docs/implementation-plan.md) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 ## Limits
 
@@ -120,18 +135,18 @@ Use `akai_listen_controls` for the Software Control Port. Check DINsrc on the de
 
 ## Tools and toolsets
 
-Eight upstream projects contribute 374 tool names. After merging overlapping names and adding 37 Snoop tools, the catalogue contains **349 tools in 35 toolsets**. Some names combine several upstream operations. The catalogue marks a name fully implemented only once every source is covered. Live app checks are tracked [separately](docs/qualification.md).
+The Studio directory covers **395 tools**. The host registers **382 by default** and **13 more** when you enable optional integrations. The 349 application tools below include those 13. The other 46 manage songs, revisions and workflows across apps. The MCP client starts with a smaller view and four separate discovery controls. A registered tool may still need a local app, model or hardware. See [live checks](docs/qualification.md).
 
 | Server | Toolsets | Snoop tools | Covers |
 | --- | --- | --- | --- |
 | `snoop-garageband-mcp` | 10 | 97 default, 106 with both optional groups | Projects, tracks, mixing, sounds, loops, live playing, offline composition, UI escape hatch |
 | `snoop-lmms-mcp` | 14 | 175 default, 179 with both optional groups | Projects, composition, tracks, notes, drums, arrangement, samples, mixing, rendering, review, live session |
 | `snoop-akai-mcp` | 11 | 64 | MPK MIDI, inMusic setup, MPC projects, DAW profiles, Studio Instrument Collection and Droplets |
-| `snoop-mcp` | Core sets on startup | 336 app tools by default, 22 host tools and 4 discovery tools | Available app operations, songs, revisions and transfers |
+| `snoop-mcp` | Core sets on startup | 336 default app tools, 46 host tools and 4 separate discovery controls | Available app operations, songs, revisions and transfers |
 
 Hundreds of tool schemas crowd a model's context, especially a local model's. So `snoop-mcp` lists a **core** set by default, plus `snoop_list_toolsets`, `snoop_enable_toolset`, `snoop_search_tools` and `snoop_call_tool`. Enabling a toolset adds its tools and notifies the client. Toolsets that use the network, downloaded models or external VST3 workers (`gb.network`, `gb.models`, `lmms.network`, `lmms.vst3`) stay hidden until the owner turns them on. Set `SNOOP_ENABLE_LMMS_VST3=1` only after qualifying a local worker. `snoop-lmms-mcp` already works this way: `SNOOP_ENABLE_LMMS_NETWORK=1` lists its three network tools, and `SNOOP_LMMS_TOOLSETS=core,notes,mixing` lists fewer tools for a small model.
 
-- [`docs/tool-catalogue.md`](docs/tool-catalogue.md) lists every Snoop tool and the upstream tools behind it. It is generated from the contract.
+- [`docs/tool-catalogue.md`](docs/tool-catalogue.md) lists the 349 application tools and their upstream mappings. See the [manual](apps/studio/public/Snoop-Manual.pdf) for the additional host tools. It is generated from the contract.
 - [`contracts/upstream-tools.json`](contracts/upstream-tools.json) lists all 374 upstream tool names at their pinned commits.
 - [`contracts/parity-map.json`](contracts/parity-map.json) maps each to a Snoop tool and toolset.
 
@@ -185,6 +200,10 @@ The keyboard shows up as five USB MIDI ports:
 Port names are as printed in Akai's guide. The names reported by CoreMIDI still need confirmation on a physical unit. Settings such as MIDI channel, pad channel, octave, transpose, tempo, aftertouch and velocity curve can only be changed on the keyboard.
 
 ## Desktop app
+
+Open **Manual** in Studio’s left sidebar for the offline [Snoop user manual](apps/studio/public/Snoop-Manual.pdf). Use the clickable prompt finder or search by tool name, MIDI note or term. The Mac app opens Preview and a browser build downloads the same file.
+
+Run `npm run manual:check` to check the bundled PDF against the current tool registry and guide content. To update it, install the Playwright Chromium browser used for Studio tests, run `npm run manual:build` and commit the PDF with `scripts/manual/manual.json`. The build reads default and opt-in tool definitions in temporary host profiles. It never calls an instrument, audio engine or model.
 
 Build locally on Apple silicon with macOS 27, Node 24.13.0, the Xcode Command Line Tools and Rust 1.90.0. Use a stock Node distribution with its licence next to the bin directory.
 

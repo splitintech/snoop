@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { read } from "./api";
+import { InstrumentIcon } from "./InstrumentIcon";
+import { artwork } from "./instrumentCatalog";
 import { ErrorLine } from "./Elements";
 import { useWork, type Props } from "./Workspaces";
 
@@ -195,6 +197,7 @@ function Comparison(props: Props) {
               disabled={busy || !view.current}
               onClick={() => void perform(() => load({ preset: v.name, settings: [] }))}
             >
+              <InstrumentIcon art={artwork(v.name, "keys")} width={19} height={19} />
               {v.name} {v.reasons.join(" · ")}
             </button>
           ))}
@@ -210,6 +213,7 @@ function Comparison(props: Props) {
         return (
           <div key={slot}>
             <strong>
+              {choice && <InstrumentIcon art={artwork(choice.preset, "keys")} width={18} height={18} />}
               {slot} · {choice?.preset ?? "Empty"}
             </strong>
             <button disabled={busy || !view} onClick={() => void perform(() => remember(slot))}>

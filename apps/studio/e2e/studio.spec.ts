@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHost, serveLocal, type Tool } from "@snoop/host";
@@ -8,6 +8,12 @@ import { createHost, serveLocal, type Tool } from "@snoop/host";
 const fixtureUrl = new URL("../../../tests/fixtures/model-api.mjs", import.meta.url);
 type Fixture = {
   stalePreview?: boolean;
+  chatMessages: string[];
+  selections: number;
+  patchPages: number[];
+  failPalette?: boolean;
+  manualMissing?: boolean;
+  writes: unknown[];
   baseUrl: string;
   calls: string[];
   prompts: boolean[];
@@ -20,6 +26,10 @@ const test = base.extend<{ studio: Fixture }>({
     const provider = await (await import(fixtureUrl.href)).fakeProvider();
     const s: Fixture = {
       baseUrl: provider.baseUrl,
+      chatMessages: [],
+      selections: 1,
+      patchPages: [],
+      writes: [],
       calls: [],
       prompts: [],
       errors: [],
@@ -34,7 +44,53 @@ const test = base.extend<{ studio: Fixture }>({
           lastResult ? call("gb_launch", {}, "launch") : call("snoop_search_tools", { query: "gb_launch" }, "search");
       },
     };
+    const groups = [
+      "Bass",
+      "Drum Kit",
+      "Electronic Drum Kit",
+      "Guitar",
+      "Keyboards",
+      "Mallet",
+      "Orchestral",
+      "Percussion",
+      "Piano",
+      "Synthesizer",
+      "Vintage B3 Organ",
+      "Vintage Clav",
+      "Vintage Electric Piano",
+      "Vintage Mellotron",
+      "World",
+      "z01 Arpeggiator",
+    ];
+    const patches = Array.from({ length: 201 }, (_, i) => ({
+      category: i === 200 ? "Instrument/Synthesizer/Lead" : "Instrument/" + groups[i % groups.length],
+      name: i === 200 ? "Glass Lead" : "Sound " + (i + 1),
+      source: "factory",
+    }));
+    const unit = { name: "Studio Instrument Collection", manufacturer: "Akai", code: "unit" };
     const devices: Record<string, unknown> = {
+      gb_sound_palette: {},
+      gb_list_tracks: {},
+      gb_set_sound: {},
+      gb_list_plugins: { total: 1, items: [unit] },
+      akai_studio_instruments: { matches: [unit], candidates: [unit] },
+      sic_search_presets: { window: "Keys", current: "Original", totalVisible: 1, presets: [{ name: "Stage Piano" }] },
+      sic_load_preset: {},
+      lmms_list_instruments: {
+        nativePlugins: [{ id: "kicker", family: "Kick drum synthesis" }],
+        builtInVoices: ["bass", "preset"],
+        factoryPresets: ["Kicker/Short.xpf"],
+        zynPresets: 1,
+      },
+      lmms_list_presets: ["ZynAddSubFX/Brass/0001-Soft Brass.xiz"],
+      lmms_list_soundfonts: { soundfonts: [{ path: "Folder/Kit.sf2", location: "workspace" }] },
+      lmms_list_drum_kits: { kits: { stock: { kick: "kick.ogg" } } },
+      lmms_atelier_list_instruments: {
+        instruments: [
+          { id: "bass", role: "generator" },
+          { id: "effect", role: "processor" },
+        ],
+      },
       gb_check_permissions: {
         garageBand: { installed: true, running: true },
         helpers: { ax: true, garageBand: true },
@@ -62,7 +118,7 @@ const test = base.extend<{ studio: Fixture }>({
       provider: name.startsWith("gb_") ? "garageband" : name.startsWith("lmms_") ? "lmms" : "akai",
       toolset: name.split("_")[0] + ".core",
       description: name,
-      risk: ["gb_launch", "gb_uncertain"].includes(name)
+      risk: ["gb_launch", "gb_uncertain", "gb_set_sound", "sic_load_preset"].includes(name)
         ? "write"
         : name === "gb_delete_track"
           ? "destructive"
@@ -71,6 +127,15 @@ const test = base.extend<{ studio: Fixture }>({
       validate: async (args) => args,
       run: async (args) => {
         s.calls.push(name);
+        if (name === "gb_sound_palette") {
+          if (s.failPalette) throw Error("Library temporarily offline");
+          const offset = Number(args.offset);
+          s.patchPages.push(offset);
+          return { total: patches.length, items: patches.slice(offset, offset + Number(args.limit)) };
+        }
+        if (name === "gb_list_tracks")
+          return { tracks: Array.from({ length: s.selections }, (_, i) => ({ track: i + 3, selected: true })) };
+        if (name === "gb_set_sound" || name === "sic_load_preset") s.writes.push(args);
         if (name === "gb_uncertain") throw Error("Unknown outcome: readback failed");
         if (name === "gb_check_permissions") s.prompts.push(!args.passive);
         return value;
@@ -87,6 +152,11 @@ const test = base.extend<{ studio: Fixture }>({
       await page.exposeFunction(
         "hostFixture",
         async (cmd: string, args: { method: string; path: string; body?: unknown; request: boolean; pane: string }) => {
+          if (cmd === "open_manual") {
+            s.calls.push(cmd);
+            if (s.manualMissing) throw Error("The manual is missing.");
+            return;
+          }
           if (cmd === "permissions") {
             s.prompts.push(args.request);
             return { accessibility: false, screenCapture: false, garageBand: "not requested", systemEvents: "not requested" };
@@ -97,6 +167,7 @@ const test = base.extend<{ studio: Fixture }>({
           }
           if (cmd === "studio_ready") return;
           if (cmd !== "host_request" || !args.path.startsWith("/v1/")) throw new Error("Unexpected IPC");
+          if (args.path==="/v1/chat") s.chatMessages.push((args.body as {message:string}).message);
           const res = await fetch(server.url + args.path, {
             method: args.method,
             headers: { authorization: "Bearer " + server.ownerToken, "content-type": "application/json" },
@@ -253,11 +324,28 @@ test("discover, probe, select, chat with a local fixture, and remove a model", a
   await click(page, "Close");
   await input(page).press("Enter");
   await expect(page.getByRole("log")).toContainText("Checked.");
+  await click(page, "Instruments");
+  await click(page, "Use Current GarageBand track in chat");
+  await send(page, "What sound should I use?");
+  await expect(page.getByRole("log")).toContainText("Hello.");
+  expect(studio.chatMessages.at(-1)).toContain("Keep its existing sound.");
+  await click(page, "Remove instrument");
+  await click(page, "Instruments");
+  await page.getByLabel("Search instruments").fill("glass lead");
+  await expect(page.getByText("Glass Lead")).toBeVisible();
+  await page.getByLabel("Search instruments").press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await send(page, "Identify my preference");
+  await expect.poll(() => studio.chatMessages.at(-1)).toContain('"name":"Glass Lead"');
+  expect(studio.chatMessages.at(-1)).not.toContain("Instrument/Synthesizer");
+  await expect(page.getByRole("log").getByText("Hello.", { exact: true })).toHaveCount(2);
+  await click(page, "Remove instrument");
   await screen(page, "chat");
   studio.simulateLookup();
   await send(page, "Launch GarageBand");
   await click(page, "Reject");
   expect(studio.calls).not.toContain("gb_launch");
+  expect(studio.chatMessages.at(-1)).toBe("Launch GarageBand");
   await click(page, "Model settings");
   await click(page, "Remove studio-one");
   await click(page, "Delete profile and key");
@@ -339,4 +427,120 @@ test("shared session inspects only on request and binds both tracks after review
  await click(page,"Reject");
  expect(studio.calls).not.toContain("lmms_live_transport");
  expect(studio.errors).toEqual([]);
+});
+
+test("Instruments browses every page, keeps a draft and requires review for a patch", async ({ page, studio }) => {
+  expect(studio.calls).not.toContain("gb_sound_palette");
+  await input(page).fill("Keep my draft");
+  await click(page, "Instruments");
+  await expect(page.getByLabel("Search instruments")).toBeFocused();
+  await expect(page.getByText("201 sounds")).toBeVisible();
+  expect(studio.patchPages).toEqual([0, 200]);
+  await expect(page.locator(".soundTiles svg")).toHaveCount(16);
+  const outlines = await page.locator(".soundTiles svg").evaluateAll((icons) => icons.map((icon) => icon.innerHTML));
+  expect(new Set(outlines).size).toBe(16);
+  await screen(page, "instruments");
+  await click(page, "Browse Synthesizer");
+  await page.getByLabel("Search instruments").fill("glass");
+  await click(page, "Use Glass Lead in chat");
+  await expect(input(page)).toHaveValue("Keep my draft");
+  await expect(input(page)).toBeFocused();
+  expect(studio.calls).not.toContain("gb_list_tracks");
+  await screen(page, "instrument-selected");
+  studio.selections = 2;
+  await click(page, "Review change");
+  await expect(page.getByRole("alert")).toContainText("Select exactly one");
+  studio.selections = 1;
+  await click(page, "Review change");
+  await expect(page.getByRole("dialog")).toContainText("Glass Lead");
+  expect(studio.writes).toEqual([]);
+  await click(page, "Reject");
+  expect(studio.writes).toEqual([]);
+  await click(page, "Review change");
+  await click(page, "Approve once");
+  await expect.poll(() => studio.writes).toEqual([{ track: 3, choose: "Glass Lead", search: "Glass Lead" }]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await send(page, "/help");
+  await expect.poll(() => studio.chatMessages.at(-1)).toBe("/help");
+  await click(page, "New session");
+  await expect(page.getByLabel("Remove instrument")).toHaveCount(0);
+});
+test("Instruments switches libraries, loads Akai presets on request and supports keyboard dismissal", async ({
+  page,
+  studio,
+}) => {
+  await page.setViewportSize({ width: 830, height: 610 });
+  await click(page, "Instruments");
+  await expect(page.getByText("201 sounds")).toBeVisible();
+  await screen(page, "instrument-compact");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Instruments", exact: true })).toBeFocused();
+  await click(page, "Instruments");
+  await click(page, "LMMS");
+  await expect(page.getByLabel("Browse SoundFonts")).toBeVisible();
+  await expect(page.getByLabel("Browse Drum kits")).toBeVisible();
+  expect(studio.calls).not.toContain("lmms_atelier_list_instruments");
+  await click(page, "Browse optional Atelier instruments");
+  await expect(page.getByRole("dialog").getByText("1 sound", { exact: true })).toBeVisible();
+  await click(page, "Back to LMMS instruments");
+  await click(page, "Browse ZynAddSubFX");
+  await click(page, "Use Soft Brass in chat");
+  await expect(page.getByText("LMMS · Soft Brass")).toBeVisible();
+  await click(page, "Instruments");
+  await click(page, "Audio Units");
+  await expect(page.getByText("Studio Instrument Collection")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Akai", exact: true }).click();
+  await expect(page.getByText("1 sound", { exact: true })).toBeVisible();
+  expect(studio.calls).not.toContain("sic_search_presets");
+  await click(page, "Read presets from the open instrument window");
+  await click(page, "Use Stage Piano in chat");
+  await click(page, "Review change");
+  expect(studio.writes).toEqual([]);
+  await click(page, "Approve once");
+  await expect.poll(() => studio.writes).toEqual([{ window: "Keys", expected: "Original", preset: "Stage Piano" }]);
+});
+test("Instruments recovers from a failed scan and filters the full library", async ({ page, studio }) => {
+  studio.failPalette = true;
+  await click(page, "Instruments");
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Library temporarily offline");
+  studio.failPalette = false;
+  await click(page, "Retry");
+  await page.getByLabel("Search instruments").fill("no match");
+  await expect(page.getByText(/No matches/)).toBeVisible();
+  await page.getByLabel("Search instruments").fill("lead glass");
+  await expect(page.getByText("Glass Lead")).toBeVisible();
+  await page.mouse.click(10, 10);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Manual is available offline in both sidebar layouts and preserves the draft", async ({ page, studio }) => {
+  const manual = page.getByRole("button", { name: "Manual", exact: true });
+  await input(page).fill("Keep this draft");
+  await page.context().setOffline(true);
+  await expect(manual).toBeInViewport({ ratio: 1 });
+  await manual.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => studio.calls.filter(x => x === "open_manual").length).toBe(1);
+  await expect(input(page)).toHaveValue("Keep this draft");
+  await page.setViewportSize({ width: 830, height: 610 });
+  await expect(manual).toBeInViewport({ ratio: 1 });
+  await click(page, "Toggle sidebar");
+  await expect(manual).toBeInViewport({ ratio: 1 });
+  studio.manualMissing = true;
+  await manual.click();
+  await expect(page.getByRole("alert")).toContainText("The manual is missing.");
+  await click(page, "Dismiss manual error");
+  await expect(input(page)).toHaveValue("Keep this draft");
+  expect(studio.chatMessages).toEqual([]);
+});
+
+test("Manual downloads the same PDF in a browser without a host", async ({ page }) => {
+  await page.goto("/");
+  const download = page.waitForEvent("download");
+  await click(page, "Manual");
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("Snoop-Manual.pdf");
+  const bytes = await readFile(await file.path());
+  const expected = await readFile(new URL("../public/Snoop-Manual.pdf", import.meta.url));
+  expect(bytes.equals(expected)).toBe(true);
 });

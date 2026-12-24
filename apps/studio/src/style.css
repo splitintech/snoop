@@ -160,6 +160,7 @@ fieldset,
   min-width: 0;
 }
 aside {
+  overflow-y: auto;
   background: #161719;
   border-right: 1px solid var(--line);
   padding: 0 14px 15px;
@@ -907,6 +908,20 @@ pre {
   .quick {
     gap: 7px;
   }
+}
+@media (max-height: 750px) {
+  aside { gap: 11px; }
+  aside button { padding-block: 7px; height: 36px; }
+  .sidefoot { padding-top: 7px; }
+}
+@media (max-width: 1100px) {
+  aside .sidefoot button { padding-inline: 9px; gap: 9px; font-size: 13px; }
+}
+@media (max-height: 660px) {
+  aside { gap: 8px; }
+  aside nav, .sidefoot { gap: 2px; }
+  .recent { padding-top: 5px; }
+  .recent small { font-size: 11px; }
 }
 @media (max-height: 700px) {
   .bar,
