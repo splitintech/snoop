@@ -346,10 +346,12 @@ test("unified stdio advertises core, sends list changes and enforces schemas and
     core.some((x) => /approve|policy|grant/.test(x.name)),
     false,
   );
-  assert.ok(core.some((x) => x.name === "snoop_plan"));
+  for (const name of ["snoop_plan", "snoop_master_review", "snoop_master"]) {
+    assert.ok(core.some((x) => x.name === name), "Missing core operation " + name);
+  }
   assert.ok(!core.some((x) => x.name === "akai_send_note"));
   assert.deepEqual((await call("snoop_capabilities")).result.providers, {
-    song: 36,
+    song: 46,
     garageband: 97,
     akai: 64,
     lmms: 175,

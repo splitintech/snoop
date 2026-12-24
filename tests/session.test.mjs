@@ -10,7 +10,7 @@ import { toLive, direction, drift } from "../packages/host/dist/session-native.j
 import { playbackParts, renderKey } from "../packages/host/dist/sessions.js";
 import { digest } from "@splitin/spiderman-core";
 
-async function setup(t) {
+async function setup(t, additional = {}) {
   const dir = await mkdtemp(join(tmpdir(), "session-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const song = demoSong(),
@@ -94,6 +94,7 @@ async function setup(t) {
       return lm;
     },
     lmms_live_load_instrument_file: () => ({ load_requested: true }),
+    ...additional,
   };
   const tools = Object.entries(handlers).map(([name, fn]) => ({
     name,
@@ -105,7 +106,7 @@ async function setup(t) {
     validate: async (q) => q,
     run: async (q) => {
       state.calls.push([name, q]);
-      return structuredClone(fn(q));
+      return structuredClone(await fn(q));
     },
   }));
   const host = await createHost({
@@ -177,10 +178,10 @@ test("session routing, readback, partial start recovery and drift", async (t) =>
   assert.equal((await run("watch")).readings[0].drift.direction, "within-resolution");
   lm.position += 192;
   assert.equal((await run("watch")).readings[0].drift.direction, "lmms-ahead");
-  assert.equal((await run("resync",{bar:2,resume:true})).corrected,true);
-  assert.equal(lm.position,192);
-  assert.equal((await run("resync",{bar:1})).corrected,false);
-  assert.equal(lm.playing,true);
+  assert.equal((await run("resync", { bar: 2, resume: true })).corrected, true);
+  assert.equal(lm.position, 192);
+  assert.equal((await run("resync", { bar: 1 })).corrected, false);
+  assert.equal(lm.playing, true);
   await run("transport", { action: "stop" });
   state.fail = true;
   assert.match((await raw("transport", { action: "play", bar: 3 })).message, /uncertain/);
@@ -310,4 +311,88 @@ test("session stop remains available when one app changes projects", async (t) =
   assert.match((await raw("transport", { action: "stop" })).message, /uncertain/);
   assert.equal(lm.playing, false);
   assert.equal(gb.playing, true);
+});
+
+test("reviewed native prints preserve extra lanes, replace earlier prints and prevent double playback", async (t) => {
+  const one = wave(Buffer.alloc(19200, 1)),
+    two = wave(Buffer.alloc(19200, 2));
+  const { dir, bind, ref, d, doc, partId } = await setup(t, {
+    gb_export_stems: () => ({
+      mix: "mix.wav",
+      manifest: "result.json",
+      restored: true,
+      stems: [
+        { track: 1, name: "Kit", file: "one.wav" },
+        { track: 2, name: "Drummer", file: "two.wav" },
+      ],
+    }),
+    lmms_inspect_arrangement: () => ({
+      tempo: 124,
+      meter: [4, 4],
+      tracks: [{ type: 0, name: "Beat", solo: false, muted: false }],
+    }),
+    lmms_render_mix: async ({ output }) => {
+      await writeFile(join(dir, "lmms", output), one);
+      return {};
+    },
+    lmms_render_stems: async ({ outputDirectory }) => {
+      const folder = join(dir, "lmms", outputDirectory);
+      await mkdir(folder);
+      await writeFile(join(folder, "1_Beat.wav"), one);
+      return { stems: [{ file: "1_Beat.wav", track: "Beat" }] };
+    },
+  });
+  const gb = join(dir, "garageband");
+  await mkdir(gb, { recursive: true });
+  for (const [file, data] of [
+    ["mix.wav", two],
+    ["one.wav", one],
+    ["two.wav", one],
+    ["result.json", "{}"],
+  ])
+    await writeFile(join(gb, file), data);
+  const run = async (tool, args) => {
+    const a = await d.submit(tool, { ...ref, ...args });
+    assert.equal(a.state, "awaiting_approval");
+    let r = await d.approve(a.id, a.inputDigest);
+    for (let n = 0; r.state === "running" && n < 1000; n++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      r = await d.status(r.id);
+    }
+    if (r.state === "succeeded") ref.revision = r.result.revision;
+    return r;
+  };
+  await bind({ player: "garageband" });
+  const collect = "snoop_collect_from_garageband";
+  assert.match((await run(collect, { expected: doc })).message, /unlinked/);
+  const args = { expected: doc, unlinked: [{ name: "Drummer", track: 2, include: true }] };
+  for (let i = 0; i < 2; i++) {
+    const r = await run(collect, args);
+    assert.equal(r.state, "succeeded", r.message);
+    const plan = (await d.submit("snoop_master_review", ref)).result;
+    assert.equal(plan.lanes.filter((l) => l.name === "Drummer").length, 1);
+    assert.equal(
+      plan.lanes.some((l) => l.id === partId),
+      false,
+    );
+  }
+  await bind({ player: "lmms" });
+  const file = "return.mmp";
+  await writeFile(join(dir, "lmms", file), "test");
+  const { sha256 } = (await d.submit("snoop_session_preview", { ...ref, file })).result;
+  const r = await run("snoop_session_collect_lmms", { file, sha256 });
+  assert.equal(r.state, "succeeded", r.message);
+  const final = (await d.submit("snoop_master_review", ref)).result;
+  assert.equal(
+    final.lanes.some((l) => l.name === "Beat" && l.kind === "audio" && l.player === "lmms"),
+    true,
+  );
+  assert.equal(
+    final.lanes.some((l) => l.id === partId || l.name === "Kit"),
+    false,
+  );
+  assert.equal(
+    final.lanes.some((l) => l.name === "Drummer"),
+    true,
+  );
 });
