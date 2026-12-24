@@ -43,6 +43,32 @@ async fn host_request(
     connection.request(&method, &path, body).await
 }
 
+/// Only the fixed, bundled document can be opened from Studio.
+#[tauri::command]
+fn open_manual(app: AppHandle) -> Result<(), String> {
+    let root = if cfg!(debug_assertions) {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    } else {
+        app.path()
+            .resource_dir()
+            .map_err(|_| "Missing app resources.")?
+    };
+    let manual = root.join("runtime").join("Snoop-Manual.pdf");
+    if !manual.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        return Err("The manual is missing. Reinstall Snoop from the disk image.".into());
+    }
+    if std::process::Command::new("/usr/bin/open")
+        .args(["-a", "Preview"])
+        .arg(&manual)
+        .status()
+        .is_ok_and(|status| status.success())
+    {
+        Ok(())
+    } else {
+        Err("Couldn’t open the manual in Preview. Check that Preview is available.".into())
+    }
+}
+
 #[tauri::command]
 fn studio_ready(app: AppHandle, tools: usize) {
     if testing() {
@@ -70,6 +96,7 @@ fn main() {
             host_request,
             permissions::permissions,
             permissions::settings,
+            open_manual,
             studio_ready
         ])
         .build(tauri::generate_context!())

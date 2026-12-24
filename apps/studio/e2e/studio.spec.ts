@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHost, serveLocal, type Tool } from "@snoop/host";
@@ -12,6 +12,7 @@ type Fixture = {
   selections: number;
   patchPages: number[];
   failPalette?: boolean;
+  manualMissing?: boolean;
   writes: unknown[];
   baseUrl: string;
   calls: string[];
@@ -151,6 +152,11 @@ const test = base.extend<{ studio: Fixture }>({
       await page.exposeFunction(
         "hostFixture",
         async (cmd: string, args: { method: string; path: string; body?: unknown; request: boolean; pane: string }) => {
+          if (cmd === "open_manual") {
+            s.calls.push(cmd);
+            if (s.manualMissing) throw Error("The manual is missing.");
+            return;
+          }
           if (cmd === "permissions") {
             s.prompts.push(args.request);
             return { accessibility: false, screenCapture: false, garageBand: "not requested", systemEvents: "not requested" };
@@ -505,4 +511,36 @@ test("Instruments recovers from a failed scan and filters the full library", asy
   await expect(page.getByText("Glass Lead")).toBeVisible();
   await page.mouse.click(10, 10);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Manual is available offline in both sidebar layouts and preserves the draft", async ({ page, studio }) => {
+  const manual = page.getByRole("button", { name: "Manual", exact: true });
+  await input(page).fill("Keep this draft");
+  await page.context().setOffline(true);
+  await expect(manual).toBeInViewport({ ratio: 1 });
+  await manual.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => studio.calls.filter(x => x === "open_manual").length).toBe(1);
+  await expect(input(page)).toHaveValue("Keep this draft");
+  await page.setViewportSize({ width: 830, height: 610 });
+  await expect(manual).toBeInViewport({ ratio: 1 });
+  await click(page, "Toggle sidebar");
+  await expect(manual).toBeInViewport({ ratio: 1 });
+  studio.manualMissing = true;
+  await manual.click();
+  await expect(page.getByRole("alert")).toContainText("The manual is missing.");
+  await click(page, "Dismiss manual error");
+  await expect(input(page)).toHaveValue("Keep this draft");
+  expect(studio.chatMessages).toEqual([]);
+});
+
+test("Manual downloads the same PDF in a browser without a host", async ({ page }) => {
+  await page.goto("/");
+  const download = page.waitForEvent("download");
+  await click(page, "Manual");
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("Snoop-Manual.pdf");
+  const bytes = await readFile(await file.path());
+  const expected = await readFile(new URL("../public/Snoop-Manual.pdf", import.meta.url));
+  expect(bytes.equals(expected)).toBe(true);
 });

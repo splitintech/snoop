@@ -35,6 +35,12 @@ const env = {
 };
 
 async function probe() {
+  const manual = await readFile(join(resources, "Snoop-Manual.pdf"));
+  assert.equal(manual.subarray(0, 5).toString(), "%PDF-");
+  assert.ok(
+    manual.equals(await readFile(new URL("../apps/studio/public/Snoop-Manual.pdf", import.meta.url))),
+    "Packaged user manual differs from the Studio PDF",
+  );
   const node = join(resources, "node");
   const manifest = JSON.parse(await readFile(join(resources, "runtime.json"), "utf8"));
   assert.equal(manifest.sourceSha256, await fingerprint(), "DMG differs from current Snoop sources");
@@ -254,6 +260,7 @@ try {
         ...result,
         signatureVerified: true,
         offlineBundleVerified: true,
+        manualVerified: true,
         webviewReady: true,
         passiveAttribution: attribution(launchPid),
       },

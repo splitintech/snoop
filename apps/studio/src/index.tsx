@@ -5,6 +5,7 @@ import {
   Cable,
   ArrowUp,
   AudioLines,
+  BookOpen,
   ChevronDown,
   ChevronRight,
   CircleHelp,
@@ -27,6 +28,7 @@ import {
   checkDevices,
   explain,
   inFlight,
+  openManual,
   pending,
   permissions,
   read,
@@ -100,6 +102,7 @@ function App() {
     [devices, setDevices] = useState<Device[]>([]);
   const [actions, setActions] = useState<Action[]>([]),
     [selected, pick] = useState("");
+  const [manualError, setManualError] = useState("");
   const [error, setError] = useState(""),
     [starting, start] = useState(true);
   const input = useRef<HTMLTextAreaElement>(null),
@@ -422,6 +425,17 @@ function App() {
             <Settings2 />
             <span>Model settings</span>
           </button>
+          <button
+            title="Manual · Open the offline PDF"
+            aria-label="Manual"
+            onClick={() => {
+              setManualError("");
+              void openManual().catch((e) => setManualError(explain(e)));
+            }}
+          >
+            <BookOpen />
+            <span>Manual</span>
+          </button>
           <button title="Shortcuts" aria-label="Shortcuts" onClick={() => open("Shortcuts")}>
             <CircleHelp />
             <span>Help & shortcuts</span>
@@ -469,6 +483,14 @@ function App() {
             <Radio />
           </button>
         </header>
+        {manualError && (
+          <div role="alert" className="alert">
+            {manualError}
+            <button aria-label="Dismiss manual error" onClick={() => setManualError("")}>
+              <X />
+            </button>
+          </div>
+        )}
         {error && (
           <div role="alert" className="alert">
             {error}

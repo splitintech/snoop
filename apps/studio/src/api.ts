@@ -85,6 +85,17 @@ export function result<T>(a: Action): T {
 export const read = async <T>(name: string, args: Args = {}) => result<T>(await call(name, args));
 export const permissions = (request = false) => invoke<Permissions>("permissions", { request });
 export const openSettings = (pane: string) => invoke<void>("settings", { pane });
+export async function openManual() {
+  if ("__TAURI_INTERNALS__" in window) {
+    await invoke<void>("open_manual");
+    return;
+  }
+  // Browser previews have no native file opener. Keep the Studio draft in this tab.
+  const link = document.createElement("a");
+  link.href = "/Snoop-Manual.pdf";
+  link.download = "Snoop-Manual.pdf";
+  link.click();
+}
 export const ready = (tools: number) => invoke<void>("studio_ready", { tools });
 export const title = (s: string) =>
   s

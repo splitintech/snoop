@@ -186,6 +186,10 @@ Port names are as printed in Akai's guide. The names reported by CoreMIDI still 
 
 ## Desktop app
 
+Open **Manual** in Studio’s left sidebar for the offline [Snoop user manual](apps/studio/public/Snoop-Manual.pdf). Use the clickable prompt finder or search by tool name, MIDI note or term. The Mac app opens Preview and a browser build downloads the same file.
+
+Run `npm run manual:check` to check the bundled PDF against the current tool registry and guide content. To update it, install the Playwright Chromium browser used for Studio tests, run `npm run manual:build` and commit the PDF with `scripts/manual/manual.json`. The build reads default and opt-in tool definitions in temporary host profiles. It never calls an instrument, audio engine or model.
+
 Build locally on Apple silicon with macOS 27, Node 24.13.0, the Xcode Command Line Tools and Rust 1.90.0. Use a stock Node distribution with its licence next to the bin directory.
 
 ```sh
