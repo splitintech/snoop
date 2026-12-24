@@ -191,7 +191,11 @@ export function InstrumentBrowser({
                 e.preventDefault();
                 list.current?.querySelector("button")?.focus();
               }
-              if (e.key === "Enter" && words.length && results.length === 1) choose(results[0]!);
+              if (e.key === "Enter" && words.length && results.length === 1) {
+                // Closing the dialog restores focus to the trigger before the key's default action.
+                e.preventDefault();
+                choose(results[0]!);
+              }
             }}
           />
         </label>
