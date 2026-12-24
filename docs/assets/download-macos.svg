@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="316" height="46" viewBox="0 0 316 46" role="img" aria-labelledby="title">
+  <title id="title">Download for macOS — source ZIP</title>
+  <rect x=".5" y=".5" width="315" height="45" rx="11" fill="#191b1e" stroke="#565b61"/>
+  <path d="M25 13v13m-6-6 6 6 6-6M15 27v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4" fill="none" stroke="#c1f77c" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="47" y="29" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#f2f4f1">Download for macOS</text>
+  <rect x="221" y="10" width="84" height="26" rx="6" fill="#c1f77c"/>
+  <text x="263" y="27.5" font-family="Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="middle" fill="#101112">Source ZIP</text>
+</svg>
