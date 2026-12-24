@@ -501,6 +501,7 @@ export function SetupPage(props: Props) {
     [isolated, isolate] = useState(false);
   const storage = "snoop.sound." + (props.revision?.song.id ?? "favorites");
   const [saved, save] = useState<Favorite[]>(() => JSON.parse(localStorage.getItem(storage) ?? "[]"));
+  const [mapping, assign] = useState<{ selected: string | null; mpkMiniIV: boolean | null }>();
   const [permission, check] = useState<{
     accessibility: boolean;
     automation: string;
@@ -509,6 +510,7 @@ export function SetupPage(props: Props) {
   const refresh = () =>
     perform(async () => {
       scan(await read<Setup>("inmusic_verify_setup"));
+      assign(undefined);
       check(await read("gb_check_permissions", { passive: true }));
     });
   useEffect(() => {
@@ -606,6 +608,19 @@ export function SetupPage(props: Props) {
               ))}
             </select>
           </label>
+          <button
+            disabled={busy || !permission?.accessibility || !permission.garageBand.running}
+            onClick={() =>
+              void perform(async () => assign(await read("gb_midi_controller_status", { openSettings: false })))
+            }
+          >
+            Read GarageBand mapping
+          </button>
+          <small>
+            {mapping?.selected
+              ? (mapping.mpkMiniIV ? "MPK mini IV selected" : "Other controller selected") + " · " + mapping.selected
+              : "Open GarageBand Settings → Audio/MIDI to read the controller selection."}
+          </small>
           {guide && (
             <>
               <p>{guide.setup}</p>

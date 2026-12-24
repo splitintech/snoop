@@ -21,6 +21,8 @@ import {
   nativeNotes,
   toSong,
   transport,
+  event,
+  stopPair,
   measure,
   verifyPair,
   type Binding,
@@ -45,6 +47,7 @@ export type SessionContext = {
   ) => void;
 };
 export async function readLink(b: Base) {
+  if (b.manifest.files.some((f) => f.path === "session/disconnected.json")) return null;
   const file = b.manifest.files.find((f) => f.path === linkPath);
   return file ? binding.parse(JSON.parse((await checkedBytes(b.dir, linkPath, file.sha256)).toString())) : null;
 }
@@ -230,7 +233,19 @@ export function sessionTools(ctx: SessionContext) {
         }
         if (r.lmmsPreset) a.presetHash = hash(await checkedBytes(roots.lmms, r.lmmsPreset));
         const previous = old?.links.find((t) => t.partId === p.id);
-        if (previous?.renderId) {
+        if (
+          previous &&
+          same(old!.pair, s.pair) &&
+          previous.trackId === a.trackId &&
+          previous.clipId === a.clipId &&
+          previous.clipStart === a.clipStart
+        ) {
+          // Changing a playback owner or a different track is not a decision
+          // about conflicting MIDI edits. Preserve the last agreed baseline.
+          a.songHash = previous.songHash;
+          a.lmmsHash = previous.lmmsHash;
+        }
+        if (previous?.renderId && base.song.parts.some((t) => t.id === previous.renderId)) {
           a.renderId = previous.renderId;
           if (
             same(old!.pair.garageband, q.pair.garageband) &&
@@ -245,7 +260,12 @@ export function sessionTools(ctx: SessionContext) {
         session.links.push(a);
       }
       expect(
-        !old?.links.some((t) => t.renderId && !q.tracks.some((a) => a.partId === t.partId)),
+        !old?.links.some(
+          (t) =>
+            t.renderId &&
+            base.song.parts.some((p) => p.id === t.renderId) &&
+            !q.tracks.some((a) => a.partId === t.partId),
+        ),
         "Keep links to collected stems or remove their audio from the song first.",
       );
       const refreshed = await probe(call, q.pair);
@@ -296,7 +316,9 @@ export function sessionTools(ctx: SessionContext) {
         for (const n of p.notes) base.song.lengthTicks = Math.max(base.song.lengthTicks, n.tick + n.duration);
       } else {
         expect(
-          local.length && local.length <= 512 && local.every((n) => n.pos + n.length <= clip.length && n.volume > 0),
+          local.length &&
+            local.length <= 512 &&
+            local.every((n) => event.safeParse(n).success && n.pos + n.length <= clip.length && n.volume > 0),
           "Choose 1–512 notes that fit the selected clip.",
         );
         await verifyPair(call, session.pair);
@@ -351,6 +373,7 @@ export function sessionTools(ctx: SessionContext) {
     "write",
     async (q) => {
       const { base, session } = await linked(q);
+      if (q.action === "stop") return stopPair(call, session.pair);
       const s = await probe(call, session.pair);
       if (q.action === "play") {
         expect(
@@ -475,6 +498,63 @@ export function sessionTools(ctx: SessionContext) {
       r.gbName = changed.gb.name;
       const revision = await commit(base.song, base, "Request " + q.target + " instrument", [linkFile(session)]);
       return { ...(revision as object), result, auditionRequired: true };
+    },
+  );
+  add(
+    "snoop_session_disconnect",
+    "Save an unlinked revision without the collected proxies. The previous revision keeps all stems and links.",
+    source,
+    "write",
+    async (q) => {
+      const { session, base } = await linked(q);
+      const song = structuredClone(base.song);
+      song.parts = song.parts.filter((p) => !session.links.some((t) => t.renderId === p.id));
+      return commit(song, base, "Disconnect native projects", [
+        { path: "session/disconnected.json", data: JSON.stringify({ from: base.revision }) },
+      ]);
+    },
+  );
+  add(
+    "snoop_session_settings",
+    "Set the GarageBand meter or key to the selected song, then verify both project identities and the LCD.",
+    source.extend({ field: z.enum(["meter", "key"]) }),
+    "write",
+    async (q) => {
+      const { session, base, snapshot } = await live(q);
+      const { meters, keys } = base.song;
+      const meter = meters[0]!,
+        key = keys[0];
+      const field = q.field === "meter" ? "timeSignature" : "keySignature";
+      if (q.field === "meter") {
+        expect(
+          meters.length === 1 &&
+            snapshot.lmms.numerator === meter.numerator &&
+            snapshot.lmms.denominator === meter.denominator,
+          "First match the LMMS meter to the constant song meter.",
+        );
+      } else expect(keys.length === 1 && key?.tick === 0, "Choose a single key at the song start first.");
+      const value = q.field === "meter" ? meter.numerator + "/" + meter.denominator : key!.tonic + " " + key!.mode;
+      expect(snapshot.garageband[field], "Show the English GarageBand LCD first.");
+      await verifyPair(call, session.pair);
+      await call("gb_set_project_settings", { [field]: value });
+      const end = await probe(call, session.pair);
+      const normalized = (x: string) => x.toLowerCase().replaceAll(" ", "").replace("♭", "b").replace("♯", "#");
+      expect(normalized(end.garageband[field] ?? "") === normalized(value), "GarageBand setting readback failed.");
+      return { field, value };
+    },
+  );
+  add(
+    "snoop_session_snapshot",
+    "Copy the linked saved GarageBand project to a new donor for region inspection. Save edits before copying.",
+    source.extend({ file: z.string().regex(/^[a-z0-9][a-z0-9 _-]{0,58}[a-z0-9_-]\.band$|^[a-z0-9]\.band$/i) }),
+    "write",
+    async (q) => {
+      const { session } = await live(q);
+      await verifyPair(call, session.pair);
+      const result = await call("gb_save_copy", { filename: q.file });
+      await verifyPair(call, session.pair);
+      const bytes = await checkedBytes(roots.garageband, "donors/" + q.file + "/Alternatives/000/ProjectData");
+      return { file: q.file, sha256: hash(bytes), result };
     },
   );
   mediaTools(ctx);

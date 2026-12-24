@@ -129,7 +129,9 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
   const lm = s?.lmms.tracks.find((t) => t.index === (lmIndex ?? link?.lmmsTrack)) ?? s?.lmms.tracks[0];
   const lastResult = last?.result as { file?: string; revision?: number } | undefined;
   const lastFile =
-    last?.state === "succeeded" && last.operation === "snoop_session_extract" ? lastResult?.file : undefined;
+    last?.state === "succeeded" && ["snoop_session_extract", "snoop_session_snapshot"].includes(last.operation)
+      ? lastResult?.file
+      : undefined;
   const focus = (id: string) => {
     pick(id);
     setLM(undefined);
@@ -231,6 +233,16 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
                 <button disabled={busy} onClick={() => void send("session_tempo")}>
                   Match tempo
                 </button>
+                {s.garageband.timeSignature !== meter.numerator + "/" + meter.denominator && (
+                  <button disabled={busy} onClick={() => void send("session_settings", { field: "meter" })}>
+                    Set GB meter
+                  </button>
+                )}
+                {song.keys?.length === 1 && (
+                  <button disabled={busy} onClick={() => void send("session_settings", { field: "key" })}>
+                    Set GB key · {song.keys[0]!.tonic} {song.keys[0]!.mode}
+                  </button>
+                )}
                 <button
                   disabled={busy}
                   onClick={() =>
@@ -447,6 +459,20 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
         </div>
         <div className="module">
           <h2>Exchange</h2>
+          {bound && (
+            <details>
+              <summary>Connection options</summary>
+              <p>Disconnect in a new revision. The current revision keeps the links and collected stems.</p>
+              <button disabled={busy} onClick={() => void send("session_disconnect")}>
+                Disconnect projects
+              </button>
+              {!active && (
+                <button disabled={busy} onClick={() => void send("session_transport", { action: "stop" })}>
+                  Stop linked projects
+                </button>
+              )}
+            </details>
+          )}
           <small>Send a copy. MIDI carries the notes. Use aligned audio to retain a native instrument’s sound.</small>
           <button disabled={busy} onClick={() => void send("send_to_garageband")}>
             Open MIDI in GarageBand
@@ -462,12 +488,40 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
               Refresh GarageBand stems
             </button>
           )}
+          {part?.kind === "audio" && (
+            <details>
+              <summary>Place audio in a GarageBand copy</summary>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  void send("music_to_garageband", {
+                    partId: part.id,
+                    donor: "donors/" + f.get("donor"),
+                    track: Number(f.get("track")),
+                  });
+                }}
+              >
+                <small>Choose an empty matching 4/4 donor with two mono tracks. The audio must start on a bar.</small>
+                <label>
+                  Donor name
+                  <input required name="donor" placeholder="Blank.band" />
+                </label>
+                <label>
+                  First mono track
+                  <input required min={1} max={254} name="track" type="number" defaultValue={1} />
+                </label>
+                <button disabled={busy}>Create GarageBand copy</button>
+              </form>
+            </details>
+          )}
           <h2>Bring edits back</h2>
           <small>Use a .band copy in GarageBand donors, or an .mmp, .mid or .wav in the LMMS workspace.</small>
-          {lastFile && <button onClick={() => reviewFile(lastFile)}>Inspect extracted MIDI</button>}
+          {lastFile && <button onClick={() => reviewFile(lastFile)}>Inspect {lastFile}</button>}
           <label>
             File name
             <input
+              disabled={busy}
               value={file}
               onChange={(e) => {
                 setFile(e.target.value);
@@ -476,6 +530,11 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
               placeholder="Session.mid"
             />
           </label>
+          {active && /\.band$/.test(file) && (
+            <button disabled={busy} onClick={() => void send("session_snapshot", { file })}>
+              Copy saved project to donors
+            </button>
+          )}
           <button disabled={!file || busy} onClick={() => reviewFile(file)}>
             Inspect file
           </button>

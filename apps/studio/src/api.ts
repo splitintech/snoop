@@ -57,6 +57,7 @@ export type Song = {
   tempos: { tick: number; bpm: number }[];
   ppq: number;
   lengthTicks: number;
+  keys?: { tick: number; tonic: string; mode: string }[];
   meters: { numerator: number; denominator: number }[];
 };
 export type Revision = { song: Song; revision: number; manifest: Args };
@@ -167,7 +168,7 @@ export async function checkDevices(permission: Permissions | undefined): Promise
       ];
     }),
     device("MPC 3 Beats", async () => {
-      const r = await read<{ installed: boolean; running: boolean;mpc3?:boolean }>("mpcbeats_status");
+      const r = await read<{ installed: boolean; running: boolean; mpc3?: boolean }>("mpcbeats_status");
       return [
         false,
         r.running ? "Check mapping" : r.installed ? "Closed" : "Missing",

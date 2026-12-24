@@ -160,7 +160,7 @@ export function songTools(
   }
   async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = []) {
     checkAudio(song, base, files);
-    if (base && !files.some((f) => f.path === linkPath)) {
+    if (base && !files.some((f) => f.path === linkPath || f.path === "session/disconnected.json")) {
       const state = await readLink(base);
       if (state) files.push(linkFile(state));
     }

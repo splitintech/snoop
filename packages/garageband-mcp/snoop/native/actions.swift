@@ -42,8 +42,9 @@ func snoopFlag(_ key: String) -> Bool? {
   return value.isNaN ? nil : value == 1
 }
 
-func snoopTransportState() -> [String: Any] {
-  var out: [String: Any] = ["playing": snoopFlag("play") ?? false]
+func snoopTransportState() throws -> [String: Any] {
+  guard let playing = snoopFlag("play") else { throw Failure("Unable to read the GarageBand play control.") }
+  var out: [String: Any] = ["playing": playing]
   if let recording = snoopFlag("record") { out["recording"] = recording }
   for key in ["cycle", "metronome", "countIn"] {
     if let on = snoopFlag(key) { out[key] = on }
@@ -95,7 +96,7 @@ func snoopTransport() throws -> Any {
   if let on = snoop.cycle { try snoopSwitch("cycle", on) }
   if let on = snoop.metronome { try snoopSwitch("metronome", on) }
   if let on = snoop.countIn { try snoopSwitch("countIn", on) }
-  return snoopTransportState()
+  return try snoopTransportState()
 }
 
 // MARK: Tracks

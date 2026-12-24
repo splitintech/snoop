@@ -110,6 +110,26 @@ async function probe() {
         name + " must be an approval-gated job",
       );
     }
+    const sessionTools = tools.filter((t) => t.toolset === "snoop.session");
+    const reads = ["inspect", "preview", "watch"];
+    for (const op of [
+      ...reads,
+      "bind",
+      "disconnect",
+      "extract",
+      "import",
+      "notes",
+      "mix",
+      "preset",
+      "settings",
+      "snapshot",
+      "tempo",
+      "transport",
+    ]) {
+      const name = "snoop_session_" + op;
+      const tool = sessionTools.find((t) => t.name === name);
+      assert.equal(tool?.risk, reads.includes(op) ? "read" : "write", name + " missing or wrong access level");
+    }
     const checks = {};
     for (const name of [
       "snoop_list_songs",
@@ -132,6 +152,7 @@ async function probe() {
       packages: manifest.modules.length,
       tools: tools.length,
       automation,
+      sessionTools: sessionTools.map((t) => t.name),
       checks,
     };
   } finally {

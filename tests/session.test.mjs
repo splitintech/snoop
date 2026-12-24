@@ -57,8 +57,9 @@ async function setup(t) {
       if (action === "playhead") gb.bar = bar;
       return gb;
     },
-    gb_set_project_settings: ({ tempo }) => {
-      gb.tempo = tempo;
+    gb_save_copy: ({ filename }) => ({ filename }),
+    gb_set_project_settings: (changes) => {
+      Object.assign(gb, changes);
       return gb;
     },
     gb_set_track: ({ tracks: [v] }) => {
@@ -250,4 +251,59 @@ test("linked audio never doubles a MIDI part and stale bounces are blocked", () 
   assert.throws(() => playbackParts(song, session), /stale/);
   r.player = "lmms";
   assert.ok(!playbackParts(song, session).includes("print"));
+});
+
+test("session reads a saved GarageBand region at 960 PPQ and detaches without losing history", async (t) => {
+  const { dir, ref, run, bind, gb, song } = await setup(t);
+  const { serializeProjectData, MAGIC } = await import(
+    "../packages/garageband-mcp/dist/snoop/svedki/band/projectdata.js"
+  );
+  const { encodeNoteList } = await import("../packages/garageband-mcp/dist/snoop/svedki/band/notes.js");
+  const root = Buffer.alloc(24);
+  root.set(MAGIC);
+  const record = (tag, payload) => {
+    const header = Buffer.alloc(36);
+    header.write([...tag].reverse().join(""));
+    header.writeUInt32LE(1 << 16, 8);
+    return { tag, payload, header };
+  };
+  const sample = song.parts[0].notes[0],
+    sequence = Buffer.alloc(128);
+  sequence.writeUInt16LE(4, 16);
+  sequence.write("Test", 18);
+  sequence.writeUInt32LE(3840, 82);
+  const list = encodeNoteList({ channel: 0, program: 0 }, [
+    { channel: 0, pitch: sample.pitch, velocity: sample.velocity, tick: 960, length: sample.duration * 2 },
+  ]);
+  const bytes = serializeProjectData({ root, records: [record("MSeq", sequence), record("EvSq", list)] });
+  const file = "Session.band",
+    folder = join(dir, "garageband", "donors", file, "Alternatives", "000");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "ProjectData"), bytes);
+  await bind();
+  gb.timeSignature = "3/4";
+  await run("settings", { field: "meter" });
+  assert.equal(gb.timeSignature, "4/4");
+  const copy = await run("snapshot", { file });
+  const view = await run("preview", { file });
+  assert.equal(view.sha256, copy.sha256);
+  assert.equal(view.timing, "region-relative");
+  await run("import", { file, sha256: view.sha256, startBar: 2 });
+  const before = await readRevision(dir, ref.songId, 3);
+  assert.equal(before.song.parts.at(-1).notes[0].tick, 2400);
+  assert.equal(before.song.parts.at(-1).notes[0].duration, sample.duration);
+  await run("disconnect");
+  assert.equal((await run("inspect")).session, null);
+  assert.ok((await verifyRevision(dir, ref.songId, 3)).ok);
+  assert.ok((await verifyRevision(dir, ref.songId, 4)).ok);
+});
+test("session stop remains available when one app changes projects", async (t) => {
+  const { raw, bind, doc, lm, gb } = await setup(t);
+  await bind();
+  lm.playing = true;
+  gb.playing = true;
+  doc.path = "/tmp/other.band";
+  assert.match((await raw("transport", { action: "stop" })).message, /uncertain/);
+  assert.equal(lm.playing, false);
+  assert.equal(gb.playing, true);
 });

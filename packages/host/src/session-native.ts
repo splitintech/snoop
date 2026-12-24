@@ -235,14 +235,12 @@ export async function nativeNotes(call: Call, pair: Pair, r: z.infer<typeof rout
 }
 export function toLive(notes: Note[], ppq: number, start: number) {
   return sorted(
-    notes.map((n) =>
-      event.parse({
-        key: n.pitch,
-        pos: Math.round((n.tick * 48) / ppq) - start,
-        length: Math.max(1, Math.round((n.duration * 48) / ppq)),
-        volume: Math.round((n.velocity * 100) / 127),
-      }),
-    ),
+    notes.map((n) => ({
+      key: n.pitch,
+      pos: Math.round((n.tick * 48) / ppq) - start,
+      length: Math.max(1, Math.round((n.duration * 48) / ppq)),
+      volume: Math.round((n.velocity * 100) / 127),
+    })),
   );
 }
 export function toSong(notes: Event[], ppq: number, start: number) {
@@ -273,7 +271,26 @@ export async function compare(song: Song, s: Snapshot, r: Link, call: Call) {
     review: digest({ pair: s.pair, r, local, remote, c, fingerprint }),
   };
 }
-export async function transport(call: Call, s: Snapshot, song: Song, action: "play" | "stop" | "seek", bar: number) {
+// Each stop is independently guarded. A failed meter or mix read must not
+// prevent stopping the other, still identifiable, project.
+export async function stopPair(call: Call, pair: Pair) {
+  const out = await Promise.allSettled([
+    call("lmms_live_transport", { action: "stop", project_token: pair.lmms.project_token }),
+    verifyGarage(call, pair).then(async () => {
+      const state = clock.parse(await call("gb_transport", { action: "status" }));
+      expect(state.recording === false, "Recording or unknown state");
+      if (state.playing) await call("gb_transport", { action: "stop" });
+    }),
+  ]);
+  expect(
+    out.every((x) => x.status === "fulfilled"),
+    "Stop outcome uncertain. Check both transports.",
+  );
+  const state = await measure(call, pair);
+  expect(!state.garageband.playing && !state.lmms.playing && !state.lmms.paused, "Stop readback failed");
+  return state;
+}
+export async function transport(call: Call, s: Snapshot, song: Song, action: "play" | "seek", bar: number) {
   const pair = s.pair;
   const command = (action: string, position?: number) =>
     call("lmms_live_transport", {
@@ -281,26 +298,6 @@ export async function transport(call: Call, s: Snapshot, song: Song, action: "pl
       project_token: pair.lmms.project_token,
       ...(position === undefined ? {} : { position }),
     });
-  const stop = async () => {
-    const out = await Promise.allSettled([
-      command("stop"),
-      verifyGarage(call, pair).then(async () => {
-        const state = clock.parse(await call("gb_transport", { action: "status" }));
-        expect(state.recording === false, "Recording or unknown state");
-        if (state.playing) await call("gb_transport", { action: "stop" });
-      }),
-    ]);
-    expect(
-      out.every((x) => x.status === "fulfilled"),
-      "Stop outcome uncertain. Check both transports.",
-    );
-  };
-  if (action === "stop") {
-    await stop();
-    const state = await measure(call, pair);
-    expect(!state.garageband.playing && !state.lmms.playing && !state.lmms.paused, "Stop readback failed");
-    return state;
-  }
   stopped(s);
   grid(song, s);
   expect(s.garageband.cycle === false, "Disable GarageBand cycle before paired transport.");
@@ -331,7 +328,7 @@ export async function transport(call: Call, s: Snapshot, song: Song, action: "pl
     expect(started.garageband.playing && started.lmms.playing, "Start readback failed");
     return started;
   } catch {
-    await stop();
+    await stopPair(call, pair);
     throw Error("Paired start uncertain. Stop requested on both apps. Check playback before retrying.");
   }
 }

@@ -231,6 +231,7 @@ function App() {
         "snoop_collect_from_garageband",
         "snoop_music_import",
         "snoop_session_bind",
+        "snoop_session_disconnect",
         "snoop_session_notes",
         "snoop_session_import",
         "snoop_session_preset",
