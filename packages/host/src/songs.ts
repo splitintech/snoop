@@ -1,3 +1,5 @@
+import { sessionTools, linkFile, playbackParts, readLink, renderKey } from "./sessions.js";
+import { linkPath, expect, same, verifyGarage } from "./session-native.js";
 import { join } from "node:path";
 import { selection as excerpt } from "./generators.js";
 import { randomUUID } from "node:crypto";
@@ -75,6 +77,7 @@ export function songTools(
 ) {
   const tools: Tool[] = music.tools();
   const songsDir = roots.songs;
+  let sessionBusy = false;
   function add<T extends z.ZodObject>(
     name: string,
     description: string,
@@ -86,7 +89,7 @@ export function songTools(
   ) {
     tools.push({
       provider: "song",
-      toolset: "snoop.core",
+      toolset: name.startsWith("snoop_session_") ? "snoop.session" : "snoop.core",
       name,
       description,
       inputSchema: schema(input),
@@ -107,7 +110,17 @@ export function songTools(
             },
           }
         : {}),
-      run: async (args) => run(input.parse(args)),
+      run: async (args) => {
+        if (risk === "read" || !(name.startsWith("snoop_session_") || name === "snoop_collect_from_garageband"))
+          return run(input.parse(args));
+        if (sessionBusy) throw Error("Session operation already in progress.");
+        sessionBusy = true;
+        try {
+          return await run(input.parse(args));
+        } finally {
+          sessionBusy = false;
+        }
+      },
     });
   }
   async function inspect(songId: string, n: number): Promise<Base> {
@@ -147,6 +160,10 @@ export function songTools(
   }
   async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = []) {
     checkAudio(song, base, files);
+    if (base && !files.some((f) => f.path === linkPath)) {
+      const state = await readLink(base);
+      if (state) files.push(linkFile(state));
+    }
     for (const part of song.parts) {
       if (part.kind === "midi") files.push({ path: "parts/" + part.id + ".mid", data: songToMidi(song, [part.id]) });
       else if (!files.some((f) => f.path === part.file))
@@ -158,6 +175,7 @@ export function songTools(
     await inspect(song.id, result.revision);
     return result;
   }
+  sessionTools({ add, roots, call, commit, recheck, current: async (id, n) => (await current(id, n))! });
   add(
     "snoop_capabilities",
     "List host capabilities, tool counts and approval rules.",
@@ -243,6 +261,8 @@ export function songTools(
         const base = (await current(q.songId, q.revision))!;
         const dest =
           target === "export" ? z.enum(["midi", "mix", "stems"]).parse("format" in q ? q.format : undefined) : target;
+        const state = await readLink(base);
+        if (state && dest !== "garageband" && dest !== "midi") q.partIds = playbackParts(base.song, state, q.partIds);
         return transfer(roots, call, base, q, dest, () => recheck(base));
       },
       true,
@@ -259,6 +279,11 @@ export function songTools(
     async (q) => {
       const base = (await current(q.songId, q.revision))!;
       const song = structuredClone(base.song);
+      const session = await readLink(base);
+      if (session) {
+        expect(same(session.pair.garageband, q.expected), "Session project mismatch.");
+        await verifyGarage(call, session.pair);
+      }
       const result = collection.parse(await call("gb_export_stems", { expected: q.expected, title: song.id }));
       const mix = await contained(roots.garageband, result.mix);
       const paths = await Promise.all(result.stems.map((s) => contained(roots.garageband, s.file)));
@@ -269,8 +294,25 @@ export function songTools(
         { path: "source/mix.wav", data: await checkedBytes(roots.garageband, mix) },
         { path: "source/check.json", data: JSON.stringify({ check, expected: q.expected }) },
       ];
+      if (session) {
+        await verifyGarage(call, session.pair);
+        for (const link of session.links) {
+          expect(
+            result.stems.filter((t) => t.track === link.gbTrack && t.name === link.gbName).length === 1,
+            "GarageBand track changed during stem collection.",
+          );
+          if (link.renderId) song.parts = song.parts.filter((p) => p.id !== link.renderId);
+        }
+      }
       for (const [i, stem] of result.stems.entries()) {
+        const route = session?.links.find((r) => r.gbTrack === stem.track);
+        if (session && !route) continue;
         const id = "gb-" + (base.revision + 1) + "-" + (i + 1);
+        if (route) {
+          route.renderId = id;
+          route.renderVerified = check.verified;
+          route.renderHash = renderKey(song, route.partId);
+        }
         const data = await checkedBytes(roots.garageband, stem.file);
         const file = "audio/" + id + ".wav";
         files.push({ path: file, data });
@@ -284,6 +326,7 @@ export function songTools(
           source: "GarageBand track " + stem.track,
         });
       }
+      if (session) files.push(linkFile(session));
       song.lengthTicks = Math.max(song.lengthTicks, Math.ceil(secondsToTicks(song, check.frames / 48000)));
       return {
         ...(await commit(song, base, "GarageBand stems", files)),

@@ -1,0 +1,253 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHost } from "@snoop/host";
+import { demoSong, createRevision, verifyRevision, readRevision, wave } from "@snoop/song";
+import { songToMidi } from "@snoop/midi";
+import { toLive, direction, drift } from "../packages/host/dist/session-native.js";
+import { playbackParts, renderKey } from "../packages/host/dist/sessions.js";
+import { digest } from "@splitin/spiderman-core";
+
+async function setup(t) {
+  const dir = await mkdtemp(join(tmpdir(), "session-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const song = demoSong(),
+    part = song.parts[0];
+  await createRevision({ songsDir: dir, song, parent: null, expectedLatest: null });
+  await mkdir(join(dir, "lmms"));
+  const g = { track: 1, name: "Kit", volume: 173, pan: 64, muted: false, soloed: false };
+  const l = {
+    index: 0,
+    name: "Beat",
+    track_id: 4,
+    type: "instrument",
+    muted: false,
+    solo: false,
+    volume: 100,
+    panning: 0,
+    clips: [{ index: 0, clip_id: 7, start: 0, length: 1536, name: "Take", muted: false }],
+  };
+  const lm = {
+    name: "Unit.mmp",
+    project_token: "unit-project",
+    playing: false,
+    paused: false,
+    position: 0,
+    tempo: 124,
+    ticks_per_bar: 192,
+    numerator: 4,
+    denominator: 4,
+    tracks: [l],
+  };
+  const gb = { playing: false, recording: false, cycle: false, bar: 1, beat: 1, tempo: 124, timeSignature: "4/4" };
+  const doc = { name: "Test", path: "/tmp/Test.band" };
+  const state = { notes: toLive(part.notes, song.ppq, 0), calls: [], fail: false };
+  const handlers = {
+    gb_status: () => ({ documents: [doc] }),
+    gb_get_project_settings: () => gb,
+    gb_get_mix: () => ({ tracks: [g] }),
+    gb_transport: ({ action, bar }) => {
+      if (action === "continue") {
+        if (state.fail) throw Error("busy");
+        gb.playing = true;
+      }
+      if (action === "stop") gb.playing = false;
+      if (action === "playhead") gb.bar = bar;
+      return gb;
+    },
+    gb_set_project_settings: ({ tempo }) => {
+      gb.tempo = tempo;
+      return gb;
+    },
+    gb_set_track: ({ tracks: [v] }) => {
+      g.muted = v.mute;
+      g.pan = v.pan ?? g.pan;
+      g.volume = v.volume ?? g.volume;
+      return g;
+    },
+    gb_set_sound: ({ path }) => ({ path }),
+    lmms_live_inspect: ({ view }) =>
+      view === "notes" ? { project_token: lm.project_token, notes: state.notes, clip_hash: digest(state.notes) } : lm,
+    lmms_live_replace_notes: ({ notes, expected_clip }) => {
+      assert.equal(digest(state.notes), expected_clip);
+      state.notes = notes;
+      return {};
+    },
+    lmms_live_update_track: (v) => {
+      l.muted = v.muted;
+      l.volume = v.volume ?? l.volume;
+      l.panning = v.panning ?? l.panning;
+      return l;
+    },
+    lmms_live_parameters: () => ({ parameters: [{ name: "Tempo", automated: false, model_id: 8 }] }),
+    lmms_live_set_parameters: ({ values }) => {
+      lm.tempo = values[0].value;
+      return lm;
+    },
+    lmms_live_transport: ({ action, position, project_token }) => {
+      assert.equal(project_token, lm.project_token);
+      if (action === "seek") lm.position = position;
+      else lm.playing = action === "play";
+      return lm;
+    },
+    lmms_live_load_instrument_file: () => ({ load_requested: true }),
+  };
+  const tools = Object.entries(handlers).map(([name, fn]) => ({
+    name,
+    toolset: "test",
+    provider: name.startsWith("gb") ? "garageband" : "lmms",
+    description: name,
+    risk: "read",
+    inputSchema: { type: "object" },
+    validate: async (q) => q,
+    run: async (q) => {
+      state.calls.push([name, q]);
+      return structuredClone(fn(q));
+    },
+  }));
+  const host = await createHost({
+    ephemeral: true,
+    env: { SNOOP_SONGS_DIR: dir },
+    ports: [{ tools, async close() {} }],
+  });
+  t.after(() => host.close());
+  const d = host.dispatcher,
+    ref = { songId: song.id, revision: 1 };
+  const raw = async (name, args = {}) => {
+    const a = await d.submit("snoop_session_" + name, { ...ref, ...args });
+    if (["inspect", "watch", "preview"].includes(name)) return a;
+    assert.equal(a.state, "awaiting_approval", JSON.stringify(a));
+    return d.approve(a.id, a.inputDigest);
+  };
+  const run = async (name, args) => {
+    const a = await raw(name, args);
+    assert.equal(a.state, "succeeded", a.message ?? JSON.stringify(a.error));
+    if (a.result.revision) ref.revision = a.result.revision;
+    return a.result;
+  };
+  const inspect = () => run("inspect", { live: true });
+  const route = { partId: part.id, gbTrack: 1, lmmsTrack: 0, clip: 0, player: "lmms" };
+  const bind = async (options = {}) => {
+    const {
+      snapshot: { pair },
+      inventory,
+    } = await inspect();
+    return run("bind", { pair, inventory, tracks: [{ ...route, ...options }] });
+  };
+  return { dir, d, ref, raw, run, inspect, route, bind, g, l, doc, gb, lm, state, song, partId: part.id };
+}
+test("session pins approved tracks and blocks ambiguous, stale, or recording projects", async (t) => {
+  const { dir, ref, inspect, run, bind, raw, l, doc, gb, route, partId } = await setup(t);
+  const {
+    snapshot: { pair },
+    inventory,
+  } = await inspect();
+  assert.match((await raw("bind", { pair, inventory, tracks: [route, route] })).message, /only once/);
+  l.name = "New";
+  assert.match((await raw("bind", { pair, inventory, tracks: [route] })).message, /inventory/);
+  await bind();
+  assert.equal(ref.revision, 2);
+  assert.ok((await verifyRevision(dir, ref.songId, 2)).ok);
+  assert.equal((await run("inspect")).session.links[0].lmmsName, "New");
+  gb.recording = true;
+  assert.match((await raw("mix", { partId })).message, /recording/);
+  gb.recording = false;
+  l.track_id++;
+  assert.equal((await inspect()).changes[0].state, "blocked");
+  doc.path = "/tmp/other.band";
+  assert.match((await raw("mix", { partId })).message, /project changed/);
+});
+test("session routing, readback, partial start recovery and drift", async (t) => {
+  const { bind, raw, run, g, l, lm, gb, state, partId } = await setup(t);
+  await bind();
+  assert.match((await raw("transport", { action: "play" })).message, /routing/);
+  await run("mix", { partId, pan: 50, gbVolume: 160, lmmsVolume: 82 });
+  assert.deepEqual([g.muted, g.pan, l.muted, l.panning], [true, 96, false, 50]);
+  gb.tempo = 87;
+  lm.tempo = 91;
+  assert.match((await raw("transport", { action: "seek" })).message, /tempos/);
+  await run("tempo");
+  assert.equal(gb.tempo, lm.tempo);
+  await run("transport", { action: "seek", bar: 2 });
+  assert.equal(lm.position, 192);
+  await run("transport", { action: "play", bar: 2 });
+  assert.equal((await run("watch")).readings[0].drift.direction, "within-resolution");
+  lm.position += 192;
+  assert.equal((await run("watch")).readings[0].drift.direction, "lmms-ahead");
+  await run("transport", { action: "stop" });
+  state.fail = true;
+  assert.match((await raw("transport", { action: "play", bar: 3 })).message, /uncertain/);
+  assert.equal(lm.playing || gb.playing, false);
+  assert.equal(drift({ ...gb, bar: undefined }, lm, 100), null);
+});
+test("session keeps an editable history through review, conflict and pull", async (t) => {
+  const { dir, ref, inspect, run, raw, bind, state, partId } = await setup(t);
+  await bind();
+  assert.equal((await inspect()).changes[0].state, "matched");
+  state.notes[0].volume = 58;
+  const change = (await inspect()).changes[0];
+  assert.equal(change.state, "pull");
+  state.notes[0].volume = 55;
+  assert.match((await raw("notes", { partId, review: change.review, direction: "pull" })).message, /changed since/);
+  await run("notes", { partId, review: (await inspect()).changes[0].review, direction: "sync" });
+  assert.equal(ref.revision, 3);
+  assert.equal((await inspect()).changes[0].state, "matched");
+  const updated = (await readRevision(dir, ref.songId, 3)).song;
+  updated.parts[0].notes[0].velocity = 61;
+  const file = "edited.mid";
+  await writeFile(join(dir, "lmms", file), songToMidi(updated, [partId]));
+  const preview = await run("preview", { file });
+  await run("import", { file, sha256: preview.sha256, replacePart: partId });
+  assert.equal((await inspect()).changes[0].state, "push");
+  state.notes[0].volume = 67;
+  const diff = (await inspect()).changes[0];
+  assert.equal(diff.state, "conflict");
+  const args = { partId, review: diff.review, direction: "push" };
+  assert.match((await raw("notes", args)).message, /Conflict/);
+  await run("notes", { ...args, resolveConflict: true });
+  assert.equal((await inspect()).changes[0].state, "matched");
+  assert.ok((await verifyRevision(dir, ref.songId, 5)).ok);
+  assert.equal(direction(false, false, false), "different");
+});
+test("session preserves return media, rejects swapped inputs and pins preset bytes", async (t) => {
+  const { dir, ref, run, raw, bind, partId } = await setup(t);
+  const file = "unit.wav",
+    location = join(dir, "lmms", file);
+  const bytes = Buffer.alloc(4800 * 4);
+  bytes.writeInt16LE(200, 0);
+  await writeFile(location, wave(bytes));
+  const { sha256 } = await run("preview", { file });
+  bytes.writeInt16LE(400, 0);
+  await writeFile(location, wave(bytes));
+  assert.match((await raw("import", { file, sha256 })).message, /changed/);
+  await run("import", { file, sha256: (await run("preview", { file })).sha256, startBar: 2 });
+  assert.equal((await readRevision(dir, ref.songId, 2)).song.parts.at(-1).startTick, 1920);
+  const path = join(dir, "lmms", "safe.xpf");
+  await writeFile(path, "A");
+  await bind({ lmmsPreset: "safe.xpf", garagebandPatch: ["Library", "Kit"] });
+  await writeFile(path, "B");
+  assert.match((await raw("preset", { partId, target: "lmms" })).message, /hash/);
+  assert.equal((await run("preset", { partId, target: "garageband" })).auditionRequired, true);
+  await assert.rejects(raw("preview", { file: "../unit.wav" }));
+});
+test("linked audio never doubles a MIDI part and stale bounces are blocked", () => {
+  const song = demoSong(),
+    partId = song.parts[0].id;
+  song.parts.push({ id: "print", kind: "audio" });
+  const r = {
+    partId,
+    player: "garageband",
+    renderId: "print",
+    renderHash: renderKey(song, partId),
+    renderVerified: true,
+  };
+  const session = { links: [r] };
+  assert.ok(!playbackParts(song, session).includes(partId));
+  assert.throws(() => playbackParts(song, session, [partId, "print"]), /doubling/);
+  song.tempos[0].bpm++;
+  assert.throws(() => playbackParts(song, session), /stale/);
+  r.player = "lmms";
+  assert.ok(!playbackParts(song, session).includes("print"));
+});

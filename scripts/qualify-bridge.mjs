@@ -170,8 +170,12 @@ try {
   await call("update_track", { ...track, project_token: "expired", name: "wrong" }, /stale/i);
   await call("update_track", { ...track, name: "wrong", fx_channel: 999 }, /channel/i);
   assert.equal((await view()).tracks[0].name, "Lead");
+  await call("transport", { action: "play", project_token: "expired" }, /stale/i);
   for (const action of ["seek", "play", "pause", "play", "stop"]) {
-    const state = await call("transport", action === "seek" ? { action, position: 48 } : { action });
+    const state = await call(
+      "transport",
+      action === "seek" ? { ...token, action, position: 48 } : { ...token, action },
+    );
     if (action === "seek") assert.equal(state.position, 48);
     else {
       assert.equal(state.playing, action === "play");
@@ -195,7 +199,10 @@ try {
   await call("update_clip", { ...clip, name: "Verse", new_pos_ticks: 192, length_ticks: 384 });
   assert.equal((await view()).tracks[0].clips[0].start, 192);
   const replacement = [{ key: 64, pos: 5, length: 23, volume: 81 }];
-  await call("replace_notes", { ...track, pattern_index: 0, notes: replacement });
+  const expected_clip = (await call("inspect", { view: "notes", track_index: 0, pattern_index: 0 })).clip_hash;
+  assert.match(expected_clip, /^[a-f0-9]{64}$/);
+  await call("replace_notes", { ...track, pattern_index: 0, notes: replacement, expected_clip });
+  await call("replace_notes", { ...track, pattern_index: 0, notes: [], expected_clip }, /stale clip/i);
   assert.deepEqual(
     (await notes()).map(({ key, pos, length, volume }) => ({ key, pos, length, volume })),
     replacement,
@@ -240,6 +247,63 @@ try {
     assert.equal((await view()).tracks[0].name, "Host change");
   } finally {
     await host.close();
+  }
+  // Exercise the real LMMS worker, token, clip hash and tick conversion.
+  // The GarageBand half is deliberately a fixture, with no Apple Events.
+  const { appPort } = await import("../packages/host/dist/apps.js");
+  const { createRevision, demoSong, verifyRevision } = await import("@snoop/song");
+  const gbFixture = {
+    gb_status: { documents: [{ name: "Fixture", path: file("fixture.band") }] },
+    gb_transport: { playing: false, recording: false, cycle: false, bar: 1, beat: 1 },
+    gb_get_project_settings: { tempo: 114, timeSignature: "4/4" },
+    gb_get_mix: { tracks: [{ track: 1, name: "Fixture", muted: false, soloed: false, volume: 173, pan: 64 }] },
+  };
+  const gb = {
+    tools: Object.entries(gbFixture).map(([name, value]) => ({
+      name,
+      provider: "garageband",
+      toolset: "gb.core",
+      risk: "read",
+      description: name,
+      inputSchema: { type: "object" },
+      validate: async (q) => q,
+      run: async () => value,
+    })),
+    async close() {},
+  };
+  const sessionHost = await createHost({ ephemeral: true, env, ports: [gb, await appPort("lmms", env)] });
+  try {
+    const d = sessionHost.dispatcher;
+    const song = demoSong();
+    song.tempos[0].bpm = 114;
+    song.parts = [{ ...song.parts[0], notes: [] }];
+    await createRevision({ songsDir: env.SNOOP_SONGS_DIR, song, parent: null, expectedLatest: null });
+    const ref = { songId: song.id, revision: 1 };
+    const request = async (tool, args) => {
+      let a = await d.submit("snoop_session_" + tool, { ...ref, ...args });
+      if (tool !== "inspect") {
+        assert.equal(a.state, "awaiting_approval");
+        a = await d.approve(a.id, a.inputDigest);
+      }
+      assert.equal(a.state, "succeeded", a.message ?? JSON.stringify(a.error));
+      if (a.result.revision) ref.revision = a.result.revision;
+      return a.result;
+    };
+    const inspect = () => request("inspect", { live: true });
+    const { snapshot, inventory } = await inspect();
+    const partId = song.parts[0].id;
+    await request("bind", {
+      pair: snapshot.pair,
+      inventory,
+      tracks: [{ partId, gbTrack: 1, lmmsTrack: 0, clip: 0, player: "garageband" }],
+    });
+    const diff = (await inspect()).changes[0];
+    assert.equal(diff.state, "different", diff.message);
+    await request("notes", { partId, direction: "pull", review: diff.review });
+    assert.equal((await inspect()).changes[0].state, "matched");
+    assert.ok((await verifyRevision(env.SNOOP_SONGS_DIR, song.id, 3)).ok);
+  } finally {
+    await sessionHost.close();
   }
   const create = async (type, options = {}) => (await call("create_track", { ...token, type, ...options })).track_index;
   const lane = await create("automation");
@@ -334,6 +398,7 @@ try {
     audio: info.audio_device,
     midi: info.midi_device,
     projectUnchanged: true,
+    sessionPull: { lmms: "native", garageband: "fixture", verified: true },
     tools: [...passed].sort(),
   };
   if (record) await writeFile(record, JSON.stringify(result, null, 2) + "\n", { flag: "wx" });

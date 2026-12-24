@@ -64,6 +64,8 @@ export function createGarageBandRegistry(options: { env?: NodeJS.ProcessEnv; con
   });
 }
 
+export { midiRegions } from "./svedki/band/midi.js";
+export { parseProjectData } from "./svedki/band/projectdata.js";
 export type { Context } from "./context.js";
 export { defaultContext } from "./context.js";
 export type { Registry, ToolDefinition } from "./registry.js";
