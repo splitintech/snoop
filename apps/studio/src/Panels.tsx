@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, RefreshCw, ChevronRight, Search, ShieldCheck, Music2, Plug, ArrowLeft } from "lucide-react";
+import { ArrowUpRight, RefreshCw, ChevronRight, ChevronDown, ShieldCheck, Music2, Plug } from "lucide-react";
 import {
   call,
-  command,
   explain,
   inFlight,
   label,
@@ -13,16 +12,16 @@ import {
   reference,
   request,
   result,
-  title,
   type Action,
   type Device,
   type GBCheck,
   type Permissions,
   type Revision,
   type SongRow,
-  type Tool,
 } from "./api";
 import { Data, ErrorLine } from "./Elements";
+import { Values } from "./ToolFields";
+import { toolTitle, appName } from "./toolLibrary";
 
 export function Review({ id, decided }: { id: string; decided: (a: Action) => void }) {
   const [a, show] = useState<Action>(),
@@ -69,12 +68,11 @@ export function Review({ id, decided }: { id: string; decided: (a: Action) => vo
       {a && (
         <>
           <div className="inline">
-            <h3>{title(a.operation)}</h3>
+            <h3>{toolTitle(a.operation)}</h3>
             <span className="status">{label(a.state)}</span>
           </div>
-          <code>{a.operation}</code>
           <p>
-            {a.risk} · {new Date(a.createdAt).toLocaleString()}
+            {appName(a.operation)} · {new Date(a.createdAt).toLocaleString()}
           </p>
           {pending(a) ? (
             <>
@@ -83,9 +81,17 @@ export function Review({ id, decided }: { id: string; decided: (a: Action) => vo
                 Review every input. Approval runs this exact action once.
                 {a.risk === "destructive" ? " This action may overwrite files." : ""}
               </p>
-              <pre>{JSON.stringify(a.input, null, 2)}</pre>
-              <small>Input SHA-256</small>
-              <code>{a.inputDigest}</code>
+              <Values value={a.input?.params ?? a.input} />
+              {a.input?.resource != null && <Values value={{ destination: a.input.resource }} />}
+              <details className="toolTechnical">
+                <summary>
+                  Technical details <ChevronDown />
+                </summary>
+                <code>{a.operation}</code>
+                <pre>{JSON.stringify(a.input, null, 2)}</pre>
+                <small>Input SHA-256</small>
+                <code>{a.inputDigest}</code>
+              </details>
               <div className="actions">
                 <button disabled={busy} onClick={() => void decide("cancel")}>
                   Reject
@@ -104,7 +110,11 @@ export function Review({ id, decided }: { id: string; decided: (a: Action) => vo
               {a.state === "unknown_outcome" && (
                 <p className="error">Check the destination. The action may already have happened.</p>
               )}
-              <Data summary="Receipt" open value={a} />
+              {a.result !== undefined && <Values value={a.result} />}
+              {inFlight(a) && <p>Working… Check Activity for updates.</p>}
+              {a.message && <p>{a.message}</p>}
+              {a.error != null && <ErrorLine message={explain(a.error)} />}
+              <Data summary="Technical details" value={a} />
             </>
           )}
         </>
@@ -172,7 +182,10 @@ export function Devices({
           <ArrowUpRight />
         </button>
       </div>
-      <p>3. To measure GarageBand or MPC Beats playback, allow Snoop in Screen &amp; System Audio Recording. The meter reports levels only.</p>
+      <p>
+        3. To measure GarageBand or MPC Beats playback, allow Snoop in Screen &amp; System Audio Recording. The meter
+        reports levels only.
+      </p>
       <button disabled={busy} onClick={() => void run(() => openSettings("screenCapture"))}>
         Open Recording Settings
         <ArrowUpRight />
@@ -211,90 +224,6 @@ export function Devices({
       </button>
       <ErrorLine message={error} />
     </>
-  );
-}
-
-export function Tools({ tools, rev, insert }: { tools: Tool[]; rev?: Revision; insert: (text: string) => void }) {
-  const [search, find] = useState(""),
-    [set, filter] = useState(""),
-    [selected, choose] = useState<Tool>();
-  const sets = Array.from(new Set(tools.map((t) => t.toolset))).sort();
-  const matches = tools.filter(
-    (t) =>
-      (!set || t.toolset === set) &&
-      [t.name, t.description, t.toolset, title(t.name)].join(" ").toLowerCase().includes(search.toLowerCase()),
-  );
-  return (
-    <section className="page">
-      <div className="heading">
-        <h1>Tool browser</h1>
-        <small>
-          {tools.length} tools · {sets.length} toolsets
-        </small>
-      </div>
-      <div className="filters">
-        <label className="search">
-          <Search />
-          <input
-            type="search"
-            aria-label="Search tools"
-            placeholder="Find a tool or action"
-            value={search}
-            onChange={(e) => {
-              find(e.target.value);
-              choose(undefined);
-            }}
-          />
-        </label>
-        <select
-          aria-label="Toolset"
-          value={set}
-          onChange={(e) => {
-            filter(e.target.value);
-            choose(undefined);
-          }}
-        >
-          <option value="">All toolsets</option>
-          {sets.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-      </div>
-      {selected ? (
-        <div className="panel">
-          <button onClick={() => choose(undefined)}>
-            <ArrowLeft />
-            Results
-          </button>
-          <h2>{title(selected.name)}</h2>
-          <code>{selected.name}</code>
-          <p>{selected.description}</p>
-          <p>
-            {selected.toolset} · {selected.risk}
-          </p>
-          <Data open summary="Input schema" value={selected.inputSchema} />
-          <button className="primary" onClick={() => insert(command(selected, rev))}>
-            Insert command
-            <ArrowUpRight />
-          </button>
-        </div>
-      ) : (
-        <div className="list">
-          {matches.map((t) => (
-            <button key={t.name} className="row" onClick={() => choose(t)}>
-              <span>
-                <strong>{title(t.name)}</strong>
-                <small>{t.name}</small>
-              </span>
-              <small>{t.toolset}</small>
-              <span className="badge">{t.risk}</span>
-              <ChevronRight />
-            </button>
-          ))}
-          {!matches.length && <p>No matching tools. Try a different filter.</p>}
-        </div>
-      )}
-    </section>
   );
 }
 

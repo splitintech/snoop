@@ -110,20 +110,60 @@ const test = base.extend<{ studio: Fixture }>({
       gb_transport:{recording:false,cycle:false,playing:false,bar:1,beat:1},
       lmms_live_inspect:{name:"Unit.mmp",project_token:"fixture",playing:false,paused:false,position:0,tempo:96,numerator:4,denominator:4,ticks_per_bar:192,tracks:[{index:0,name:"Rhythm",type:"instrument",track_id:4,muted:true,solo:false,clips:[]}]},
       gb_launch: { launched: true },
+      gb_set_metronome: {},
+      gb_set_track: {},
+      gb_new_project: {},
+      gb_list_sounds: {},
+      gb_export_song: {},
       gb_delete_track: { removed: true },
       gb_uncertain: {},
+    };
+    const fields: Record<string, Tool["inputSchema"]> = {
+      gb_set_metronome: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
+      gb_delete_track: {
+        type: "object",
+        required: ["track", "name"],
+        properties: { track: { type: "integer", minimum: 1 }, name: { type: "string", minLength: 1 } },
+      },
+      gb_set_track: {
+        type: "object",
+        required: ["tracks"],
+        properties: {
+          tracks: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "object",
+              required: ["track"],
+              properties: {
+                track: { type: "integer", minimum: 1 },
+                volume: { type: "integer", minimum: 0, maximum: 233 },
+                mute: { type: "boolean" },
+              },
+            },
+          },
+        },
+      },
     };
     const tools: Tool[] = Object.entries(devices).map(([name, value]) => ({
       name,
       provider: name.startsWith("gb_") ? "garageband" : name.startsWith("lmms_") ? "lmms" : "akai",
-      toolset: name.split("_")[0] + ".core",
+      toolset:
+        name === "gb_list_sounds" ? "gb.sounds" : name === "gb_set_track" ? "gb.mixing" : name.split("_")[0] + ".core",
       description: name,
-      risk: ["gb_launch", "gb_uncertain", "gb_set_sound", "sic_load_preset"].includes(name)
+      risk: [
+        "gb_launch",
+        "gb_set_track",
+        "gb_set_metronome",
+        "gb_uncertain",
+        "gb_set_sound",
+        "sic_load_preset",
+      ].includes(name)
         ? "write"
         : name === "gb_delete_track"
           ? "destructive"
           : "read",
-      inputSchema: { type: "object", properties: {} },
+      inputSchema: fields[name] ?? { type: "object", properties: {} },
       validate: async (args) => args,
       run: async (args) => {
         s.calls.push(name);
@@ -135,7 +175,13 @@ const test = base.extend<{ studio: Fixture }>({
         }
         if (name === "gb_list_tracks")
           return { tracks: Array.from({ length: s.selections }, (_, i) => ({ track: i + 3, selected: true })) };
-        if (name === "gb_set_sound" || name === "sic_load_preset") s.writes.push(args);
+        if (
+          name === "gb_set_sound" ||
+          name === "sic_load_preset" ||
+          name === "gb_set_metronome" ||
+          name === "gb_set_track"
+        )
+          s.writes.push(args);
         if (name === "gb_uncertain") throw Error("Unknown outcome: readback failed");
         if (name === "gb_check_permissions") s.prompts.push(!args.passive);
         return value;
@@ -246,14 +292,21 @@ test("passive startup, connections, shortcuts and minimum window", async ({ page
   await expect(page.getByText(/Screen capture · not granted/)).toBeVisible();
   await click(page, "Open Recording Settings");
   expect(studio.calls).toContain("screenCapture");
-  expect(studio.prompts.every(x=>!x)).toBe(true);
+  expect(studio.prompts.every((x) => !x)).toBe(true);
   await click(page, "Request Automation");
   await expect.poll(() => studio.prompts.filter(Boolean).length).toBe(2);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+k");
   await page.getByText("/songs", { exact: true }).click();
   await input(page).press("Enter");
-  await expect(page.getByRole("log")).toContainText("snoop_list_songs");
+  await page
+    .getByRole("log")
+    .getByRole("button", { name: /^Browse saved songs / })
+    .click();
+  await expect(page.getByRole("dialog").getByText("Browse saved songs", { exact: true })).toBeVisible();
+  await page.getByRole("dialog").getByText("Technical details", { exact: true }).click();
+  await expect(page.getByRole("dialog").locator("pre").last()).toContainText("snoop_list_songs");
+  await click(page, "Close");
 });
 test("save a beat, edit a copy, revisit history and prepare capture", async ({ page, studio }) => {
   await click(page, "Create a beat");
@@ -275,7 +328,14 @@ test("save a beat, edit a copy, revisit history and prepare capture", async ({ p
   await click(page, "Export MIDI");
   await expect(input(page)).toHaveValue(/\/export .*summer-night.*2.*midi/);
   await input(page).press("Enter");
-  await expect(page.getByRole("log")).toContainText("snoop_export");
+  await page
+    .getByRole("log")
+    .getByRole("button", { name: /^Export a song / })
+    .click();
+  await expect(page.getByRole("dialog").getByText("Export a song", { exact: true })).toBeVisible();
+  await page.getByRole("dialog").getByText("Technical details", { exact: true }).click();
+  await expect(page.getByRole("dialog").locator("pre").last()).toContainText("snoop_export");
+  await click(page, "Close");
   await click(page, "New session");
   await click(page, "Record MIDI");
   await page
@@ -291,9 +351,11 @@ test("save a beat, edit a copy, revisit history and prepare capture", async ({ p
 });
 test("tool browser, exact approval, rejection and activity", async ({ page, studio }) => {
   await click(page, "Tools");
-  await page.getByLabel("Toolset").selectOption("gb.core");
+  await click(page, "GarageBand");
   await page.getByLabel("Search tools").fill("launch");
-  await page.getByText("gb_launch", { exact: true }).click();
+  await page.getByRole("button", { name: /^Open GarageBand / }).click();
+  await expect(page.getByText("Input schema")).toBeHidden();
+  await page.getByText("Technical details", { exact: true }).click();
   await click(page, "Insert command");
   await expect(input(page)).toHaveValue("/call gb_launch {}");
   await input(page).press("Enter");
@@ -543,4 +605,142 @@ test("Manual downloads the same PDF in a browser without a host", async ({ page 
   const bytes = await readFile(await file.path());
   const expected = await readFile(new URL("../public/Snoop-Manual.pdf", import.meta.url));
   expect(bytes.equals(expected)).toBe(true);
+});
+
+test("Tools shows tasks and app names, keeps favorites and restores keyboard focus", async ({ page, studio }) => {
+  await input(page).fill("Keep my song idea");
+  await click(page, "Tools");
+  const results = page.getByRole("list", { name: "Tools" });
+  await expect(results).not.toContainText(/gb_|gb\.core|\bdestructive\b|\blmms_/);
+  await page.getByRole("button", { name: /^Projects \d/ }).click();
+  await expect(page.getByLabel("Category", { exact: true })).toHaveValue("Projects");
+  await click(page, "Clear filters");
+  await page.keyboard.press("Meta+f");
+  const search = page.getByLabel("Search tools");
+  await expect(search).toBeFocused();
+  await search.fill("gb.launch");
+  await expect(results.getByRole("listitem")).toHaveCount(1);
+  const launch = page.getByRole("button", { name: /^Open GarageBand / });
+  await launch.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("Open GarageBand");
+  await page.keyboard.press("Escape");
+  await expect(launch).toBeFocused();
+  await click(page, "Save Open GarageBand · GarageBand");
+  await click(page, "Studio");
+  await expect(input(page)).toHaveValue("Keep my song idea");
+  await click(page, "Tools");
+  await click(page, "Saved tools");
+  await expect(results.getByRole("listitem")).toHaveCount(1);
+  await expect(launch).toBeVisible();
+  await click(page, "Unsave Open GarageBand · GarageBand");
+  await expect(page.getByText("No saved tools yet")).toBeVisible();
+  await click(page, "Show all tools");
+  await search.fill("no such action here");
+  await expect(page.getByText("No matching tools")).toBeVisible();
+  await click(page, "Clear filters");
+  await page.setViewportSize({ width: 830, height: 610 });
+  await screen(page, "tool-library-compact");
+  expect(studio.calls).not.toContain("gb_launch");
+  expect(studio.writes).toEqual([]);
+});
+
+test("Tools runs read-only checks, prepares changes and preserves false and zero on approval", async ({
+  page,
+  studio,
+}) => {
+  await input(page).fill("Keep my draft");
+  await click(page, "Tools");
+  const search = page.getByLabel("Search tools");
+  const dialog = page.getByRole("dialog");
+  async function pick(name: string) {
+    await search.fill(name);
+    await page.locator(".toolPick").first().click();
+  }
+  await pick("gb_status");
+  await click(page, "Run tool");
+  await expect(dialog.getByText("Unit.band", { exact: true })).toBeVisible();
+  await click(page, "Close");
+  await pick("gb_set_metronome");
+  await page.getByLabel("Setting", { exact: true }).selectOption({ label: "Off" });
+  await click(page, "Continue");
+  await expect(dialog.getByText("No", { exact: true })).toBeVisible();
+  expect(studio.writes).toEqual([]);
+  await click(page, "Approve once");
+  await expect(dialog).toContainText("succeeded");
+  expect(studio.writes).toEqual([{ on: false }]);
+  await click(page, "Close");
+  await pick("gb_set_track");
+  await click(page, "Continue");
+  await expect(dialog.getByRole("alert")).toContainText("Tracks");
+  await click(page, "Add Tracks");
+  await dialog.getByLabel("Track number").fill("2");
+  await dialog.getByLabel("Volume").fill("0");
+  await dialog.getByLabel("Mute").selectOption({ label: "Off" });
+  await click(page, "Continue");
+  await expect(dialog.getByText("Approve once")).toBeVisible();
+  expect(studio.writes).toHaveLength(1);
+  await click(page, "Approve once");
+  await expect(dialog).toContainText("succeeded");
+  expect(studio.writes[1]).toEqual({ tracks: [{ track: 2, volume: 0, mute: false }] });
+  await click(page, "Close");
+  await pick("gb_delete_track");
+  await dialog.getByLabel("Track number").fill("2");
+  await dialog.getByLabel("Name", { exact: true }).fill("Chorus");
+  await screen(page, "delete-track");
+  await click(page, "Continue");
+  await expect(dialog.getByText("Chorus", { exact: true })).toBeVisible();
+  await click(page, "Reject");
+  await expect(dialog).toBeHidden();
+  expect(studio.calls).not.toContain("gb_delete_track");
+  await click(page, "Studio");
+  await expect(input(page)).toHaveValue("Keep my draft");
+  expect(studio.chatMessages).toEqual([]);
+});
+
+base("All standard and opt-in tools have searchable musician-facing entries", async ({ page }) => {
+  const { inventory } = await import(new URL("../../../scripts/manual/registry.mjs", import.meta.url).href);
+  const { tools }: { tools: Tool[] } = await inventory();
+  await page.addInitScript((registry) => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      value: {
+        invoke: async (op: string, { path, body }: { path?: string; body?: { name: string } } = {}) => {
+          if (op === "permissions") return {};
+          if (path === "/v1/tools") return registry;
+          if (path === "/v1/models") return { active: null, profiles: [] };
+          if (path === "/v1/call") return { state: "succeeded", result: body?.name === "snoop_list_songs" ? [] : {} };
+          return [];
+        },
+      },
+    });
+  }, tools);
+  await page.goto("/");
+  await click(page, "Tools");
+  const rows = page.locator(".toolPick");
+  await expect(rows).toHaveCount(tools.length);
+  const text = await rows.allInnerTexts();
+  expect(
+    text.filter((t) =>
+      /\b(?:akai|gb|snoop|lmms|inmusic|mpcbeats|mpc3|sic)_|\bJSON\b|\b(?:read|write|destructive)\s*$|undefined/i.test(
+        t,
+      ),
+    ),
+  ).toEqual([]);
+  await screen(page, "tools-all");
+  await page.getByLabel("Search tools").fill("gb_transport");
+  await rows.first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Bar number")).toHaveCount(0);
+  await dialog.getByLabel("Action").selectOption({ label: "Go to bar" });
+  await dialog.getByLabel("Bar number").fill("8");
+  await dialog.getByLabel("Action").selectOption({ label: "Play" });
+  await expect(dialog.getByLabel("Bar number")).toHaveCount(0);
+  await dialog.getByText("Technical details", { exact: true }).click();
+  await click(page, "Insert command");
+  await expect(input(page)).toHaveValue('/call gb_transport {"action":"play"}');
+  await click(page, "Tools");
+  await page.getByLabel("Search tools").fill("gb_open_midi_as_new_project");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Start a project from MIDI");
+  await rows.first().click();
+  await expect(page.getByRole("dialog").locator("pre,code").first()).toBeHidden();
 });

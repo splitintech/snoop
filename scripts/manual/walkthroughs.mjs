@@ -20,7 +20,7 @@ Sessions|Connect saved GarageBand and LMMS projects to a shared revision. Compar
 Music|Configure supported audio services, review requests, track jobs, compare saved takes and place an approved clip.
 Akai|Check the keyboard, software, controller profiles and instrument setup. An installation check cannot confirm that a particular knob works.
 Songs|Choose a saved revision, open earlier versions and start edits from the appropriate version. A song name is for reading. A song ID is the exact identifier used by commands.
-Tools|Search by action or app. Inspect the inputs and insert a command. Replace example values before sending. A tool can be listed even if a required app or device is absent.
+Tools|Search by task or app. Star a tool to save it. Choose a tool, adjust its settings and review any changes. Technical details shows the command and input format.
 Activity|Open receipts, review pending operations and check completed work. If the app lost a reply, first check what actually happened in the destination.`,
     "Keyboard shortcuts",
     "Command + N starts a new session. Command + K opens Commands. Command + comma opens Model settings. Return sends a message. Shift + Return inserts a line break. Escape closes an open sheet.",

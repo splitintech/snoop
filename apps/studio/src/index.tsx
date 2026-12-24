@@ -44,7 +44,8 @@ import {
   type Tool,
 } from "./api";
 import { Data, ErrorLine, Mark, Modal, Receipt, Signal } from "./Elements";
-import { Capture, Devices, Review, SongEditor, Songs, Tools } from "./Panels";
+import { Capture, Devices, Review, SongEditor, Songs } from "./Panels";
+import { Tools } from "./Tools";
 import { SessionPage } from "./Sessions";
 import { MusicPage, SetupPage } from "./Workspaces";
 import { ModelPanel } from "./Models";
@@ -110,6 +111,7 @@ function App() {
     generation = useRef(0);
   const active = models.profiles.find((p) => p.id === models.active);
   const waiting = actions.filter(pending);
+  const reviewed = sheet === "Review action" ? actions.find((a) => a.id === selected) : undefined;
   const latest = songs.find((s) => s.songId === revision?.song.id)?.latest === revision?.revision;
   const append = (msg: Message) => setMessages((m) => [...m, msg]);
   const fail = (e: unknown) => setError(explain(e));
@@ -213,7 +215,7 @@ function App() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (sheet) return;
+      if (sheet || document.querySelector("dialog[open]")) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         open("Commands");
@@ -278,7 +280,7 @@ function App() {
     );
   }
   function decided(a: Action) {
-    open(undefined);
+    if (page !== "Tools" || a.state === "cancelled") open(undefined);
     record(a);
   }
   function chooseInstrument(sound?: Sound) {
@@ -706,7 +708,17 @@ function App() {
             send={insert}
           />
         )}
-        {page === "Tools" && <Tools tools={tools} rev={revision} insert={insert} />}
+        {page === "Tools" && (
+          <Tools
+            tools={tools}
+            rev={revision}
+            insert={insert}
+            submitted={(action) => {
+              record(action);
+              review(action.id);
+            }}
+          />
+        )}
         {page === "Activity" && (
           <section className="page">
             <div className="heading">
@@ -726,7 +738,11 @@ function App() {
         <InstrumentBrowser selected={instrument} choose={chooseInstrument} close={() => open(undefined)} />
       )}
       {sheet && sheet !== "Instruments" && (
-        <Modal key={sheet} name={sheet} close={() => open(undefined)}>
+        <Modal
+          key={sheet}
+          name={reviewed && !pending(reviewed) ? "Action details" : sheet}
+          close={() => open(undefined)}
+        >
           {sheet === "Connections" && <Devices devices={devices} access={access} refresh={refreshDevices} />}
           {sheet === "Model settings" &&
             (models.presets && Object.keys(models.presets).length ? (
@@ -734,7 +750,13 @@ function App() {
             ) : (
               <p>Connect to the local studio first.</p>
             ))}
-          {sheet === "Review action" && <Review key={selected} id={selected} decided={decided} />}
+          {sheet === "Review action" && (
+            <Review
+              key={selected + (page === "Tools" ? (reviewed?.state ?? "") : "")}
+              id={selected}
+              decided={decided}
+            />
+          )}
           {(sheet === "New song" || sheet === "Edit revision") && (
             <SongEditor base={sheet === "Edit revision" ? revision : undefined} done={receive} />
           )}

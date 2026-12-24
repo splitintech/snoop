@@ -1,6 +1,7 @@
-import { useEffect, useRef, memo, type ReactNode } from "react";
+import { useLayoutEffect, useRef, memo, type ReactNode } from "react";
 import { X, ChevronDown, AlertCircle, Check, LoaderCircle } from "lucide-react";
-import { label, title, explain, pending, inFlight, type Action } from "./api";
+import { toolTitle, appName } from "./toolLibrary";
+import { label, explain, pending, inFlight, type Action } from "./api";
 
 export function Mark() {
   return (
@@ -80,7 +81,8 @@ export const Signal = memo(function Signal() {
 
 export function Modal({ name, close, children }: { name: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Close while still attached so the browser can restore the invoking control.
     const el = ref.current!;
     el.showModal();
     return () => el.close();
@@ -140,8 +142,8 @@ export function Receipt({ action: a, review }: { action: Action; review: (id: st
           <AlertCircle className="warn" />
         )}
         <span>
-          <strong>{title(a.operation)}</strong>
-          <small>{a.operation}</small>
+          <strong>{toolTitle(a.operation)}</strong>
+          <small>{appName(a.operation)}</small>
         </span>
         <span className={"status " + a.state}>{pending(a) ? "Review" : label(a.state)}</span>
       </button>

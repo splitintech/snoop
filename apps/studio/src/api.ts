@@ -7,6 +7,7 @@ export type Tool = {
   provider: string;
   description: string;
   risk: string;
+  escalate?: { when: string; risk: string };
   inputSchema: Args;
 };
 export type Action = {
@@ -97,24 +98,21 @@ export async function openManual() {
   link.click();
 }
 export const ready = (tools: number) => invoke<void>("studio_ready", { tools });
-export const title = (s: string) =>
-  s
-    .replace(/^(lmms|snoop|gb|akai|mpcbeats|mpc3|sic|inmusic)_/, "")
-    .replaceAll("_", " ")
-    .replace(/^\w/, (x) => x.toUpperCase());
 export const label = (s: string) => s.replaceAll("_", " ");
 export const pending = (a: Action) => a.state === "awaiting_approval";
 export const inFlight = (a: Action) => ["queued", "running"].includes(a.state);
 export const reference = (r: Revision) => ({ songId: r.song.id, revision: r.revision });
-export const command = (tool: Tool, rev?: Revision) => {
+export const commandDefaults = (tool: Tool, rev?: Revision) => {
   const fields = tool.inputSchema.properties as Args | undefined;
   const args: Args = {};
   if (fields && rev) {
     if ("songId" in fields) args.songId = rev.song.id;
     if ("revision" in fields) args.revision = rev.revision;
   }
-  return "/call " + tool.name + " " + JSON.stringify(args);
+  return args;
 };
+export const command = (tool: Tool, rev?: Revision, args = commandDefaults(tool, rev)) =>
+  "/call " + tool.name + " " + JSON.stringify(args);
 export async function checkDevices(permission: Permissions | undefined): Promise<Device[]> {
   const device = async (label: string, fn: () => Promise<[boolean, string, string]>): Promise<Device> => {
     try {
