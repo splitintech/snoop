@@ -1,0 +1,384 @@
+.instrumentTrigger {
+  flex: none;
+  padding: 6px 10px;
+  gap: 8px;
+  font-size: 13px;
+  background: #202324;
+  border-color: #383d3d;
+}
+.instrumentTrigger > svg:first-child,
+.soundChoice .changeInstrument,
+.keepSound > svg:first-child {
+  color: var(--green);
+}
+.instrumentTrigger svg.lucide {
+  width: 14px;
+  color: #aeb3b8;
+}
+.instrumentTrigger:is([aria-expanded="true"], [data-selected="true"]) {
+  background: #262f21;
+  border-color: #536b40;
+}
+.bar .activeSong {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+dialog.instrumentMenu {
+  position: fixed;
+  margin: 0;
+  inset: 63px 26px auto auto;
+  width: min(576px, calc(100vw - 32px));
+  max-width: none;
+  max-height: none;
+  background: #191b1e;
+  overflow: hidden;
+  border-radius: 17px;
+  box-shadow:
+    0 18px 75px #040507b3,
+    inset 0 1px #e5f3f509;
+}
+.instrumentMenu::backdrop {
+  background: #080a0c61;
+  backdrop-filter: none;
+}
+.soundPanel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(726px, calc(100dvh - 80px));
+  padding: 14px 18px 0;
+}
+.soundPanel > *:not(.soundScroll) {
+  flex: none;
+}
+.soundTitle,
+.soundSearch,
+.soundCount,
+.soundChoice {
+  display: flex;
+  align-items: center;
+}
+.soundTitle {
+  gap: 2px;
+  margin-bottom: 10px;
+}
+.soundTitle h2 {
+  font-size: 19px;
+  letter-spacing: -0.5px;
+  margin-right: auto;
+  font-weight: 630;
+}
+.soundTitle svg.lucide {
+  width: 16px;
+}
+.soundSources {
+  display: grid;
+  grid-template-columns: 1.18fr 0.77fr 1.07fr 0.72fr;
+  gap: 4px;
+  background: #101214;
+  padding: 4px;
+  border-radius: 11px;
+}
+.soundSources button {
+  font-size: 13px;
+  border: 0;
+  color: #b6babf;
+  background: transparent;
+  padding: 7px 3px;
+  border-radius: 7px;
+}
+.soundSources button[aria-pressed="true"] {
+  background: #303735;
+  color: var(--green);
+  box-shadow: inset 0 0 0 1px #414d41;
+}
+.soundSearch {
+  gap: 9px;
+  border: 1px solid #383b40;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #131517;
+  color: var(--dim);
+  margin: 12px 0 8px;
+}
+.soundSearch:focus-within {
+  border-color: #8eb65f;
+  box-shadow: 0 0 0 2px #bce58910;
+}
+.soundSearch input {
+  background: transparent;
+  width: 100%;
+  border: none;
+  outline: none;
+  font-size: 14px;
+  padding: 10px 0;
+  color: #f3f6f2;
+}
+.soundSearch input::placeholder {
+  color: var(--dim);
+}
+.soundCount {
+  margin: 7px 1px 9px;
+  color: #dfe1df;
+  font-size: 13px;
+  font-weight: 570;
+  justify-content: space-between;
+  gap: 10px;
+}
+.soundCount span:last-child {
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 450;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.soundCount button,
+.inspectPresets {
+  background: transparent;
+  color: var(--green);
+  padding: 2px;
+  border: none;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.soundScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0 -5px;
+  padding: 5px;
+  scrollbar-width: thin;
+  scrollbar-color: #484d51 transparent;
+}
+.soundScroll:focus-visible {
+  outline-offset: -2px;
+  border-radius: 9px;
+}
+.soundScroll p,
+.soundError {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #f2c9a3;
+  padding: 10px 2px;
+  overflow-wrap: anywhere;
+}
+.soundTiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.soundTiles button {
+  position: relative;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 1.18;
+  gap: 7px;
+  min-height: 80px;
+  padding: 11px 7px 8px;
+  background: linear-gradient(145deg, #272a2e, #212427);
+  border-color: #32363b;
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+}
+.soundTiles small {
+  position: absolute;
+  top: 7px;
+  right: 9px;
+  color: #b1b5ba;
+  font-weight: 450;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.soundTiles svg {
+  height: 32px;
+  width: 32px;
+  color: var(--green);
+  filter: drop-shadow(0 2px 1px #0f120d80);
+}
+.soundTiles svg path:first-child,
+.instrumentTrigger svg path:first-child {
+  fill: currentColor;
+  fill-opacity: 0.09;
+}
+.soundTiles svg path:last-child {
+  color: #eef2e6;
+}
+.soundTiles button:nth-child(4n + 2) svg,
+.soundRow svg:first-child {
+  color: #96d9df;
+}
+.soundTiles button:nth-child(4n + 3) svg {
+  color: #f5c68f;
+}
+.soundTiles button:nth-child(4n) svg {
+  color: #cac1fa;
+}
+.soundTiles button:hover:not(:disabled),
+.soundRow:hover:not(:disabled) {
+  background: #2b332b;
+  border-color: #61814a;
+}
+.soundRow {
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  justify-content: flex-start;
+}
+.soundRow > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.soundRow strong,
+.soundRow small {
+  display: block;
+}
+.soundRow strong {
+  font-size: 13px;
+  font-weight: 580;
+}
+.soundRow small {
+  font-size: 12px;
+  color: #b4b9be;
+  font-weight: 430;
+  margin-top: 2px;
+}
+.soundRow > svg:last-child {
+  color: var(--dim);
+}
+.soundRow.keepSound,
+.soundRow[aria-pressed="true"] {
+  background: #232b23;
+  border-color: #364432;
+}
+.soundRow.keepSound > svg:first-child,
+.soundRow[aria-pressed="true"] > svg {
+  color: var(--green);
+}
+.moreSounds {
+  width: 100%;
+  margin-top: 6px;
+}
+.soundNote {
+  color: #d9ded7;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px 0 13px;
+  margin-top: 10px;
+  border-top: 1px solid #33363a;
+}
+.soundNote span {
+  display: block;
+  color: #a8afb4;
+}
+.soundChoice {
+  padding: 2px 0;
+  gap: 6px;
+}
+.soundChoice button {
+  font-size: 12px;
+  padding: 5px 8px;
+  flex: none;
+}
+.soundChoice button.changeInstrument {
+  justify-content: flex-start;
+  background: transparent;
+  border-color: transparent;
+  margin-right: auto;
+  flex: 0 1 auto;
+  padding-left: 0;
+}
+.soundChoice .changeInstrument span {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.soundChoice .changeInstrument svg {
+  width: 21px;
+  height: 21px;
+}
+@media (max-width: 1160px) {
+  .pills button:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  dialog.instrumentMenu {
+    right: 15px;
+  }
+}
+@media (max-width: 890px) {
+  .pills button {
+    display: none;
+  }
+}
+@media (max-height: 700px) {
+  dialog.instrumentMenu {
+    top: 52px;
+  }
+  .soundPanel {
+    max-height: calc(100dvh - 64px);
+    padding-top: 9px;
+  }
+  .soundTitle {
+    margin-bottom: 5px;
+  }
+  .soundSearch {
+    margin: 7px 0;
+  }
+  .soundNote {
+    padding: 6px 0 8px;
+    margin-top: 5px;
+  }
+  .soundTiles button {
+    min-height: 72px;
+  }
+}
+@media (max-width: 520px) {
+  .soundTiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .soundSources button {
+    font-size: 11px;
+  }
+  .soundPanel {
+    padding-inline: 11px;
+  }
+  .bar {
+    padding-inline: 9px;
+    gap: 6px;
+  }
+  .instrumentTrigger {
+    font-size: 12px;
+    gap: 5px;
+    padding: 5px 7px;
+  }
+  .soundChoice button {
+    font-size: 11px;
+  }
+}
+@media (max-width: 400px) {
+  .bar > b {
+    display: none;
+  }
+  .soundTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-height: 480px) {
+  dialog.instrumentMenu {
+    top: 8px;
+  }
+  .soundPanel {
+    max-height: calc(100dvh - 18px);
+    overflow: auto;
+  }
+  .soundScroll {
+    min-height: 120px;
+  }
+  .soundNote span {
+    display: none;
+  }
+}

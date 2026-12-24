@@ -47,6 +47,9 @@ import { SessionPage } from "./Sessions";
 import { MusicPage, SetupPage } from "./Workspaces";
 import { ModelPanel } from "./Models";
 import "./style.css";
+import { InstrumentBrowser } from "./InstrumentBrowser";
+import { InstrumentIcon } from "./InstrumentIcon";
+import { requestSoundChange, soundContext, type Sound } from "./instrumentCatalog";
 
 const pages = {
   Studio: AudioLines,
@@ -59,6 +62,7 @@ const pages = {
 };
 type Page = keyof typeof pages;
 type Sheet =
+  | "Instruments"
   | "Model settings"
   | "Connections"
   | "New song"
@@ -84,6 +88,9 @@ function App() {
   const [messages, setMessages] = useState<Message[]>([]),
     [draft, write] = useState(""),
     [busy, setBusy] = useState(false);
+  const [instrument, setInstrument] = useState<Sound>();
+  const [changing, setChanging] = useState(false);
+  const [changeError, showChangeError] = useState("");
   const [models, configure] = useState<Models>(initial),
     [conversation, setConversation] = useState<string>();
   const [tools, setTools] = useState<Tool[]>([]),
@@ -181,9 +188,11 @@ function App() {
     bottom.current?.scrollIntoView({ block: "nearest" });
   }, [messages, busy, page]);
   function reset() {
-    if (busy) return;
+    if (busy || changing) return;
     generation.current++;
     select(undefined);
+    setInstrument(undefined);
+    showChangeError("");
     go("Studio");
     write("");
     setMessages([]);
@@ -217,7 +226,7 @@ function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [sheet, busy]);
+  }, [sheet, busy, changing]);
   function review(id: string) {
     pick(id);
     open("Review action");
@@ -269,21 +278,45 @@ function App() {
     open(undefined);
     record(a);
   }
+  function chooseInstrument(sound?: Sound) {
+    setInstrument(sound);
+    showChangeError("");
+    open(undefined);
+    go("Studio");
+    rowFocus();
+  }
+  async function changeSound(sound: Sound) {
+    if (changing || busy) return;
+    setChanging(true);
+    showChangeError("");
+    try {
+      const action = await requestSoundChange(sound);
+      record(action);
+      if (pending(action)) review(action.id);
+      else append({ role: "studio", receipts: [action] });
+    } catch (e) {
+      showChangeError(explain(e));
+    } finally {
+      setChanging(false);
+    }
+  }
   async function send() {
     const text = draft.trim();
-    if (!text || busy || starting) return;
+    if (!text || busy || changing || starting) return;
     if (!text.startsWith("/") && !active) {
       open("Model settings");
       return;
     }
-    const context =
-      revision && !text.startsWith("/") ? `[Selected song ${revision.song.id}, revision ${revision.revision}]\n` : "";
+    const command = text.startsWith("/");
+    const song = revision && !command ? `[Selected song ${revision.song.id}, revision ${revision.revision}]\n` : "";
+    const sound = !command ? instrument : undefined;
+    const label = sound?.kind === "current" ? sound.name : sound && `${sound.source} · ${sound.name}`;
     setBusy(true);
     write("");
-    append({ role: "you", text: context + text });
+    append({ role: "you", text: song + (label ? `[${label}]\n` : "") + text });
     try {
       const res = await request<Chat>("chat", {
-        message: context + text,
+        message: song + (sound ? soundContext(sound) : "") + text,
         profile: active?.id,
         conversationId: conversation,
       });
@@ -332,7 +365,13 @@ function App() {
           <Mark />
           <strong>Snoop</strong>
         </div>
-        <button className="new" title="New session" aria-label="New session" onClick={reset} disabled={busy}>
+        <button
+          className="new"
+          title="New session"
+          aria-label="New session"
+          onClick={reset}
+          disabled={busy || changing}
+        >
           <Plus />
           <span>New session</span>
           <kbd>⌘ N</kbd>
@@ -416,6 +455,16 @@ function App() {
               </button>
             ))}
           </div>
+          <button
+            className="instrumentTrigger"
+            aria-haspopup="dialog"
+            aria-expanded={sheet === "Instruments"}
+            data-selected={!!instrument}
+            disabled={changing}
+            onClick={() => open("Instruments")}
+          >
+            <InstrumentIcon art="synth" /> Instruments <ChevronDown />
+          </button>
           <button className="icon" aria-label="Connections" title="Connections" onClick={onboarding}>
             <Radio />
           </button>
@@ -488,6 +537,41 @@ function App() {
                   </button>
                 </div>
               )}
+              {instrument && (
+                <div className="soundChoice">
+                  <button
+                    type="button"
+                    className="changeInstrument"
+                    disabled={changing}
+                    onClick={() => open("Instruments")}
+                    title="Change instrument for chat"
+                  >
+                    <InstrumentIcon art={instrument.art} />
+                    <span>
+                      {instrument.kind === "current" ? instrument.name : instrument.source + " · " + instrument.name}
+                    </span>
+                  </button>
+                  {((instrument.kind === "patch" && instrument.name.trim().length >= 2) || instrument.preset) && (
+                    <button type="button" disabled={busy || changing} onClick={() => void changeSound(instrument)}>
+                      {changing ? "Checking…" : "Review change"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="icon"
+                    disabled={changing}
+                    aria-label="Remove instrument"
+                    onClick={() => chooseInstrument()}
+                  >
+                    <X />
+                  </button>
+                </div>
+              )}
+              {changeError && (
+                <p className="soundError" role="alert">
+                  {changeError}
+                </p>
+              )}
               <textarea
                 aria-label="Message Snoop"
                 ref={input}
@@ -526,7 +610,7 @@ function App() {
                   className="send"
                   aria-label="Send message"
                   type="submit"
-                  disabled={starting || busy || !draft.trim() || !tools.length}
+                  disabled={starting || busy || changing || !draft.trim() || !tools.length}
                 >
                   {busy ? <LoaderCircle className="spin" /> : <ArrowUp />}
                 </button>
@@ -616,7 +700,10 @@ function App() {
           </section>
         )}
       </main>
-      {sheet && (
+      {sheet === "Instruments" && (
+        <InstrumentBrowser selected={instrument} choose={chooseInstrument} close={() => open(undefined)} />
+      )}
+      {sheet && sheet !== "Instruments" && (
         <Modal key={sheet} name={sheet} close={() => open(undefined)}>
           {sheet === "Connections" && <Devices devices={devices} access={access} refresh={refreshDevices} />}
           {sheet === "Model settings" &&
