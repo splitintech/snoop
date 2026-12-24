@@ -23,6 +23,7 @@ const base = z.strictObject({
   sourceSha256: hash,
   dmgSha256: hash,
   outputSha256: hash,
+  runtimeSha256: hash,
   passed: z.literal(true),
 });
 const native = base.extend({

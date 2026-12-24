@@ -15,6 +15,12 @@ if [[ ! -x "$lmms" || ! -x "$snoop" || ! -f "$bridge/libsnoopbridge.so" ]]; then
   echo "This launcher needs Snoop.app, the locally built bridge and LMMS in Applications." >&2
   exit 1
 fi
+# Refuse incompatible native ABIs before telling LMMS about the plug-in.
+if ! /usr/bin/strings "$lmms" | /usr/bin/grep -Fx '1.3.0-alpha.2' >/dev/null ||
+   ! /usr/bin/otool -L "$lmms" | /usr/bin/grep 'QtCore.*current version 5.15.19)' >/dev/null; then
+  echo "This bridge requires LMMS 1.3.0-alpha.2 with Qt 5.15.19. Neither app was launched." >&2
+  exit 2
+fi
 /usr/bin/codesign --verify --strict --deep "$app"
 /usr/bin/codesign --verify "$bridge/libsnoopbridge.so"
 if [[ "$#" -eq 1 && "$1" == --check ]]; then

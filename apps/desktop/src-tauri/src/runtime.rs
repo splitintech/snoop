@@ -38,7 +38,7 @@ fn allowed(method: &str, path: &str) -> bool {
         ("POST", ["", "v1", "music", "settings"] | ["", "v1", "models", "discover"]) => true,
         ("GET", ["", "v1", "actions", id] | ["", "v1", "actions", id, "preview"])
         | ("POST", ["", "v1", "actions", id, "approve" | "cancel"]) => digest(id),
-        ("POST", ["", "v1", "models", id, "select" | "probe"])
+        ("POST", ["", "v1", "models", id, "select" | "probe" | "rotate"])
         | ("DELETE", ["", "v1", "models", id]) => {
             !id.is_empty()
                 && id.len() <= 48
@@ -251,6 +251,7 @@ mod tests {
             ("GET", "/v1/tools"),
             ("POST", "/v1/chat"),
             ("POST", "/v1/models/home/probe"),
+            ("POST", "/v1/models/home/rotate"),
             ("POST", "/v1/music/settings"),
             ("GET", &format!("/v1/actions/{id}/preview")),
             ("POST", &format!("/v1/actions/{id}/approve")),
@@ -270,6 +271,8 @@ mod tests {
             assert!(!allowed("POST", path));
         }
         assert!(!allowed("GET", &format!("/v1/actions/{id}/approve")));
+        assert!(!allowed("GET", "/v1/models/home/rotate"));
+        assert!(!allowed("POST", "/v1/models/../rotate"));
     }
     #[test]
     fn worker_configuration_is_owner_only() {

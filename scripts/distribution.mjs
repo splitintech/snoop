@@ -1,9 +1,10 @@
 // Explicit operator commands. The default package path is local and ad hoc.
 // Never rebuild, re-sign, or staple a DMG after the owner has reviewed it.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
-import { readFile, readdir, writeFile, mkdir, mkdtemp, rm, lstat } from "node:fs/promises";
+import { readFile, readdir, writeFile, mkdir, mkdtemp, rm, lstat, rename } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { parseArgs } from "node:util";
@@ -155,6 +156,31 @@ export function versionOf(version) {
   );
   return version;
 }
+// Do not drive Finder to lay out a background image. Headless machines can
+// build exactly the same offline preview without an Automation permission.
+async function preview() {
+  const source = await fingerprint();
+  const output = join(tauri, "target/release/bundle/dmg");
+  await mkdir(output, { recursive: true });
+  const work = await mkdtemp(join(output, ".preview-"));
+  try {
+    const stage = join(work, "image");
+    await mkdir(stage);
+    const app = join(stage, "Snoop.app");
+    run("/usr/bin/ditto", ["--noextattr", "--norsrc", appPath, app]);
+    await inspect(app, source);
+    run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app]);
+    const filename = "Snoop_0.0.0_aarch64.dmg",
+      dmg = join(work, filename);
+    run("/usr/bin/hdiutil", ["create", "-volname", "Snoop", "-format", "UDZO", "-srcfolder", stage, dmg]);
+    run("/usr/bin/hdiutil", ["verify", dmg]);
+    assert.equal(await fingerprint(), source);
+    await rename(dmg, join(output, filename));
+    console.log("Built local preview", join(output, filename));
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
 async function packageApp(options) {
   const owner = options.production ? productionConfig(process.env) : undefined;
   const version = owner ? versionOf(options.version) : "0.0.0";
@@ -256,6 +282,56 @@ export function requireDraft(release, head, tag, name, digest) {
     "Release upload checksum mismatch",
   );
 }
+// Require an independent approval covering the final PR head. A later
+// dismissal or request for changes revokes a review from the same person.
+export function requireReviewedMerge(head, pulls, reviews) {
+  const merged = pulls.filter(
+    (p) => p.base?.repo?.full_name === repo && p.base.ref === "main" && p.merged_at && p.merge_commit_sha === head,
+  );
+  assert.equal(merged.length, 1, "Need one reviewed PR merged to this exact main commit");
+  const pr = merged[0];
+  const latest = new Map();
+  assert.match(pr.head.sha, /^[0-9a-f]{40}$/);
+  for (const r of reviews(pr.number).sort((a, b) => a.id - b.id)) {
+    if (
+      r.user?.type !== "User" ||
+      r.user.id === pr.user.id ||
+      !r.user.id ||
+      !r.submitted_at ||
+      Date.parse(r.submitted_at) > Date.parse(pr.merged_at)
+    )
+      continue;
+    if (["APPROVED", "DISMISSED", "CHANGES_REQUESTED"].includes(r.state)) latest.set(r.user.id, r);
+  }
+  assert.ok(
+    [...latest.values()].some((r) => r.state === "APPROVED" && r.commit_id === pr.head.sha),
+    "Missing independent approval for the merged PR head",
+  );
+  return pr.number;
+}
+export async function verifyDownload(release, tag, name, digest, size, request = fetch) {
+  assert.equal(release.draft, false);
+  assert.equal(release.tag_name, tag);
+  assert.equal(release.assets.length, 1);
+  const asset = release.assets[0];
+  assert.equal(asset.name, name);
+  assert.equal(asset.size, size);
+  assert.equal(asset.state, "uploaded");
+  assert.equal(asset.digest, "sha256:" + digest);
+  const expected = "https://github.com/" + repo + "/releases/download/" + tag + "/" + name;
+  assert.equal(asset.browser_download_url, expected);
+  const response = await request(expected, { signal: AbortSignal.timeout(600000), credentials: "omit" });
+  assert.equal(response.status, 200, "Release download unavailable");
+  const hash = createHash("sha256");
+  let bytes = 0;
+  for await (const chunk of response.body) {
+    bytes += chunk.byteLength;
+    assert.ok(bytes <= size, "Oversized public download");
+    hash.update(chunk);
+  }
+  assert.equal(bytes, size, "Truncated public download");
+  assert.equal(hash.digest("hex"), digest, "Public DMG checksum mismatch");
+}
 async function publish(folder) {
   assert.ok(folder && process.stdin.isTTY, "Use an interactive terminal with --candidate DIR");
   const head = cleanHead(),
@@ -284,6 +360,11 @@ async function publish(folder) {
   const api = (path) => JSON.parse(run("gh", ["api", "--hostname", "github.com", "repos/" + repo + "/" + path]));
   const verifyRemote = () => {
     assert.equal(api("commits/main").sha, head);
+    const pages = (path) =>
+      JSON.parse(
+        run("gh", ["api", "--hostname", "github.com", "--paginate", "--slurp", "repos/" + repo + "/" + path]),
+      ).flat();
+    requireReviewedMerge(head, pages("commits/" + head + "/pulls"), (n) => pages("pulls/" + n + "/reviews"));
     for (const [file, event] of [
       ["ci.yml", "push"],
       ["release-gate.yml", "workflow_dispatch"],
@@ -326,7 +407,7 @@ async function publish(folder) {
   release("edit", tag, "--draft=false");
   const live = api("releases/" + draft.id);
   assert.ok(!live.draft && live.tag_name === tag && api("commits/" + tag).sha === head);
-  assert.equal(live.assets[0]?.digest, "sha256:" + record.sha256);
+  await verifyDownload(live, tag, basename(image), record.sha256, (await lstat(image)).size);
   console.log("Verified release", live.html_url);
 }
 if (import.meta.main) {
@@ -335,7 +416,8 @@ if (import.meta.main) {
     options: { production: { type: "boolean" }, version: { type: "string" }, candidate: { type: "string" } },
   });
   assert.equal(positionals.length, 1);
-  if (positionals[0] === "package" && !values.candidate) await packageApp(values);
+  if (positionals[0] === "preview" && !Object.keys(values).length) await preview();
+  else if (positionals[0] === "package" && !values.candidate) await packageApp(values);
   else if (positionals[0] === "publish" && !values.production && !values.version) await publish(values.candidate);
   else throw Error("Use package [--production --version VERSION] or publish --candidate DIR");
 }

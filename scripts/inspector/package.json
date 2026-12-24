@@ -1,0 +1,8 @@
+{
+  "name": "snoop-inspector",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "@modelcontextprotocol/inspector": "2.13.0"
+  }
+}

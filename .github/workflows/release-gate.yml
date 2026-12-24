@@ -21,6 +21,8 @@ jobs:
         run: npm run release:gate
       - run: npm run build:helper
       - run: npm run check
+      - run: npm run inspector:setup
+      - run: npm run qualify:inspector
       - run: node scripts/phase9/servers.mjs
       - run: npm run desktop:test
       - run: npx playwright install chromium

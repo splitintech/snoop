@@ -25,6 +25,14 @@ export async function bridgePacket(plugin, receipt) {
   assert.equal(test.lmms, "1.3.0-alpha.2");
   assert.equal(test.qt, "5.15.19");
   assert.equal(test.platform, "darwin");
+  assert.equal(test.socketMode, "0600");
+  assert.deepEqual(test.reconnect, {
+    partialRequestRejected: true,
+    disconnected: true,
+    newToken: true,
+    staleTokenRejected: true,
+    incompatibleEnvelopeRejected: true,
+  });
   assert.equal(test.arch, "arm64");
   assert.ok(test.hostApprovalVerified === true && test.projectUnchanged === true);
   const inventory = JSON.parse(await readFile("contracts/tool-schemas.json", "utf8"));

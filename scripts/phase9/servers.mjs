@@ -2,12 +2,14 @@
 // Keep device names, paths, and the application status out of the report.
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { Client, StdioClientTransport } from "../../packages/lmms-mcp/snoop/test-client.mjs";
 const inspector = process.argv.includes("--inspector");
-const cli = process.env.SNOOP_INSPECTOR_BIN || "mcp-inspector";
+const pinned = resolve("scripts/inspector/node_modules/.bin/mcp-inspector");
+const cli = process.env.SNOOP_INSPECTOR_BIN || (existsSync(pinned) ? pinned : "mcp-inspector");
 const report = [];
 for (const [server, entry, tool, args] of [
   ["garageband", "dist/snoop/server.js", "gb_check_permissions", { passive: true }],
@@ -18,7 +20,9 @@ for (const [server, entry, tool, args] of [
   const root = await mkdtemp(join(tmpdir(), "snoop-stdio-"));
   const client = new Client({ name: "snoop-qualification", version: "1" }, { toolPrefix: "" });
   try {
-    const serverPath = resolve("packages", server + "-mcp", entry);
+    const serverPath = process.env.SNOOP_VERIFIED_RUNTIME
+      ? join(process.env.SNOOP_VERIFIED_RUNTIME, "node_modules/@snoop", server + "-mcp", entry)
+      : resolve("packages", server + "-mcp", entry);
     const env = {
       PATH: process.env.PATH,
       HOME: root,
@@ -55,7 +59,7 @@ for (const [server, entry, tool, args] of [
           );
         } catch (e) {
           if (e.code === "ENOENT")
-            throw Error("Local MCP Inspector CLI unavailable. Set SNOOP_INSPECTOR_BIN to its executable.");
+            throw Error("Local MCP Inspector CLI unavailable. Run npm run inspector:setup or set SNOOP_INSPECTOR_BIN.");
           throw Error("MCP Inspector did not return valid JSON for " + server + " " + args[1]);
         }
       };

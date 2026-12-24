@@ -1,5 +1,6 @@
 // Active only for the explicit --qualify launch. The operator owns this
 // private workspace. It never contains the desktop's owner capability.
+import { capturePiano, pianoChange } from "./readback.mjs";
 import { createHash } from "node:crypto";
 import { lstat, readFile, writeFile, unlink, rename } from "node:fs/promises";
 import { join, isAbsolute } from "node:path";
@@ -50,7 +51,10 @@ export async function session(root) {
     }
   };
   let timer,
-    imported = false;
+    imported = false,
+    before,
+    changed = false,
+    playback;
   return {
     observe,
     env: {
@@ -65,30 +69,64 @@ export async function session(root) {
       await emit("started.json", { id, mode });
       if (mode === "mcp") await emit("client.json", { port: api.port, token: api.mcpToken });
       const poll = async () => {
-        if (!imported) {
-          const proof = await readFile(join(root, "inspect-mpc.json"), "utf8").catch((e) => {
+        const read = async (name, args = {}) => {
+          const r = await host.dispatcher.submit(name, args);
+          if (r.state !== "succeeded") throw Error("Missing application readback");
+          return r.result;
+        };
+        const requested = async (name) =>
+          readFile(join(root, name), "utf8").catch((e) => {
             if (e.code !== "ENOENT") throw e;
           });
-          if (proof) {
+        if (!changed) {
+          const request = await requested(before ? "check-after.json" : "check-before.json");
+          if (request) {
+            const observed = await capturePiano(read, JSON.parse(request));
+            if (!before) {
+              before = observed;
+              await emit("before.json", { id, ready: true });
+            } else {
+              await emit("change.json", { id, ...pianoChange(before, observed) });
+              changed = true;
+            }
+          }
+        }
+        if (playback) {
+          const r = await host.dispatcher.status(playback.id);
+          if (!["queued", "running", "awaiting_approval"].includes(r.state)) {
+            const levels = r.result?.levels;
+            if (r.state !== "succeeded" || !r.result.stopped || !(levels?.aboveThreshold > 0))
+              throw Error("Playback measurement failed");
+            const { placement, version, expectedTracks, title } = playback;
+            const after = await read("mpcbeats_ax_probe", { expectedTracks });
+            if (title !== after.mainTitle || JSON.stringify(after.placement) !== JSON.stringify(placement))
+              throw Error("MPC placement changed during playback");
+            await emit("placement.json", { session: id, version, placement, signal: true, stopped: true });
+            playback = undefined;
             imported = true;
+          }
+        } else if (!imported && changed) {
+          const proof = await requested("inspect-mpc.json");
+          if (proof) {
             const expectedTracks = JSON.parse(proof);
-            const read = async (name, args = {}) => {
-              const r = await host.dispatcher.submit(name, args);
-              if (r.state !== "succeeded") throw Error("Could not verify MPC");
-              return r.result;
-            };
             const app = await read("mpc3_detect_edition");
             const mapping = await read("mpc3_verify_mapping");
-            const { placement } = await read("mpcbeats_ax_probe", { expectedTracks });
+            const { placement, mainTitle } = await read("mpcbeats_ax_probe", { expectedTracks });
             if (
               !app.mpc3 ||
-              app.edition === "desktop" ||
+              app.edition !== "beats" ||
               !mapping.available ||
+              !mainTitle ||
               !placement ||
               placement.length !== expectedTracks.length
             )
               throw Error("MPC 3 Beats mapping or placement unverified");
-            await emit("placement.json", { session: id, version: app.version, placement });
+            const proposal = await host.dispatcher.submit("mpcbeats_verify_playback", {
+              windowTitle: mainTitle,
+              ms: 6000,
+            });
+            if (proposal.state !== "awaiting_approval") throw Error("Playback must be reviewed");
+            playback = { id: proposal.id, expectedTracks, title: mainTitle, placement, version: app.version };
           }
         }
         for (const [key, record] of attempts) {
@@ -111,8 +149,9 @@ export async function session(root) {
       timer = setInterval(() => {
         if (stopped || busy || (imported && !attempts.size)) return;
         busy = poll()
-          .catch(() => {
+          .catch(async () => {
             stopped = true;
+            await emit("failed.json", { id });
             console.error("Qualification evidence unavailable. Stop this session.");
           })
           .finally(() => {

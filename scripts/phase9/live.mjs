@@ -14,7 +14,8 @@ import { sha, save, validateRun } from "./gate.mjs";
 import { identify } from "./devices.mjs";
 import { preflight } from "./preflight.mjs";
 import { fingerprint } from "./source.mjs";
-import { detach, verifyOfflineBundle } from "./image.mjs";
+import { candidateInfo, checkMounted } from "./runtime.mjs";
+import { detach } from "./image.mjs";
 
 const command = (cmd, args) => execFileSync(cmd, args, { timeout: 120000, encoding: "utf8" }).trim();
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -37,12 +38,13 @@ async function claude(root) {
   assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
   const cwd = await mkdtemp(join(root, "claude-"));
   const path = join(root, "transport.json");
-  const args = [resolve("packages/snoop-mcp/dist/server.js")];
+  const runtime = join(root, "volume/Snoop.app/Contents/Resources/runtime");
+  const args = [join(runtime, "node_modules/@snoop/snoop-mcp/dist/server.js")];
   await put(path, {
     mcpServers: {
       snoop: {
         type: "stdio",
-        command: process.execPath,
+        command: join(runtime, "node"),
         args,
         env: { SNOOP_PORT: String(port), SNOOP_MCP_TOKEN: token },
       },
@@ -87,6 +89,7 @@ async function live(mode, image) {
   const sourceSha256 = await fingerprint();
   const file = await realpath(image);
   const dmgSha256 = sha(await readFile(file));
+  const candidate = await candidateInfo(file, sourceSha256, dmgSha256);
   const parent = join(homedir(), "Music", "Snoop-qualification");
   await mkdir(parent, { recursive: true, mode: 0o700 });
   await privateFile(parent, true);
@@ -112,17 +115,7 @@ async function live(mode, image) {
     command("/usr/bin/hdiutil", ["verify", file]);
     command("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount, file]);
     mounted = true;
-    await verifyOfflineBundle(join(app, "Contents"));
-    command("/usr/bin/codesign", ["--verify", "--strict", "--deep", app]);
-    assert.equal(
-      command("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", join(app, "Contents/Info.plist")]),
-      "com.splitin.snoop",
-    );
-    assert.equal(
-      (await json(join(app, "Contents/Resources/runtime/runtime.json"))).sourceSha256,
-      sourceSha256,
-      "Build the DMG from this source",
-    );
+    const { runtimeSha256 } = await checkMounted(mount, file, candidate);
     console.log("Private workspace", root);
     console.log(
       "Close personal projects. Open GarageBand. Stop playback, turn Cycle off and dismiss any dialogs. Use only disposable material.",
@@ -154,7 +147,12 @@ async function live(mode, image) {
     const next = async (match, timeout = 20 * 60 * 1000) => {
       const deadline = Date.now() + timeout;
       while (Date.now() < deadline && !closed) {
-        const files = (await readdir(root)).filter(match);
+        const entries = await readdir(root);
+        assert.ok(
+          !entries.includes("failed.json"),
+          "Readback failed. Check permissions, edit visibility and native application state.",
+        );
+        const files = entries.filter(match);
         assert.ok(files.length <= 1, "Unexpected extra action");
         if (files.length) return json(join(root, files[0]));
         await wait(250);
@@ -203,11 +201,20 @@ async function live(mode, image) {
       await proof.advance(operation, manifest);
       receipts.push({ ...r, controller });
       if (i === 1) {
+        console.log(
+          "Expose a complete piano roll with one selected track. Keep the same range and track visible during the edit.",
+        );
         manual.before = await screenshot(term, "the new GarageBand piano roll before editing", r.completedAt);
+        await put(join(root, "check-before.json"), proof.project);
+        assert.deepEqual(await next((f) => f === "before.json", 60000), { id, ready: true });
         const after = Date.now();
         console.log("Move one note by hand. Keep the same project open and leave its name unchanged.");
         manual.after = await screenshot(term, "the changed note in the same piano roll", after);
         assert.notEqual(manual.before, manual.after);
+        await put(join(root, "check-after.json"), proof.project);
+        const { id: readSession, ...delta } = await next((f) => f === "change.json", 60000);
+        assert.equal(readSession, id);
+        manual.piano = delta;
       }
     }
     console.log(
@@ -223,14 +230,21 @@ async function live(mode, image) {
         new Set(names).size === bundle.parts.length + bundle.audio.length &&
         names.length === new Set(names).size,
     );
+    console.log(
+      "Stop the imported MPC project. In Snoop, inspect and approve the six-second playback measurement for this project only.",
+    );
     await put(join(root, "inspect-mpc.json"), names);
-    const arrangement = await next((f) => f === "placement.json", 30000);
+    const arrangement = await next((f) => f === "placement.json", 180000);
     assert.equal(arrangement.session, id);
     assert.deepEqual(
       arrangement.placement.map((x) => x.name),
       names,
     );
+    assert.ok(arrangement.signal && arrangement.stopped);
+    for (const row of arrangement.placement) assert.match(row.start.trim(), /^0*1([.:|])0*1\1(?:0*1\1)?0+$/);
     manual.mpc = {
+      measured: arrangement.signal,
+      stopped: arrangement.stopped,
       version: arrangement.version,
       tracks: names.length,
       placementDigest: sha(JSON.stringify(arrangement)),
@@ -259,6 +273,7 @@ async function live(mode, image) {
         startedAt,
         at: new Date().toISOString(),
         deviceBacked: true,
+        runtimeSha256,
         portDigest: sha(JSON.stringify({ port, device })),
         claudeCode: mode === "mcp" ? report.claudeCode : null,
         receipts,

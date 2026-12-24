@@ -47,7 +47,13 @@ async function probe() {
     "node_modules/@snoop/garageband-mcp/bin/gm-render",
   ])
     await access(join(resources, path), constants.X_OK);
-  for (const path of ["NODE-LICENSE", "notices/@fontsource-variable-dm-sans-LICENSE", "notices/lucide-react-LICENSE"])
+  for (const path of [
+    "readback.mjs",
+    "node_modules/@snoop/snoop-mcp/dist/server.js",
+    "NODE-LICENSE",
+    "notices/@fontsource-variable-dm-sans-LICENSE",
+    "notices/lucide-react-LICENSE",
+  ])
     await access(join(resources, path));
   // A mounted volume has no workspace node_modules ancestor.
   execFileSync(node, ["-e", 'require("@julusian/midi");require("@napi-rs/keyring");'], {
@@ -138,11 +144,17 @@ async function probe() {
       "mpcbeats_status",
       "akai_midi_ports",
       "snoop_capabilities",
+      "gb_check_permissions",
     ]) {
       assert.ok(tools.some((t) => t.name === name));
-      const r = await request("call", { name });
+      const r = await request(
+        "call",
+        name === "gb_check_permissions" ? { name, arguments: { passive: true } } : { name },
+      );
       assert.equal(r.state, "succeeded", name);
       if (name === "snoop_list_songs") assert.deepEqual(r.result, []);
+      if (name === "gb_check_permissions")
+        assert.ok(Object.values(r.result.helpers).length === 4 && Object.values(r.result.helpers).every(Boolean));
       checks[name] = r.state;
     }
     return {

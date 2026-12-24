@@ -141,6 +141,7 @@ export async function verifier(directory, songId, port) {
         const check = await json(join(dir, "check.json"));
         assert.deepEqual(check.expected, project, "GarageBand identity changed");
         assert.equal(original.restored, true);
+        assert.equal(check.check?.verified, true, "Unverified GarageBand reconstruction");
         await file(join(original.dir, "manifest.json"), sha(await file(join(dir, "garageband.json"))));
         assert.equal(sha(await file(original.mix)), sha(await file(join(dir, "mix.wav"))));
         const parts = combined.parts.filter((p) => p.kind === "audio");
@@ -163,7 +164,11 @@ export async function verifier(directory, songId, port) {
         result.wavFrames = mix.frames;
       } else if (step === 3) {
         const lmms = await transfer(path, "stems", 3, combined);
-        const { mix, stems } = lmms.render;
+        const { mix, stems, attempts } = lmms.render;
+        assert.equal(attempts?.length, 1, "Retain and investigate all failed renders before qualification");
+        assert.equal(attempts[0].mix, mix);
+        assert.deepEqual(attempts[0].stems, stems);
+        assert.equal(attempts[0].check.verified, true);
         result.projectSha256 = sha(await file(lmms.project));
         assert.equal(lmms.audioTracks.length, result.wavTracks);
         assert.equal(

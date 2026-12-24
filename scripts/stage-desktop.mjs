@@ -76,7 +76,8 @@ async function install(name) {
     } else {
       await copy("dist");
       if (["@snoop/ax", "@snoop/garageband-mcp"].includes(name))
-        for (const bin of name === "@snoop/ax" ? ["snoop-ax"] : ["gb-helper", "tab-ocr", "gm-render"]) await copy("bin/" + bin);
+        for (const bin of name === "@snoop/ax" ? ["snoop-ax"] : ["gb-helper", "tab-ocr", "gm-render"])
+          await copy("bin/" + bin);
       if (["@snoop/garageband-mcp", "@snoop/akai-mcp"].includes(name)) await copy("snoop/toolsets.json");
       if (name === "@snoop/akai-mcp") await copy("templates");
     }
@@ -88,9 +89,10 @@ async function install(name) {
 }
 try {
   await install("@snoop/host");
+  await install("@snoop/snoop-mcp");
   await install("@napi-rs/keyring-darwin-arm64");
   await copyFile(process.execPath, join(stage, "node"));
-  for (const entry of ["sidecar.mjs", "qualification.mjs"])
+  for (const entry of ["sidecar.mjs", "qualification.mjs", "readback.mjs"])
     await copyFile(join(root, "apps/desktop", entry), join(stage, entry));
   for (const file of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) await copyFile(join(root, file), join(stage, file));
   const notices = join(stage, "notices");

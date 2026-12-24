@@ -30,7 +30,7 @@ assert.ok(version, "Expected LMMS 1.3.0-alpha.2");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const dir = await mkdtemp("/private/tmp/snoop-live-");
 const file = (...parts) => path.join(dir, ...parts);
-const socket = file("live.sock");
+let socket = file("live.sock");
 const env = {
   PATH: process.env.PATH,
   TMPDIR: dir,
@@ -42,7 +42,7 @@ const env = {
   SNOOP_LMMS_BRIDGE_SOCKET: socket,
   SNOOP_LMMS_TOOLSETS: "lmms.live",
 };
-const client = new Client(undefined, { toolPrefix: "" });
+let client = new Client(undefined, { toolPrefix: "" });
 const passed = new Set();
 let child,
   log = "";
@@ -92,28 +92,7 @@ function tone() {
     data.writeInt16LE(Math.round(2000 * Math.sin((i * 2 * Math.PI * 440) / 44100)), 44 + i * 2);
   return data;
 }
-try {
-  await mkdir(env.LMMS_PLUGIN_DIR);
-  await copyFile(plugin, file("native/libsnoopbridge.so"));
-  const config =
-    '<lmms version="1.3.0-alpha.2" configversion="3"><app configured="1" openlastproject="0" language="en"/>' +
-    '<audioengine audiodev="Dummy (no sound output)" mididev="Dummy (no MIDI support)"/>' +
-    '<ui enableautosave="0"/><paths workingdir="' +
-    dir +
-    '/"/></lmms>';
-  await writeFile(file("config.xml"), config);
-  // Keep the native oscillator, one MIDI clip and the mixer. Exclude external samples and plugins.
-  const fixture = await readFile(path.join(root, "packages/lmms-mcp/snoop/test/fixtures/upgraded-1.3.mmp"), "utf8");
-  const project =
-    fixture.slice(0, fixture.indexOf("</track>") + 8) + "</trackcontainer>" + fixture.slice(fixture.indexOf("<mixer "));
-  await writeFile(file("live.mmp"), project);
-  await writeFile(file("tone.wav"), tone());
-  const preset =
-    '<lmms-project version="31" creatorversion="1.3.0-alpha.2" type="instrumenttracksettings"><head/>' +
-    '<instrumenttracksettings type="0" name="New preset"><instrumenttrack vol="55" pan="0">' +
-    '<instrument name="tripleoscillator"><tripleoscillator vol0="44"/></instrument>' +
-    "</instrumenttrack></instrumenttracksettings></lmms-project>";
-  await writeFile(file("synth.xpf"), preset);
+async function start() {
   child = spawn(program, ["-c", file("config.xml"), file("live.mmp")], {
     env,
     cwd: dir,
@@ -150,6 +129,61 @@ try {
   assert.match(info.audio_device, /^Dummy/);
   assert.match(info.midi_device, /^Dummy/);
   assert.equal(info.qt_version, "5.15.19");
+  return info;
+}
+async function stop() {
+  await client.close();
+  if (child?.pid && child.exitCode === null && !child.signalCode) {
+    const done = once(child, "exit");
+    child.kill("SIGTERM");
+    const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
+    await done;
+    clearTimeout(timer);
+  }
+}
+try {
+  await mkdir(env.LMMS_PLUGIN_DIR);
+  await copyFile(plugin, file("native/libsnoopbridge.so"));
+  const config =
+    '<lmms version="1.3.0-alpha.2" configversion="3"><app configured="1" openlastproject="0" language="en"/>' +
+    '<audioengine audiodev="Dummy (no sound output)" mididev="Dummy (no MIDI support)"/>' +
+    '<ui enableautosave="0"/><paths workingdir="' +
+    dir +
+    '/"/></lmms>';
+  await writeFile(file("config.xml"), config);
+  // Keep the native oscillator, one MIDI clip and the mixer. Exclude external samples and plugins.
+  const fixture = await readFile(path.join(root, "packages/lmms-mcp/snoop/test/fixtures/upgraded-1.3.mmp"), "utf8");
+  const project =
+    fixture.slice(0, fixture.indexOf("</track>") + 8) + "</trackcontainer>" + fixture.slice(fixture.indexOf("<mixer "));
+  await writeFile(file("live.mmp"), project);
+  await writeFile(file("tone.wav"), tone());
+  const preset =
+    '<lmms-project version="31" creatorversion="1.3.0-alpha.2" type="instrumenttracksettings"><head/>' +
+    '<instrumenttracksettings type="0" name="New preset"><instrumenttrack vol="55" pan="0">' +
+    '<instrument name="tripleoscillator"><tripleoscillator vol0="44"/></instrument>' +
+    "</instrumenttrack></instrumenttracksettings></lmms-project>";
+  await writeFile(file("synth.xpf"), preset);
+  let info = await start();
+  // Interrupt an incomplete request, retain the project and verify a
+  // new connection. A partial write must never reach the model.
+  const dropped = createConnection(socket);
+  await once(dropped, "connect");
+  dropped.end('{"cmd":"update_track","args":');
+  dropped.resume();
+  await once(dropped, "close");
+  assert.equal((await call("inspect", { view: "project" })).project_token, info.project_token);
+  // A foreign protocol envelope is rejected without executing its command.
+  const incompatible = await raw(JSON.stringify({ version: 99, cmd: "inspect", args: { view: "project" } }) + "\n");
+  assert.equal(JSON.parse(incompatible).ok, false);
+  const oldToken = info.project_token;
+  await stop();
+  await assert.rejects(raw("{}\n"), /ECONNREFUSED|ENOENT/);
+  socket = file("resumed.sock");
+  env.SNOOP_LMMS_BRIDGE_SOCKET = socket;
+  client = new Client(undefined, { toolPrefix: "" });
+  info = await start();
+  assert.notEqual(info.project_token, oldToken);
+  await call("update_track", { project_token: oldToken, track_index: 0, name: "stale" }, /stale/i);
   for (const request of ["bad json\n", '{"cmd":"save","args":{}}\n', "x".repeat(65536)]) {
     assert.equal(JSON.parse(await raw(request)).ok, false);
   }
@@ -377,6 +411,13 @@ try {
     node: process.version,
     hostApprovalVerified: true,
     socketMode: "0600",
+    reconnect: {
+      partialRequestRejected: true,
+      disconnected: true,
+      newToken: true,
+      staleTokenRejected: true,
+      incompatibleEnvelopeRejected: true,
+    },
     refused: [
       "invalid JSON",
       "unknown command",
@@ -413,13 +454,6 @@ try {
   console.error("Passed before failure", [...passed], child?.signalCode, child?.exitCode);
   throw error;
 } finally {
-  await client.close();
-  if (child?.pid && child.exitCode === null && !child.signalCode) {
-    const done = once(child, "exit");
-    child.kill("SIGTERM");
-    const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
-    await done;
-    clearTimeout(timer);
-  }
+  await stop();
   await rm(dir, { recursive: true, force: true });
 }

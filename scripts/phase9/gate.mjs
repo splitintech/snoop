@@ -62,6 +62,7 @@ const live = z.strictObject({
   sourceSha256: hash,
   dmgSha256: hash,
   startedAt: date,
+  runtimeSha256: hash,
   at: date,
   portDigest: hash,
   deviceBacked: z.literal(true),
@@ -72,7 +73,10 @@ const live = z.strictObject({
   receipts: z.array(record).length(operations.length),
   measures,
   manual: z.strictObject({
+    piano: z.strictObject({ before: hash, after: hash, changedNotes: z.literal(1) }),
     mpc: z.strictObject({
+      measured: z.literal(true),
+      stopped: z.literal(true),
       version: z.string().regex(/^3\.\d+(?:\.\d+)*$/),
       edition: z.literal("beats"),
       tracks: positive,
@@ -125,6 +129,7 @@ export function validateRun(input, mode, source, now = Date.now()) {
   assert.equal(m.sourceTracksChecked, m.wavTracks, "Missing sample input checks");
   assert.ok(m.peakDifference <= Math.max(4, m.stems), "Above-tolerance sample difference");
   assert.ok(m.frames >= m.wavFrames && m.frames >= 16 * 48000, "Short render");
+  distinct([r.manual.piano.before, r.manual.piano.after], "Piano roll unchanged");
   distinct([r.manual.before, r.manual.after, r.manual.imported], "Repeated manual proof");
   distinct(
     r.receipts.map((a) => a.actionId),
@@ -166,6 +171,8 @@ export function validateSet(input, source, testHash, now = Date.now()) {
   const dmgSha256 = runs[0].dmgSha256;
   for (const r of runs) assert.equal(r.dmgSha256, dmgSha256, "Multiple DMG builds");
   const prerequisites = criteria.map((name) => criterion(input[name], name, source, dmgSha256, now));
+  for (const receipt of [...runs, ...prerequisites])
+    assert.equal(receipt.runtimeSha256, runs[0].runtimeSha256, "Mixed candidate runtimes");
   return {
     dmgSha256,
     evidenceSha256: sha(JSON.stringify({ drills: d, runs, prerequisites })),

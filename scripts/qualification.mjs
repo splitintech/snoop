@@ -24,7 +24,9 @@ export async function qualify(server, check) {
     process.exitCode = 2;
   };
   try {
-    const entry = fileURLToPath(new URL("../packages/" + server + "-mcp/dist/snoop/server.js", import.meta.url));
+    const entry = process.env.SNOOP_VERIFIED_RUNTIME
+      ? join(process.env.SNOOP_VERIFIED_RUNTIME, "node_modules/@snoop", server + "-mcp", "dist/snoop/server.js")
+      : fileURLToPath(new URL("../packages/" + server + "-mcp/dist/snoop/server.js", import.meta.url));
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,

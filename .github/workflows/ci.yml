@@ -19,6 +19,8 @@ jobs:
       - name: Build the Swift helpers
         run: npm run build:helper
       - run: npm run check
+      - run: npm run inspector:setup
+      - run: npm run qualify:inspector
       - name: Test the desktop shell with the pinned Rust toolchain
         run: npm run desktop:test
       - name: Install Chromium for Studio tests
