@@ -49,15 +49,15 @@ export const Signal = memo(function Signal() {
     <svg className="signal" viewBox="0 0 900 182" aria-hidden="true" fill="none">
       <defs>
         <linearGradient id="hue">
-          <stop stopColor="#cbfa71" stopOpacity="0" />
-          <stop offset=".16" stopColor="#cbfa71" />
-          <stop offset=".44" stopColor="#bdf859" />
-          <stop offset=".66" stopColor="#62efb8" />
-          <stop offset=".87" stopColor="#50c5da" />
-          <stop offset="1" stopColor="#64d3cd" stopOpacity="0" />
+          <stop stopColor="#bf1724" stopOpacity="0" />
+          <stop offset=".16" stopColor="#bf1724" />
+          <stop offset=".44" stopColor="#ff5053" />
+          <stop offset=".66" stopColor="#f12536" />
+          <stop offset=".87" stopColor="#b51626" />
+          <stop offset="1" stopColor="#990f1b" stopOpacity="0" />
         </linearGradient>
         <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse">
-          <circle cx="6" cy="6" r=".7" fill="#afc6c5" opacity=".22" />
+          <circle cx="6" cy="6" r=".7" fill="#c4baba" opacity=".22" />
         </pattern>
         <radialGradient id="fade">
           <stop stopColor="white" />
@@ -69,7 +69,7 @@ export const Signal = memo(function Signal() {
       </defs>
       <rect width="900" height="182" fill="url(#dots)" mask="url(#veil)" />
       {[90, 210, 330, 450, 570, 690, 810].map((x) => (
-        <g key={x} stroke="#9ca7a6" opacity=".32">
+        <g key={x} stroke="#aa9fa0" opacity=".32">
           <path d={`M${x} 24v132`} strokeDasharray="1 6" />
           <path d={`M${x - 3} 24h6m-3 -3v6m-3 129h6m-3 -3v6`} />
         </g>

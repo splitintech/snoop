@@ -25,9 +25,9 @@
   display: flex;
   align-items: center;
   height: 42px;
-  background: #1a1c1e;
+  background: var(--raised);
   color: #bcc0c4;
-  border: 1px solid #34373a;
+  border: 1px solid var(--edge);
   border-radius: 11px;
   gap: 10px;
   padding: 0 12px;
@@ -36,7 +36,7 @@
   width: min(40%, 382px);
 }
 .toolSearch:focus-within {
-  border-color: var(--green);
+  border-color: var(--accent);
 }
 .toolSearch input {
   border: 0;
@@ -58,16 +58,16 @@
   border-radius: 5px;
 }
 .toolLibrary .savedTools {
-  color: #e3e6e5;
+  color: #e7e5e5;
 }
 .savedTools span {
-  color: var(--green);
+  color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 .toolLibrary .savedTools[aria-pressed="true"] {
-  color: var(--green);
-  background: #242e1f;
-  border-color: #526044;
+  color: var(--accent);
+  background: var(--selected);
+  border-color: var(--selected-edge);
 }
 .toolScroll {
   overflow: auto;
@@ -83,27 +83,27 @@
   margin-bottom: 16px;
 }
 [data-group] {
-  --ink: #a9c4fb;
+  --ink: var(--silver);
 }
 [data-group="Projects"],
 [data-group="Tracks"],
 [data-group="Composition"] {
-  --ink: #c1f77c;
+  --ink: var(--accent);
 }
 [data-group="Sounds"],
 [data-group="Music generation"],
 [data-group="Online libraries"] {
-  --ink: #c4acff;
+  --ink: var(--accent-soft);
 }
 [data-group="Record & play"],
 [data-group="Drums & beats"],
 [data-group="Notes & MIDI"] {
-  --ink: #ffab91;
+  --ink: #ff8584;
 }
 [data-group="Mix & export"],
 [data-group="Setup & devices"],
 [data-group="Shared sessions"] {
-  --ink: #7ce1d6;
+  --ink: var(--silver);
 }
 .taskShortcuts button {
   position: relative;
@@ -117,8 +117,8 @@
   gap: 3px;
   overflow: hidden;
   isolation: isolate;
-  border-color: color-mix(in srgb, var(--ink) 20%, #141517);
-  background: linear-gradient(115deg, #191b1e 0%, color-mix(in srgb, var(--ink) 16%, #101112) 98%);
+  border-color: color-mix(in srgb, var(--ink) 20%, var(--panel));
+  background: linear-gradient(115deg, var(--panel) 0%, color-mix(in srgb, var(--ink) 16%, var(--canvas)) 98%);
 }
 .taskShortcuts button::before {
   content: "";
@@ -130,7 +130,7 @@
   z-index: -2;
 }
 .taskShortcuts button:is(:hover:not(:disabled), [aria-pressed="true"]) {
-  background: linear-gradient(115deg, #1c1f20, color-mix(in srgb, var(--ink) 28%, #101112));
+  background: linear-gradient(115deg, var(--raised), color-mix(in srgb, var(--ink) 28%, var(--canvas)));
   border-color: var(--ink);
 }
 .taskShortcuts button[aria-pressed="true"] {
@@ -168,7 +168,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: #101112;
+  background: var(--canvas);
   border-bottom: 1px solid var(--line);
 }
 .toolApps {
@@ -193,7 +193,7 @@
   color: #fff;
 }
 .toolApps button[aria-pressed="true"] {
-  color: var(--green);
+  color: var(--accent);
 }
 .toolApps button[aria-pressed="true"]::after {
   content: "";
@@ -224,11 +224,11 @@
 .taskFilter select {
   cursor: pointer;
   appearance: none;
-  border: 1px solid #34373a;
+  border: 1px solid var(--edge);
   border-radius: 9px;
   width: 158px;
   padding: 8px 27px 8px 35px;
-  background: #191b1e;
+  background: var(--panel);
   font-size: 13px;
   text-overflow: ellipsis;
 }
@@ -243,7 +243,7 @@
 .resultMeta button {
   border: 0;
   padding: 5px;
-  color: var(--green);
+  color: var(--accent);
   background: transparent;
 }
 .resultMeta svg.lucide {
@@ -256,7 +256,7 @@
 }
 .toolResults li {
   position: relative;
-  border-bottom: 1px solid #26282b;
+  border-bottom: 1px solid var(--line);
 }
 .toolResults .toolPick {
   display: flex;
@@ -271,7 +271,7 @@
 }
 .toolResults .toolPick:hover:not(:disabled),
 .toolPick:focus-visible {
-  background: #1b1e20;
+  background: var(--raised);
 }
 .taskIcon {
   display: grid;
@@ -281,7 +281,7 @@
   height: 40px;
   border-radius: 12px;
   color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 10%, #101112);
+  background: color-mix(in srgb, var(--ink) 10%, var(--canvas));
 }
 .taskIcon svg.lucide {
   width: 21px;
@@ -322,7 +322,7 @@
   color: #8f969b;
 }
 .toolResults .toolStar[aria-pressed="true"] {
-  color: var(--green);
+  color: var(--accent);
 }
 .toolStar[aria-pressed="true"] svg,
 .savedTools[aria-pressed="true"] svg {
@@ -389,11 +389,11 @@
   margin-top: 8px;
 }
 .toolStructured summary {
-  color: var(--green);
+  color: var(--accent);
   font-size: 13px;
 }
 .toolGroup {
-  border: 1px solid #383b3e;
+  border: 1px solid var(--edge);
   padding: 10px 14px 14px;
   border-radius: 12px;
 }
@@ -432,7 +432,7 @@
   justify-content: flex-end;
   position: sticky;
   bottom: 0;
-  background: #191b1e;
+  background: var(--panel);
   padding: 12px 0;
   margin-bottom: -12px;
 }
@@ -464,7 +464,7 @@
 }
 .toolValues .toolValues {
   padding-left: 12px;
-  border-left: 1px solid #383b3e;
+  border-left: 1px solid var(--edge);
   margin-top: 6px;
 }
 @container (max-width: 920px) {

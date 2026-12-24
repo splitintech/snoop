@@ -301,7 +301,7 @@ const lines = Array.from({ length: 38 }, (_, i) => {
       y = 111 + s * (23 * Math.sin(t * 15 + i * 0.055) + 62 * Math.sin(t * 8 - i * 0.065) + 0.7 * (i - 19));
     return (j ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
   }).join("");
-  return '<path d="' + points + '" stroke="' + (i < 20 ? "#c5f47f" : "#85dbce") + '" opacity=".8" fill="none"/>';
+  return '<path d="' + points + '" stroke="' + (i < 20 ? "#ff666b" : "#cc2332") + '" opacity=".8" fill="none"/>';
 }).join("");
 const cover =
   '<section class="cover" id="cover"><div class="chapter"><div class="logo">' +

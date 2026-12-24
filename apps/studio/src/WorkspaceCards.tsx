@@ -80,7 +80,7 @@ function ControllerArt() {
       className="controllerArt"
       aria-hidden="true"
       viewBox="0 0 220 112"
-      fill="#191e21"
+      fill="var(--panel)"
       stroke="currentColor"
       strokeWidth="1.45"
       strokeLinejoin="round"

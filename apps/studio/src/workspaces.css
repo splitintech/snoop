@@ -26,7 +26,7 @@
   min-width: 0;
 }
 .workspaceTop button {
-  background: #1c1e20;
+  background: var(--raised);
 }
 .musicGrid,
 .akaiGrid,
@@ -38,14 +38,14 @@
   gap: var(--space);
 }
 .workspace .module {
-  --ink: var(--green);
+  --ink: var(--accent);
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 21px 22px;
-  border: 1px solid #303235;
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: #181a1c;
+  background: var(--panel);
   min-width: 0;
 }
 .workspace .module > * {
@@ -82,16 +82,16 @@
 .workspace .cardTag {
   border-radius: 6px;
   padding: 4px 9px;
-  background: #25282b;
+  background: #262629;
 }
 .workspace .engineMode::first-letter {
   text-transform: uppercase;
 }
 .workspace .cardTag.good {
-  background: #263121;
+  background: #29292d;
 }
 .workspace .good {
-  color: var(--green);
+  color: var(--ready);
 }
 .workspace p {
   color: var(--soft);
@@ -131,9 +131,9 @@
   font-size: 14px;
   line-height: 20px;
   min-height: 40px;
-  background-color: #111315;
-  color: #ebedec;
-  border: 1px solid #383c40;
+  background-color: var(--field);
+  color: #eeeded;
+  border: 1px solid var(--edge);
   padding: 9px 12px;
   border-radius: 9px;
   transition: border-color 0.16s;
@@ -151,11 +151,11 @@
   border-color: #565c60;
 }
 .workspace :is(input, textarea, select):focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 .workspace.lab select {
-  background: #111315
+  background: var(--field)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath stroke='%23c2c8ce' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
     right 12px center no-repeat;
   padding-right: 38px;
@@ -186,7 +186,7 @@
   color: var(--dim);
 }
 .workspace summary:hover .disclosureArrow {
-  color: var(--green);
+  color: var(--accent);
 }
 .workspace .module button {
   min-height: 39px;
@@ -226,7 +226,7 @@
   align-self: start;
 }
 .workspace .takesCard {
-  --ink: #c6adff;
+  --ink: var(--accent);
 }
 .takesCard button.favoriteFilter {
   min-height: 32px;
@@ -309,10 +309,10 @@
 }
 .take[aria-pressed="true"] {
   border-color: var(--ink);
-  background: #282432;
+  background: var(--selected);
 }
 .takeList progress {
-  accent-color: var(--ink);
+  accent-color: var(--action);
   width: 100%;
 }
 .workspace .wave {
@@ -325,11 +325,11 @@
 }
 .workspace .wave i {
   flex: 1;
-  background: var(--green);
+  background: var(--accent);
   border-radius: 2px;
 }
 .workspace .usageCard {
-  --ink: #70dcd4;
+  --ink: var(--silver);
 }
 .usageFigures {
   margin: 0;
@@ -362,7 +362,7 @@
   align-self: start;
 }
 .workspace .controllerCard {
-  background: linear-gradient(125deg, #20251f60, transparent 70%), #181a1c;
+  background: linear-gradient(125deg, #4c151860, transparent 70%), var(--panel);
 }
 .hardwareBody {
   flex: 1;
@@ -372,7 +372,7 @@
   gap: 19px;
 }
 .controllerArt {
-  color: var(--green);
+  color: var(--accent);
   width: 100%;
   max-width: 230px;
   justify-self: center;
@@ -412,13 +412,13 @@
 }
 .portList .good,
 .softwareItem .good {
-  color: var(--green);
+  color: var(--ready);
 }
 .softwareItem > span.needsSetup {
   color: #f2c68a;
 }
 .workspace .softwareCard {
-  --ink: #70dcd4;
+  --ink: var(--silver);
   gap: 10px;
 }
 .softwareItem {
@@ -464,7 +464,7 @@
   margin-top: 8px;
 }
 .workspace .mappingCard {
-  --ink: #ffa488;
+  --ink: var(--accent);
 }
 .akaiGrid:has(.soundCard h3) .mappingCard {
   align-self: start;
@@ -482,7 +482,7 @@
   margin-left: 9px;
 }
 .workspace .soundCard {
-  --ink: #c6adff;
+  --ink: var(--accent-soft);
 }
 .workspace .soundCard form {
   display: flex;
@@ -505,8 +505,8 @@
   padding-left: 24px;
 }
 .compareSlot {
-  background: #121416;
-  border: 1px solid #303235;
+  background: var(--field);
+  border: 1px solid var(--line);
   padding: 14px;
   gap: 9px;
   border-radius: 11px;

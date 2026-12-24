@@ -478,7 +478,11 @@ function App() {
             aria-expanded={sheet === "Instruments"}
             data-selected={!!instrument}
             disabled={changing}
-            onClick={() => open("Instruments")}
+            onClick={(event) => {
+              // WebKit doesn't focus a clicked button. Give the dialog a focus target to restore on Escape.
+              event.currentTarget.focus({ preventScroll: true });
+              open("Instruments");
+            }}
           >
             <InstrumentIcon art="synth" /> Instruments <ChevronDown />
           </button>

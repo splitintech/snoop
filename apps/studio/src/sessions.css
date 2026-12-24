@@ -11,14 +11,14 @@
 .scorebar {
   font: 12px var(--mono);
   letter-spacing: 0.05em;
-  color: var(--green);
+  color: var(--accent);
   margin-bottom: 6px;
 }
 .session .score {
   overflow: hidden;
-  border: 1px solid #393e3e;
+  border: 1px solid var(--edge);
   border-radius: 14px;
-  background: #141719;
+  background: var(--field);
 }
 .scorebar,
 .session .transport {
@@ -30,7 +30,7 @@
 .scorebar {
   padding: 14px 18px;
   margin: 0;
-  background: #202427;
+  background: var(--control);
 }
 .scorebar span:last-child {
   margin-left: auto;
@@ -50,11 +50,11 @@
   padding: 8px 15px;
 }
 .session .lane[aria-pressed="true"] {
-  background: #263025;
-  box-shadow: inset 3px 0 var(--green);
+  background: var(--selected);
+  box-shadow: inset 3px 0 var(--accent);
 }
 .session .lane:hover {
-  background: #272d30;
+  background: #29292d;
 }
 .session .lane > span:first-child {
   white-space: nowrap;
@@ -74,11 +74,11 @@
 }
 .strip i {
   flex: 1;
-  background: #bce687;
+  background: var(--accent);
   border-radius: 1px;
 }
 .strip .print {
-  color: #9ddcfb;
+  color: var(--silver);
   border-left: 2px solid currentColor;
   padding: 4px 12px;
   font: 12px var(--mono);

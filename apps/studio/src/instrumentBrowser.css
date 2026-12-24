@@ -3,21 +3,21 @@
   padding: 6px 10px;
   gap: 8px;
   font-size: 13px;
-  background: #202324;
-  border-color: #383d3d;
+  background: var(--raised);
+  border-color: var(--edge);
 }
 .instrumentTrigger > svg:first-child,
 .soundChoice .changeInstrument,
 .keepSound > svg:first-child {
-  color: var(--green);
+  color: var(--accent);
 }
 .instrumentTrigger svg.lucide {
   width: 14px;
   color: #aeb3b8;
 }
 .instrumentTrigger:is([aria-expanded="true"], [data-selected="true"]) {
-  background: #262f21;
-  border-color: #536b40;
+  background: var(--selected);
+  border-color: var(--selected-edge);
 }
 .bar .activeSong {
   overflow: hidden;
@@ -31,7 +31,7 @@ dialog.instrumentMenu {
   width: min(576px, calc(100vw - 32px));
   max-width: none;
   max-height: none;
-  background: #191b1e;
+  background: var(--panel);
   overflow: hidden;
   border-radius: 17px;
   box-shadow:
@@ -39,7 +39,7 @@ dialog.instrumentMenu {
     inset 0 1px #e5f3f509;
 }
 .instrumentMenu::backdrop {
-  background: #080a0c61;
+  background: #00000066;
   backdrop-filter: none;
 }
 .soundPanel {
@@ -75,7 +75,7 @@ dialog.instrumentMenu {
   display: grid;
   grid-template-columns: 1.18fr 0.77fr 1.07fr 0.72fr;
   gap: 4px;
-  background: #101214;
+  background: var(--field);
   padding: 4px;
   border-radius: 11px;
 }
@@ -88,22 +88,22 @@ dialog.instrumentMenu {
   border-radius: 7px;
 }
 .soundSources button[aria-pressed="true"] {
-  background: #303735;
-  color: var(--green);
-  box-shadow: inset 0 0 0 1px #414d41;
+  background: var(--selected);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--selected-edge);
 }
 .soundSearch {
   gap: 9px;
-  border: 1px solid #383b40;
+  border: 1px solid var(--edge);
   padding: 0 12px;
   border-radius: 10px;
-  background: #131517;
+  background: var(--field);
   color: var(--dim);
   margin: 12px 0 8px;
 }
 .soundSearch:focus-within {
-  border-color: #8eb65f;
-  box-shadow: 0 0 0 2px #bce58910;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px #ef354214;
 }
 .soundSearch input {
   background: transparent;
@@ -112,7 +112,7 @@ dialog.instrumentMenu {
   outline: none;
   font-size: 14px;
   padding: 10px 0;
-  color: #f3f6f2;
+  color: #f6f5f5;
 }
 .soundSearch input::placeholder {
   color: var(--dim);
@@ -135,7 +135,7 @@ dialog.instrumentMenu {
 .soundCount button,
 .inspectPresets {
   background: transparent;
-  color: var(--green);
+  color: var(--accent);
   padding: 2px;
   border: none;
   font-size: 13px;
@@ -174,8 +174,8 @@ dialog.instrumentMenu {
   gap: 7px;
   min-height: 80px;
   padding: 11px 7px 8px;
-  background: linear-gradient(145deg, #272a2e, #212427);
-  border-color: #32363b;
+  background: linear-gradient(145deg, #232326, var(--raised));
+  border-color: var(--edge);
   border-radius: 11px;
   overflow-wrap: anywhere;
 }
@@ -191,8 +191,8 @@ dialog.instrumentMenu {
 .soundTiles svg {
   height: 32px;
   width: 32px;
-  color: var(--green);
-  filter: drop-shadow(0 2px 1px #0f120d80);
+  color: var(--accent);
+  filter: drop-shadow(0 2px 1px #00000080);
 }
 .soundTiles svg path:first-child,
 .instrumentTrigger svg path:first-child {
@@ -200,22 +200,22 @@ dialog.instrumentMenu {
   fill-opacity: 0.09;
 }
 .soundTiles svg path:last-child {
-  color: #eef2e6;
+  color: #fff3f3;
 }
 .soundTiles button:nth-child(4n + 2) svg,
 .soundRow svg:first-child {
-  color: #96d9df;
+  color: var(--accent-soft);
 }
 .soundTiles button:nth-child(4n + 3) svg {
-  color: #f5c68f;
+  color: #ff8584;
 }
 .soundTiles button:nth-child(4n) svg {
-  color: #cac1fa;
+  color: var(--silver);
 }
 .soundTiles button:hover:not(:disabled),
 .soundRow:hover:not(:disabled) {
-  background: #2b332b;
-  border-color: #61814a;
+  background: var(--selected);
+  border-color: var(--selected-edge);
 }
 .soundRow {
   width: 100%;
@@ -250,24 +250,24 @@ dialog.instrumentMenu {
 }
 .soundRow.keepSound,
 .soundRow[aria-pressed="true"] {
-  background: #232b23;
-  border-color: #364432;
+  background: var(--selected);
+  border-color: var(--selected-edge);
 }
 .soundRow.keepSound > svg:first-child,
 .soundRow[aria-pressed="true"] > svg {
-  color: var(--green);
+  color: var(--accent);
 }
 .moreSounds {
   width: 100%;
   margin-top: 6px;
 }
 .soundNote {
-  color: #d9ded7;
+  color: #dedddd;
   font-size: 12px;
   line-height: 1.5;
   padding: 10px 0 13px;
   margin-top: 10px;
-  border-top: 1px solid #33363a;
+  border-top: 1px solid var(--line);
 }
 .soundNote span {
   display: block;
