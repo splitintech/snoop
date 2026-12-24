@@ -10,7 +10,7 @@ Snoop brings GarageBand, LMMS, MPC Beats and the Akai MPK mini IV into one Mac w
 
 **Engineering preview for Apple silicon.** Build from source with the [desktop instructions](#desktop-app). Live GarageBand, controller and MPC workflows still need [qualification](docs/qualification.md). The core is MIT licensed. The optional [live LMMS bridge](bridges/lmms-bridge/README.md) has its own GPL terms.
 
-[User manual (PDF)](apps/studio/public/Snoop-Manual.pdf) · [Get started](#run-locally) · [Choose an instrument](#choose-an-instrument) · [Connect an MCP client](#connect-an-mcp-client) · [Tool directory](#tools-and-toolsets) · [Troubleshooting](#troubleshooting)
+[User manual (PDF)](apps/studio/public/Snoop-Manual.pdf) · [Get started](#run-locally) · [Choose an instrument](#choose-an-instrument) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Connect an MCP client](#connect-an-mcp-client) · [Tool directory](#tools-and-toolsets) · [Troubleshooting](#troubleshooting)
 
 ## What you can do
 
@@ -35,6 +35,54 @@ Snoop brings GarageBand, LMMS, MPC Beats and the Akai MPK mini IV into one Mac w
 Open **Manual** in the left sidebar for the searchable [105-page user guide](apps/studio/public/Snoop-Manual.pdf). Start on page 6 for the selected synth walkthrough, page 13 for 128 prompt examples, page 39 for the MIDI note reference or page 54 for the tool directory. The guide is bundled with Studio.
 
 [Set up the MPK](#set-up-the-mpk-mini-iv) · [Choose a model](#choose-a-model) · [Build status](#verification-and-release-status) · [Delivery checklist](docs/implementation-plan.md) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+
+## Architecture
+
+Studio runs a local host on your Mac. The host checks each request, asks for [approval](#approvals-local-storage-and-keys) when needed, then sends the work to the relevant app and records the result. The MPK mini IV connects through the [Akai tools](packages/akai-mcp/) for MIDI capture and controller input.
+
+```mermaid
+flowchart TD
+    Studio["Snoop Studio"] -->|Local HTTP| Host["Snoop host"]
+    Client["MCP client"] -->|stdio| MCP["snoop-mcp"]
+    MCP --> Host
+    Host <-->|Optional chat| Model["Local or remote model"]
+    Host --> Apps["App workers"]
+    Host --> State["SQLite and encrypted vault"]
+    Host --> Songs["Song revisions on disk"]
+    Apps --> GB["GarageBand"]
+    Apps --> LMMS["LMMS"]
+    Apps <-->|MIDI| Akai["MPK mini IV"]
+    Apps --> MPC["MPC Beats files"]
+```
+
+**How a take moves between apps.** Snoop can keep a keyboard performance as editable MIDI and a GarageBand export as audio in the same song. Transfer the MIDI to LMMS to edit notes, or use the audio to keep the exact GarageBand sound. Each saved revision preserves the earlier take. [Shared sessions](docs/shared-session-plan.md) use explicit transfers. Editing one app does not continuously update the other.
+
+**How clients connect.** Studio starts its own host. Its Rust shell sends requests to `127.0.0.1` with a token that changes each time Studio launches. The unified MCP server can start an embedded host or connect to a separately running [shared host](docs/host.md#start-a-shared-host). The single-app MCP servers also run independently.
+
+## Tech stack
+
+| Layer | Technology | What it does |
+| --- | --- | --- |
+| [Studio](apps/studio/) | React 19, TypeScript 7, Vite 7 | Displays chat, instruments, approvals and song revisions. |
+| [Desktop](apps/desktop/) | Tauri 2, Rust | Runs the macOS app, manages the host process and forwards local requests. |
+| [Host](packages/host/) | Node.js 24, TypeScript, Spiderman | Checks policies, tracks jobs and receipts, and runs app adapters in worker threads. |
+| [Tool access](packages/snoop-mcp/) | MCP SDK over standard input and output | Exposes the unified tool catalogue to compatible clients. |
+| [GarageBand](packages/garageband-mcp/) | Swift, macOS Accessibility and Automation | Inspects and operates GarageBand through macOS permissions. |
+| [LMMS](packages/lmms-mcp/) | LMMS CLI, `.mmp` files, optional [C++/Qt bridge](bridges/lmms-bridge/) | Edits project files and renders audio. The bridge supports live edits over a local Unix socket. |
+| [MIDI](packages/midi/) | CoreMIDI, `@julusian/midi`, `@tonejs/midi` | Connects hardware and virtual ports, and reads and writes MIDI files. |
+| [MPC Beats](packages/akai-mcp/snoop/beats.ts) | MIDI and WAV files | Packages selected parts and aligned audio for import into MPC Beats. |
+| [Song storage](packages/song/) | JSON manifests, MIDI and WAV files | Keeps a separate folder for each revision and tracks which parts are editable. |
+| [Chat](docs/models.md) | OpenAI-compatible APIs and Anthropic Messages | Uses the model profile you choose. Remote profiles send messages, recent conversation and tool definitions to the provider. Slash commands run without a model. |
+
+### Where your data lives
+
+Snoop stores host state and tracks background jobs in **SQLite** on your Mac. You don’t need PostgreSQL or Redis.
+
+- **Host state** lives in `~/Library/Application Support/Snoop/host.sqlite`. This includes job records, policies and receipts. Set `SNOOP_STATE_DIR` to change the directory.
+- **Music** lives separately in `~/Music/Snoop/<song>/rev-NNN/`. Each revision has a manifest, song data and the MIDI or audio files it uses. Set `SNOOP_SONGS_DIR` to change the root. Back up this folder to keep your takes and revisions.
+- **Secrets** such as the host vault key and saved model API keys live in macOS Keychain. The host encrypts tool inputs and outputs in its vault.
+
+See the [architecture guide](docs/architecture.md) for the request flow and [storage settings](docs/host.md#storage-and-configuration) for app workspaces, retention and in-memory runs.
 
 ## Limits
 
