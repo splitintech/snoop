@@ -2,15 +2,21 @@
 
 **Keep your GarageBand sound, edit a copy in LMMS and come back to the original take whenever you need it.**
 
+[![Download for macOS — source ZIP](docs/assets/download-macos.svg)](https://github.com/splitintech/snoop/archive/refs/heads/main.zip)
+
+**Apple silicon · macOS 27 or later · Engineering preview**
+
+The ZIP contains source code. [Build and install the app](#install-on-macos) on your Mac. There is no public DMG or Windows installer yet. [Check GitHub Releases](https://github.com/splitintech/snoop/releases) for future installers.
+
 ![Snoop Studio showing the session sidebar, chat, connected apps, Instruments and the offline Manual](docs/assets/studio.png)
 
 *Studio in a disposable workspace. The connection indicators reflect the test setup. Your own instruments and available actions depend on the apps, permissions and devices on your Mac.*
 
 Snoop brings GarageBand, LMMS, MPC Beats and the Akai MPK mini IV into one Mac workspace. Start with the desktop app, use the command line or connect a Model Context Protocol (MCP) client. You can inspect devices and run slash commands without setting up a chat model.
 
-**Engineering preview for Apple silicon.** Build from source with the [desktop instructions](#desktop-app). Live GarageBand, controller and MPC workflows still need [qualification](docs/qualification.md). The core is MIT licensed. The optional [live LMMS bridge](bridges/lmms-bridge/README.md) has its own GPL terms.
+Live GarageBand, controller and MPC workflows still need [qualification](docs/qualification.md). The core is MIT licensed. The optional [live LMMS bridge](bridges/lmms-bridge/README.md) has its own GPL terms.
 
-[User manual (PDF)](apps/studio/public/Snoop-Manual.pdf) · [Get started](#run-locally) · [Choose an instrument](#choose-an-instrument) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Connect an MCP client](#connect-an-mcp-client) · [Tool directory](#tools-and-toolsets) · [Troubleshooting](#troubleshooting)
+[User manual (PDF)](apps/studio/public/Snoop-Manual.pdf) · [Get started](#install-on-macos) · [Command-line setup](#run-locally) · [Choose an instrument](#choose-an-instrument) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Connect an MCP client](#connect-an-mcp-client) · [Tool directory](#tools-and-toolsets) · [Troubleshooting](#troubleshooting)
 
 ## What you can do
 
@@ -94,15 +100,54 @@ These come from the apps and the hardware, and will still apply in v1.0:
 - **MPK mini IV** settings and Program Edit are changed on the hardware only; Akai ships no editor app and documents no SysEx. Snoop tells you what to set and checks the messages it receives.
 - **Intel apps.** macOS 27 is the last macOS that runs Intel apps through Rosetta. Snoop is built for Apple Silicon and does not use Rosetta.
 
+## Install on macOS
+
+Choose **Apple menu → About This Mac**. Look for an Apple M-series chip and macOS 27 or later. You can explore Studio and its offline manual without a keyboard, a music app or a model account.
+
+### Build the current preview
+
+1. Install the [build tools](#1-install-prerequisites). Use Xcode Command Line Tools, Git, Rust 1.90.0 and the official Apple silicon Node.js 24.13.0 distribution with its licence file.
+2. [Download the source ZIP](https://github.com/splitintech/snoop/archive/refs/heads/main.zip) and double-click it to extract `snoop-main`. In Finder, Control-click the extracted folder and choose **New Terminal at Folder** under **Services**.
+3. Run the commands below. The first command lets Snoop check which source files went into the app. It creates local Git metadata and uploads nothing. If you already cloned the repository, skip that command.
+
+```sh
+git init -q &&
+npm ci &&
+npm run build:helper &&
+npm run desktop:build &&
+npm run qualify:desktop &&
+open -R apps/desktop/src-tauri/target/release/bundle/dmg/Snoop_0.0.0_aarch64.dmg
+```
+
+The check opens the app briefly in a temporary workspace. After it passes, Finder highlights your local DMG. This preview uses an ad hoc signature and has no Apple notarization. Keep it on your build Mac.
+
+### Install and open Snoop
+
+1. Double-click the DMG. Drag **Snoop.app** into **Applications** in the Finder sidebar, then eject the Snoop disk.
+2. Quit any Snoop host you started in Terminal. Open **Applications → Snoop**. If macOS blocks the app, keep the security settings in place and check [Releases](https://github.com/splitintech/snoop/releases) for a signed, notarized build.
+3. Open **Manual** in the left sidebar or **Instruments** in the header. Choose **Check devices** to see which apps and MIDI ports Snoop found.
+
+### Permissions for optional features
+
+In **Check devices**, grant access only for the features you want. You can review or revoke it in **System Settings → Privacy & Security**.
+
+| Feature | What to allow |
+| --- | --- |
+| Operate GarageBand controls | Choose **Open Accessibility** and allow Snoop. Reopen Snoop if prompted. |
+| Send GarageBand commands | Start GarageBand, choose **Request Automation**, then check **Automation → Snoop** for GarageBand and System Events. |
+| Measure playback or capture a screenshot | Choose **Open Recording Settings** and review **Screen & System Audio Recording**. Check which app macOS names before granting access. |
+
+Choose **Refresh devices** to recheck access. For a first session, see [Desktop app](#desktop-app).
+
 ## Run locally
 
 ### 1. Install prerequisites
 
 | Tool | Version | Needed for |
 | --- | --- | --- |
-| Node.js and npm | **24.13.0**, recorded in `.nvmrc` | Everything, including today's checks |
-| Git | Any recent version | Clone, subtree pulls, rebuilding Spiderman |
-| macOS on Apple Silicon | **macOS 27** | The app and the MCP servers |
+| Node.js and npm | **24.13.0**, recorded in `.nvmrc` | Building from source, command-line tools and tests. The packaged app includes Node. |
+| Git | Any recent version | Source verification, cloning, subtree pulls and rebuilding Spiderman |
+| macOS on Apple Silicon | **macOS 27 or later** | The app and the MCP servers |
 | Xcode Command Line Tools | Current for macOS 27 | Building the Swift accessibility helper |
 | Rust | **1.90.0** | Desktop app development only |
 | GarageBand | **10.4.15** | GarageBand tools |
@@ -253,16 +298,7 @@ Open **Manual** in Studio’s left sidebar for the offline [Snoop user manual](a
 
 Run `npm run manual:check` to check the bundled PDF against the current tool registry and guide content. To update it, install the Playwright Chromium browser used for Studio tests, run `npm run manual:build` and commit the PDF with `scripts/manual/manual.json`. The build reads default and opt-in tool definitions in temporary host profiles. It never calls an instrument, audio engine or model.
 
-Build locally on Apple silicon with macOS 27, Node 24.13.0, the Xcode Command Line Tools and Rust 1.90.0. Use a stock Node distribution with its licence next to the bin directory.
-
-```sh
-npm ci
-npm run build:helper
-npm run desktop:build
-npm run qualify:desktop
-```
-
-Open `apps/desktop/src-tauri/target/release/bundle/macos/Snoop.app`. The disk image is in the adjacent `dmg/` folder. This is a local engineering build. Quit any terminal host using the same state directory before opening it. The app launches its own host with bundled Node, CoreMIDI support, Keychain integration and three Swift helpers.
+Follow [Install on macOS](#install-on-macos) to build and check the desktop preview. You can also open `apps/desktop/src-tauri/target/release/bundle/macos/Snoop.app` directly after the check. The app launches its own host with bundled Node, CoreMIDI support, Keychain integration and Swift helpers.
 
 1. Choose **Create a beat** for an eight-bar song or start with empty bars. Under **Songs**, inspect the notes and files, save a change as a new revision, or prepare an export or transfer.
 2. To connect a keyboard, choose **Record MIDI**, select the latest revision and choose an input. Review the command before sending. **Check devices** shows app and port status and guides GarageBand permission setup.
