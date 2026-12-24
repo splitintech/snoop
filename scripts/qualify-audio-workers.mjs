@@ -7,7 +7,7 @@ import { decodeAudio, demoSong, wave, RATE } from "@snoop/song";
 import { songToMidi } from "@snoop/midi";
 import { qualify } from "./qualification.mjs";
 
-export async function checkAudioWorker(engine, call, root, pause = wait) {
+export async function checkAudioWorker(engine, call, root, pause = wait, live = false) {
   const file = async (path) => {
     assert.ok((await realpath(path)).startsWith((await realpath(root)) + sep));
     assert.ok((await lstat(path)).isFile());
@@ -71,6 +71,15 @@ export async function checkAudioWorker(engine, call, root, pause = wait) {
     assert.equal(await realpath(result.out), await realpath(path));
     const audio = await file(path);
     assert.ok(audio.frames >= RATE && audio.pcm.some(Boolean));
+    if (live) {
+      assert.ok(audio.info.channels <= 2 && audio.info.channels >= 1 && audio.info.sampleRate >= 16000);
+      if (engine === "ace_step")
+        assert.ok(Math.abs(audio.frames / RATE - request.duration) <= 1, "Incorrect task duration");
+      assert.ok(
+        audio.pcm.some((b, i) => i % 2 === 1 && b !== 0 && b !== 255),
+        "No measurable output",
+      );
+    }
     if (engine === "mulacover") assert.ok((await readFile(midi)).equals(original));
     return { engine, frames: audio.frames, audible: true };
   }
@@ -106,5 +115,5 @@ if (import.meta.main)
     if (engine === "mulacover" && !process.argv.includes("--noncommercial"))
       missing.push("--noncommercial acknowledgement");
     if (missing.length) return blocked(missing.join(", "));
-    report("Local audio", await checkAudioWorker(engine, call, root));
+    report("Local audio", await checkAudioWorker(engine, call, root, wait, true));
   });

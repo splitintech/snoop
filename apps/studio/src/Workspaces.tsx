@@ -1,3 +1,4 @@
+import { Instruments } from "./Instruments";
 import { useEffect, useState } from "react";
 import { AudioLines, CheckCircle2, Settings2, Play, RefreshCw, Star } from "lucide-react";
 import { call, explain, pending, read, reference, request, result, type Action, type Args, type Revision } from "./api";
@@ -17,6 +18,19 @@ type Cap = {
   requestCents: number;
   handoff?: string;
   connector?: string;
+  sunoTool?: string;
+  reviewedTerms?: boolean;
+  verified?: boolean;
+  hardware?: { availableMemoryMiB: number; availableStorageMiB: number; acceleration: string };
+  check?: {
+    scope: string;
+    runtime?: string;
+    version?: string;
+    license?: string;
+    tools?: string[];
+    hardware?: { availableMemoryMiB: number; availableStorageMiB: number; acceleration: string };
+    checkedAt: number;
+  };
 };
 type Job = {
   provider: string;
@@ -26,6 +40,14 @@ type Job = {
   seconds?: number;
   message?: string;
   costLimitCents: number;
+  estimatedCents?: number;
+  favorite?: boolean;
+  position?: number;
+  percent?: number;
+  stage?: string;
+  usage?: { tokens?: number; billedCents?: number; characters?: number };
+  durationVerified?: boolean;
+  formatVerified?: boolean;
 };
 type Clip = { peaks: number[]; seconds: number; sha256: string };
 const names: Record<string, string> = {
@@ -79,6 +101,8 @@ function GenerationSettings({ cap, reload }: { cap: Cap; reload: () => Promise<v
           ? { remove: true }
           : {
               ...(key ? { apiKey: key } : {}),
+              reviewedTerms: data.get("terms") === "on",
+              ...(data.get("sunoTool") ? { sunoTool: String(data.get("sunoTool")) } : {}),
               ...(!remote ? { endpoint: String(data.get("endpoint")) } : {}),
               maxCents: Number(data.get("max")),
               requestCents: Number(data.get("estimate")),
@@ -118,25 +142,55 @@ function GenerationSettings({ cap, reload }: { cap: Cap; reload: () => Promise<v
           Keychain credential{!remote ? " · optional on loopback" : ""}
           <input name="apiKey" type="password" autoComplete="off" required={remote} />
         </label>
-        {remote && (
-          <div className="fields">
-            <label>
-              Upper estimate per request (¢)
-              <input
-                name="estimate"
-                type="number"
-                min="1"
-                max="100000"
-                required
-                defaultValue={cap.requestCents || undefined}
-              />
-            </label>
-            <label>
-              Approval ceiling (¢)
-              <input name="max" type="number" min="1" max="100000" required defaultValue={cap.maxCents || undefined} />
-            </label>
-          </div>
+        {cap.connector && (
+          <label>
+            Approved connector tool
+            <select name="sunoTool" defaultValue={cap.sunoTool || ""}>
+              <option value="">Discover compatible prompt tools first</option>
+              {cap.check?.tools?.map((tool) => (
+                <option key={tool} value={tool}>
+                  {tool}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
+        <label className="inline">
+          <input
+            type="checkbox"
+            name="terms"
+            defaultChecked={cap.reviewedTerms}
+            required={remote || cap.provider !== "ace-step"}
+          />
+          I checked the provider terms, account, hardware and output rights for this use.
+        </label>
+        {!remote && (
+          <small>For a metered GPU, set a nonzero estimate and ceiling. Use zero only for an unmetered worker.</small>
+        )}
+        <div className="fields">
+          <label>
+            Upper estimate per request (¢)
+            <input
+              name="estimate"
+              type="number"
+              min={remote ? 1 : 0}
+              max="100000"
+              required
+              defaultValue={cap.requestCents || (remote ? undefined : 0)}
+            />
+          </label>
+          <label>
+            Approval ceiling (¢)
+            <input
+              name="max"
+              type="number"
+              min={remote ? 1 : 0}
+              max="100000"
+              required
+              defaultValue={cap.maxCents || (remote ? undefined : 0)}
+            />
+          </label>
+        </div>
         <div className="fields">
           <button disabled={busy}>Save settings</button>
           {cap.configured && (
@@ -162,7 +216,29 @@ export function MusicPage(props: Props) {
     [end, to] = useState(""),
     [clip, inspect] = useState<Clip>(),
     [bar, place] = useState("1"),
-    [attach, share] = useState(false);
+    [attach, share] = useState(false),
+    [grantId, setGrant] = useState(""),
+    [approved, setApproved] = useState(false),
+    [instrumental, confirmInstrumental] = useState(false),
+    [showSaved, savedOnly] = useState(false),
+    [compareId, compare] = useState(""),
+    [billing, setBilling] = useState<{
+      provider: string;
+      requests: number;
+      estimatedCents: number;
+      reportedCents: number | null;
+      reportedRequests: number;
+      retainedSeconds: number;
+      tokens: number;
+      characterCredits: number;
+      uncertain: number;
+    }>();
+  const queue = jobs.filter((job) => ["running", "queued"].includes(job.state));
+  const usage = jobs.filter((job) => job.provider === provider);
+  const uncertain = usage.filter(
+    (j) => j.state === "unknown_outcome" || j.state === "submitted" || j.state === "cancelled",
+  );
+  const other = jobs.find((job) => job.id === compareId && job.id !== id && job.state === "complete");
   const cap = caps.find((c) => c.provider === provider),
     active = jobs.find((j) => j.id === id);
   const reload = async () => setCaps(await read<Cap[]>("snoop_music_providers"));
@@ -207,12 +283,48 @@ export function MusicPage(props: Props) {
       clearTimeout(timer);
     };
   }, [start, end, id, active?.state]);
+  const shared = !!(attach && clip && cap?.reference && cap.mode !== "local");
+  const approval = (requestId: string) => ({
+    requestId,
+    provider,
+    destination: cap?.destination,
+    reference: { ...selection, sha256: clip?.sha256 },
+    instrumentalReference: instrumental,
+  });
+  useEffect(() => {
+    setApproved(false);
+    if (!grantId || !shared || !clip) return;
+    let live = true;
+    const verify = async () => {
+      try {
+        const status = await read<{ approved: boolean }>("snoop_music_reference_status", approval(grantId));
+        if (live) setApproved(status.approved);
+      } catch {
+        if (live) setApproved(false);
+      }
+    };
+    void verify();
+    const timer = setInterval(() => void verify(), 5000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [grantId, shared, clip, provider, instrumental, cap?.destination]);
+  useEffect(() => {
+    setGrant("");
+    setApproved(false);
+    confirmInstrumental(false);
+  }, [id, provider, start, end, attach]);
   function submit(form: HTMLFormElement) {
-    if (!cap) return;
+    if (!cap || (shared && (!approved || !grantId))) return;
     const data = new FormData(form);
     void perform(() =>
       propose("snoop_music_generate", {
-        requestId: crypto.randomUUID(),
+        requestId: shared ? grantId : crypto.randomUUID(),
+        ...(shared && { instrumentalReference: instrumental }),
+        ...(data.get("repeatOf") ? { repeatOf: data.get("repeatOf") } : {}),
+        ...(data.get("genre") ? { genre: data.get("genre") } : {}),
+        ...(data.get("mood") ? { mood: data.get("mood") } : {}),
         provider,
         prompt: String(data.get("prompt")),
         seconds: Number(data.get("seconds")),
@@ -222,6 +334,8 @@ export function MusicPage(props: Props) {
         ...(data.get("key") ? { key: data.get("key") } : {}),
         ...(data.get("lyrics") ? { lyrics: data.get("lyrics") } : {}),
         ...(attach && clip && cap.reference ? { reference: { ...selection, sha256: clip.sha256 } } : {}),
+      }).then(() => {
+        if (shared) share(false);
       }),
     );
   }
@@ -256,131 +370,312 @@ export function MusicPage(props: Props) {
           </label>
           {cap &&
             (cap.handoff ? (
-              <p>{cap.handoff}</p>
+              <div>
+                <p>{cap.handoff}</p>
+                <p>
+                  Visit <code>{cap.destination}</code> yourself. Confirm your account and rights, then review the
+                  vendor’s current terms before submitting.
+                </p>
+                <label>
+                  Draft for manual handoff
+                  <textarea rows={4} maxLength={2000} onFocus={(e) => e.currentTarget.select()} />
+                </label>
+                <small>
+                  Copy the text yourself. This draft stays here until you leave this page. Snoop sends nothing and
+                  cannot retrieve a take.
+                </small>
+              </div>
             ) : (
               <>
                 {cap.connector && (
                   <p>
-                    Connect your assistant to <code>{cap.connector}</code> and authorize Suno there.
+                    Use an authorized Suno access token for <code>{cap.connector}</code>. Check the connection, then
+                    select the approved tool in provider settings. A submission may use credits.
                   </p>
                 )}
-                {!cap.connector && <GenerationSettings key={provider} cap={cap} reload={reload} />}
-                {!cap.connector && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      submit(e.currentTarget);
-                    }}
-                  >
+                <GenerationSettings key={provider} cap={cap} reload={reload} />
+                {cap.configured && (
+                  <>
+                    <div className="fields">
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          void perform(() => propose("snoop_music_check", { provider, destination: cap.destination }))
+                        }
+                      >
+                        Check connection
+                      </button>
+                      <button disabled={busy} onClick={() => void perform(reload)}>
+                        Refresh status
+                      </button>
+                    </div>
+                    <small>
+                      {cap.check
+                        ? "Verified " + cap.check.scope + " · " + new Date(cap.check.checkedAt).toLocaleTimeString()
+                        : "Connection unverified. Refresh status after approval."}
+                    </small>
+                    {cap.check?.runtime && (
+                      <small>
+                        {cap.check.runtime} {cap.check.version} · {cap.check.license ?? "Review vendor license"}
+                      </small>
+                    )}
+                    {(cap.check?.hardware ?? cap.hardware) && (
+                      <small>
+                        {(cap.check?.hardware ?? cap.hardware)!.acceleration} ·{" "}
+                        {(cap.check?.hardware ?? cap.hardware)!.availableMemoryMiB} MiB memory available ·{" "}
+                        {(cap.check?.hardware ?? cap.hardware)!.availableStorageMiB} MiB free storage
+                      </small>
+                    )}
+                  </>
+                )}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submit(e.currentTarget);
+                  }}
+                >
+                  <label>
+                    Describe the music
+                    <textarea
+                      name="prompt"
+                      required
+                      maxLength={2000}
+                      rows={4}
+                      placeholder="Warm electric piano, broken drum groove and a quiet bridge"
+                    />
+                  </label>
+                  <div className="fields">
                     <label>
-                      Describe the music
-                      <textarea
-                        name="prompt"
+                      Genre
+                      <input name="genre" maxLength={100} />
+                    </label>
+                    <label>
+                      Mood
+                      <input name="mood" maxLength={100} />
+                    </label>
+                  </div>
+                  {cap.lyrics && (
+                    <label>
+                      Lyrics · optional
+                      <textarea name="lyrics" maxLength={2000} rows={3} placeholder="Leave blank for an instrumental" />
+                    </label>
+                  )}
+                  <div className="fields">
+                    <label>
+                      Seconds
+                      <input
+                        key={provider}
+                        name="seconds"
+                        type="number"
+                        min={cap.minSeconds}
+                        max={cap.maxSeconds}
                         required
-                        maxLength={2000}
-                        rows={4}
-                        placeholder="Warm electric piano, broken drum groove and a quiet bridge"
+                        defaultValue={Math.min(cap.maxSeconds, 60)}
                       />
                     </label>
-                    {cap.lyrics && (
-                      <label>
-                        Lyrics · optional
-                        <textarea
-                          name="lyrics"
-                          maxLength={2000}
-                          rows={3}
-                          placeholder="Leave blank for an instrumental"
-                        />
-                      </label>
-                    )}
-                    <div className="fields">
-                      <label>
-                        Seconds
-                        <input
-                          key={provider}
-                          name="seconds"
-                          type="number"
-                          min={cap.minSeconds}
-                          max={cap.maxSeconds}
-                          required
-                          defaultValue={Math.min(cap.maxSeconds, 60)}
-                        />
-                      </label>
-                      <label>
-                        BPM
-                        <input
-                          name="bpm"
-                          type="number"
-                          min={30}
-                          max={300}
-                          defaultValue={revision?.song.tempos[0]?.bpm}
-                        />
-                      </label>
-                      <label>
-                        Key
-                        <input name="key" maxLength={24} placeholder="C minor" />
-                      </label>
-                    </div>
-                    {cap.reference && clip && clip.seconds <= 30 && (
-                      <label className="inline">
-                        <input type="checkbox" checked={attach} onChange={(e) => share(e.target.checked)} /> Include
-                        selected {clip.seconds.toFixed(1)}s excerpt
-                      </label>
-                    )}
-                    <small>
-                      {cap.configured ? cap.destination : "Configure the engine to generate."}{" "}
-                      {cap.requestCents > 0 ? "· up to " + cap.requestCents + "¢" : ""}
-                    </small>
-                    <button
-                      disabled={busy || !cap.configured || jobs.some((j) => j.state === "running")}
-                      className="primary"
-                    >
-                      <AudioLines />
-                      Review generation
-                    </button>
-                  </form>
-                )}
+                    <label>
+                      BPM
+                      <input name="bpm" type="number" min={30} max={300} defaultValue={revision?.song.tempos[0]?.bpm} />
+                    </label>
+                    <label>
+                      Key
+                      <input name="key" maxLength={24} placeholder="C minor" />
+                    </label>
+                  </div>
+                  {cap.reference && clip && clip.seconds <= 30 && (
+                    <label className="inline">
+                      <input type="checkbox" checked={attach} onChange={(e) => share(e.target.checked)} /> Include
+                      selected {clip.seconds.toFixed(1)}s excerpt
+                    </label>
+                  )}
+                  {shared && (
+                    <>
+                      {provider === "lyria-4" && (
+                        <label className="inline">
+                          <input
+                            type="checkbox"
+                            checked={instrumental}
+                            onChange={(event) => confirmInstrumental(event.target.checked)}
+                          />
+                          This reference is instrumental and contains no voices.
+                        </label>
+                      )}
+                      <small>
+                        {clip?.sha256.slice(0, 12)} · Send only to {cap.destination}
+                      </small>
+                      <button
+                        type="button"
+                        disabled={busy || approved || (provider === "lyria-4" && !instrumental)}
+                        onClick={() =>
+                          void perform(async () => {
+                            const requestId = crypto.randomUUID();
+                            setGrant(requestId);
+                            await propose("snoop_music_authorize_reference", approval(requestId));
+                          })
+                        }
+                      >
+                        {approved ? "Excerpt approved for one request" : "Review excerpt sharing"}
+                      </button>
+                    </>
+                  )}
+                  {cap.requestCents > 0 && uncertain.length > 0 && (
+                    <label>
+                      Repeat after checking provider charges
+                      <select name="repeatOf" defaultValue="">
+                        <option value="">New request only</option>
+                        {uncertain.map((j) => (
+                          <option key={j.id} value={j.id}>
+                            {j.id} · {j.state}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <small>
+                    {cap.configured ? cap.destination : "Configure the engine to generate."}{" "}
+                    {cap.requestCents > 0 ? "· up to " + cap.requestCents + "¢" : ""}
+                  </small>
+                  <button
+                    disabled={
+                      busy ||
+                      !cap.configured ||
+                      queue.length >= 10 ||
+                      (shared && !approved) ||
+                      ((cap.mode !== "local" || cap.provider !== "ace-step") &&
+                        (!cap.verified || !cap.reviewedTerms)) ||
+                      (!!cap.connector && (!cap.sunoTool || !cap.check?.tools?.includes(cap.sunoTool)))
+                    }
+                    className="primary"
+                  >
+                    <AudioLines />
+                    Review generation
+                  </button>
+                </form>
               </>
             ))}
         </div>
         <div className="module">
-          <h2>Takes</h2>
+          <div className="heading">
+            <h2>Takes</h2>
+            <button aria-pressed={showSaved} onClick={() => savedOnly(!showSaved)}>
+              <Star /> {showSaved ? "Show all" : "Favorites"}
+            </button>
+          </div>
+          <small>Queue {queue.length}/10 · One job at a time</small>
+          <small>
+            {names[provider]} · {usage.length} recent requests ·{" "}
+            {usage.reduce((n, j) => n + (j.estimatedCents ?? j.costLimitCents), 0)}¢ estimated ·{" "}
+            {usage.reduce((n, j) => n + (j.seconds ?? 0), 0).toFixed(1)}s retained
+          </small>
+          <small>Estimates include cancellations and unknown outcomes. Confirm billing with the provider.</small>
+          <button
+            disabled={busy}
+            onClick={() => void perform(async () => setBilling(await read("snoop_music_usage", { provider })))}
+          >
+            Check all {names[provider]} usage
+          </button>
+          {billing?.provider === provider && (
+            <small>
+              {billing.requests} requests · {billing.estimatedCents}¢ estimated · {billing.retainedSeconds.toFixed(1)}s
+              · {billing.uncertain} uncertain
+              {billing.reportedCents !== null &&
+                " · " + billing.reportedCents + "¢ reported for " + billing.reportedRequests + " requests"}
+              {!!billing.tokens && " · " + billing.tokens + " tokens"}
+              {!!billing.characterCredits && " · " + billing.characterCredits + " character credits"}
+            </small>
+          )}
           {!jobs.length && (
             <div className="emptytake">
               <AudioLines />
               <p>Completed takes and active jobs appear here. Select a take to listen or trim it.</p>
             </div>
           )}
-          {jobs.map((j) => (
-            <div key={j.id}>
-              <button
-                className={"take " + (j.id === id ? "chosen" : "")}
-                onClick={() => {
-                  select(j.id);
-                  from("0");
-                  to("");
-                  share(false);
-                }}
-              >
-                <span>
-                  {names[j.provider]}
-                  <small>{new Date(j.created).toLocaleString()}</small>
-                </span>
-                <span>
-                  {j.seconds ? j.seconds.toFixed(1) + "s" : j.state}
-                  {j.costLimitCents > 0 && <small>≤ {j.costLimitCents}¢</small>}
-                </span>
-              </button>
-              {j.state === "running" && (
-                <button disabled={busy} onClick={() => void perform(() => propose("snoop_music_cancel", { id: j.id }))}>
-                  Stop processing
+          {jobs
+            .filter((j) => !showSaved || j.favorite || ["queued", "running"].includes(j.state))
+            .map((j) => (
+              <div key={j.id}>
+                <button
+                  className={"take " + (j.id === id ? "chosen" : "")}
+                  onClick={() => {
+                    select(j.id);
+                    from("0");
+                    to("");
+                    share(false);
+                  }}
+                >
+                  <span>
+                    {j.favorite ? "★ " : ""}
+                    {names[j.provider]}
+                    <small>{new Date(j.created).toLocaleString()}</small>
+                  </span>
+                  <span>
+                    {j.seconds ? j.seconds.toFixed(1) + "s" : j.state}
+                    {j.costLimitCents > 0 && <small>≤ {j.costLimitCents}¢</small>}
+                  </span>
                 </button>
-              )}
-            </div>
-          ))}
+                {j.state === "running" && (
+                  <div>
+                    <small>{j.stage ?? "Starting"}</small>
+                    <progress aria-label="Generation progress" max={100} value={j.percent} />
+                  </div>
+                )}
+                {j.state === "queued" && <small>Position {j.position}</small>}
+                {(j.state === "running" || j.state === "queued") && (
+                  <button
+                    disabled={busy}
+                    onClick={() => void perform(() => propose("snoop_music_cancel", { id: j.id }))}
+                  >
+                    Stop processing
+                  </button>
+                )}
+              </div>
+            ))}
           {active?.message && <p>{active.message}</p>}
           {active?.state === "complete" && (
             <>
+              <button
+                disabled={busy}
+                onClick={() => void perform(() => propose("snoop_music_favorite", { id, favorite: !active.favorite }))}
+              >
+                <Star />
+                {active.favorite ? "Remove favorite" : "Save favorite"}
+              </button>
+              {active.usage?.billedCents !== undefined && <small>Worker reported {active.usage.billedCents}¢</small>}
+              {active.usage?.tokens !== undefined && <small>{active.usage.tokens} tokens</small>}
+              {active.usage?.characters !== undefined && <small>{active.usage.characters} character credits</small>}
+              <label>
+                Compare this take with
+                <select value={other?.id ?? ""} onChange={(e) => compare(e.target.value)}>
+                  <option value="">Choose another take</option>
+                  {jobs
+                    .filter((j) => j.id !== id && j.state === "complete")
+                    .map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {names[j.provider]} · {new Date(j.created).toLocaleString()} · {j.seconds?.toFixed(1)}s
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {other && (
+                <div className="fields">
+                  {[active, other].map((take, i) => {
+                    const first = Number(start);
+                    const last = Math.min(Number(end || Infinity), first + 30, active.seconds!, other.seconds!);
+                    return (
+                      <button
+                        key={take.id}
+                        disabled={busy || !(first >= 0 && last > first)}
+                        onClick={() =>
+                          void perform(() => propose("snoop_music_preview", { id: take.id, start: first, end: last }))
+                        }
+                      >
+                        <Play />
+                        {i ? "B" : "A"} · {names[take.provider]} · {Math.max(0, last - first).toFixed(1)}s
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="wave" aria-label="Excerpt waveform">
                 {clip?.peaks.map((p, i) => (
                   <i key={i} style={{ height: Math.max(2, 100 * Math.sqrt(p)) + "%" }} />
@@ -733,6 +1028,7 @@ export function SetupPage(props: Props) {
             </>
           )}
         </div>
+        <Instruments {...props} />
       </div>
     </section>
   );

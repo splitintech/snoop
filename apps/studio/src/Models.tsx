@@ -74,6 +74,30 @@ export function ModelPanel({ models, changed }: { models: Models; changed: (m: M
             {p.shareResults ? "Tool results shared" : "Summaries only"}
             {p.hasKey ? " · Key in Keychain" : ""}
           </p>
+          {p.hasKey && (
+            <details>
+              <summary>Rotate API key</summary>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  const apiKey = String(new FormData(form).get("replacement"));
+                  form.reset();
+                  void perform(async () => {
+                    await request("models/" + p.id + "/rotate", { apiKey });
+                    await refresh();
+                  });
+                }}
+              >
+                <label>
+                  New key for {p.baseUrl}
+                  <input type="password" name="replacement" required autoComplete="off" />
+                </label>
+                <small>Tests the new key with the saved endpoint before replacing it. API charges may apply.</small>
+                <button disabled={pending}>Test and replace</button>
+              </form>
+            </details>
+          )}
           <div className="actions">
             {models.active !== p.id && (
               <button disabled={pending} onClick={() => update(p, "/select")}>

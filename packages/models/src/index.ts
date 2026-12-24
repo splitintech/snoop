@@ -168,10 +168,36 @@ export class StudioModels {
       this.disabled.delete(profile.id);
       return view(profile);
     }
-    const match = path.match(/^\/v1\/models\/([a-z0-9_-]+)(?:\/(select|probe))?$/);
+    const match = path.match(/^\/v1\/models\/([a-z0-9_-]+)(?:\/(select|probe|rotate))?$/);
     if (match) {
-      z.strictObject({}).parse(input);
       const p = find(match[1]!);
+      if (method === "POST" && match[2] === "rotate") {
+        const { apiKey, data: fields } = keyInput(input);
+        z.strictObject({}).parse(fields);
+        if (!apiKey || !p.credential) throw Error("A saved key and a replacement key are required");
+        const previous = p.credential;
+        if (this.keys.get(previous) === apiKey) throw Error("Use a new credential");
+        const mode = await probe(modelAdapter(endpoint(p), apiKey, this.request), p.model, signal);
+        signal.throwIfAborted();
+        if (mode !== "tools" && p.mode === "tools") throw Error("Replacement failed the tool check");
+        const next = randomUUID();
+        this.keys.set(next, apiKey);
+        try {
+          if (this.keys.get(next) !== apiKey) throw Error("Could not verify replacement");
+          p.credential = next;
+          p.mode = mode;
+          p.checkedAt = Date.now();
+          await save();
+        } catch (e) {
+          this.keys.delete(next);
+          throw e;
+        }
+        this.sessions.clear(p.id);
+        this.disabled.delete(p.id);
+        this.keys.delete(previous);
+        return view(p);
+      }
+      z.strictObject({}).parse(input);
       if (method === "DELETE" && !match[2]) {
         if (p.credential) this.keys.delete(p.credential);
         data.profiles = data.profiles.filter((x) => x.id !== p.id);

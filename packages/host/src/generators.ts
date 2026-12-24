@@ -1,6 +1,9 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
-import { availableParallelism, totalmem } from "node:os";
+import { availableParallelism, totalmem, freemem, tmpdir } from "node:os";
+import { statfsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { probeEngine, invokeSuno, type EngineCheck } from "./music-readiness.js";
 
 export const providers = [
   "ace-step",
@@ -24,6 +27,11 @@ export const settings = z.strictObject({
     .string()
     .regex(/^[\x21-\x7e]{1,4096}$/)
     .optional(),
+  reviewedTerms: z.boolean().optional(),
+  sunoTool: z
+    .string()
+    .regex(/^[a-z0-9_-]{1,100}$/i)
+    .optional(),
   maxCents: z.int().min(0).max(100000).default(0),
   // Owner's conservative upper bound for a single provider request, checked before dispatch.
   requestCents: z.int().min(0).max(100000).default(0),
@@ -37,11 +45,15 @@ export const selection = z.strictObject({
 export const generation = z.strictObject({
   provider,
   requestId: z.uuid(),
+  repeatOf: z.uuid().optional(),
+  genre: z.string().trim().min(1).max(100).optional(),
+  mood: z.string().trim().min(1).max(100).optional(),
   prompt: z.string().trim().min(1).max(2000),
   lyrics: z.string().trim().max(2000).optional(),
   seconds: z.int().min(10).max(300),
   bpm: z.int().min(30).max(300).optional(),
   key: z.string().max(24).optional(),
+  instrumentalReference: z.boolean().optional(),
   reference: selection.extend({ sha256: z.string().regex(/^[0-9a-f]{64}$/) }).optional(),
   destination: z.string().max(300),
   costLimitCents: z.int().min(0).max(100000),
@@ -71,6 +83,18 @@ export function origin(p: Provider, url?: string) {
     throw Error("Use the approved GPU HTTPS origin or an HTTP loopback port");
   return u.origin;
 }
+export function localResources() {
+  const disk = statfsSync(tmpdir());
+  const acceleration = process.platform === "darwin" && process.arch === "arm64" ? "Apple silicon" : "unknown";
+  return {
+    arch: process.arch,
+    memoryGiB: Math.floor(totalmem() / 2 ** 30),
+    cpu: availableParallelism(),
+    availableMemoryMiB: Math.floor(freemem() / 2 ** 20),
+    availableStorageMiB: Math.floor((disk.bavail * disk.bsize) / 2 ** 20),
+    acceleration,
+  };
+}
 export function capabilities(p: Provider, c?: Settings) {
   const endpoint = origin(p, c?.endpoint),
     mode =
@@ -87,12 +111,16 @@ export function capabilities(p: Provider, c?: Settings) {
     !!c &&
     !!endpoint &&
     (mode === "local" || !!c.apiKey) &&
-    (!cloud.has(p) || (!!c.requestCents && c.requestCents <= c.maxCents));
+    c.provider === p &&
+    c.requestCents <= c.maxCents &&
+    (!cloud.has(p) || !!c.requestCents);
   return {
     provider: p,
     mode,
     destination: endpoint,
-    configured: configured && p !== "udio" && p !== "suno",
+    configured: configured && p !== "udio",
+    reviewedTerms: c?.reviewedTerms === true,
+    ...(p === "suno" ? { sunoTool: c?.sunoTool } : {}),
     verified: false,
     requestCents: c?.requestCents ?? 0,
     maxCents: c?.maxCents ?? 0,
@@ -102,9 +130,7 @@ export function capabilities(p: Provider, c?: Settings) {
     maxSeconds: p === "musicgen" ? 30 : 300,
     ...(p === "suno" ? { connector: endpoint + "/mcp" } : {}),
     ...(p === "udio" ? { handoff: "Open Udio in your browser. No public API or automatic audio retrieval." } : {}),
-    ...(mode === "local"
-      ? { hardware: { arch: process.arch, memoryGiB: Math.floor(totalmem() / 2 ** 30), cpu: availableParallelism() } }
-      : {}),
+    ...(mode === "local" ? { hardware: localResources() } : {}),
   };
 }
 export function authorize(q: Generation, c: Settings) {
@@ -118,7 +144,7 @@ export function authorize(q: Generation, c: Settings) {
     (q.reference && !cap.reference)
   )
     throw Error("Unsupported lyrics, duration or audio reference");
-  if (cloud.has(q.provider) && (q.costLimitCents < c.requestCents || q.costLimitCents > c.maxCents))
+  if (q.costLimitCents < c.requestCents || q.costLimitCents > c.maxCents)
     throw Error("Outside the owner-approved cost limit");
 }
 async function read(r: Response, limit = 90 * 1024 * 1024) {
@@ -132,8 +158,36 @@ async function read(r: Response, limit = 90 * 1024 * 1024) {
   }
   return Buffer.concat(chunks);
 }
-export async function generate(q: Generation, c: Settings, signal: AbortSignal, reference?: Buffer, request = fetch) {
+export interface Progress {
+  stage: "submitting" | "processing" | "downloading" | "validating" | "submitted";
+  percent?: number;
+  usage?: { tokens?: number; billedCents?: number; characters?: number };
+  referenceId?: string;
+  cancelConfirmed?: boolean;
+}
+export async function verifyEngine(c: Settings, signal: AbortSignal, request = fetch) {
+  const cap = capabilities(c.provider, c);
+  if (!cap.configured) throw Error("Configure this engine first");
+  return probeEngine(c, cap.destination, signal, request);
+}
+export async function generate(
+  q: Generation,
+  c: Settings,
+  signal: AbortSignal,
+  reference?: Buffer,
+  request = fetch,
+  update: (event: Progress) => void = () => {},
+  check?: EngineCheck,
+  pause = wait,
+) {
   authorize(q, c);
+  if (
+    !!reference !== !!q.reference ||
+    (reference && q.reference?.sha256 !== createHash("sha256").update(reference).digest("hex"))
+  )
+    throw Error("Reference bytes differ from the reviewed selection");
+  signal.throwIfAborted();
+  update({ stage: "submitting" });
   const url = origin(q.provider, c.endpoint),
     key = c.apiKey;
   const headers: Record<string, string> = key ? { authorization: "Bearer " + key } : {};
@@ -141,7 +195,7 @@ export async function generate(q: Generation, c: Settings, signal: AbortSignal, 
   const post = (path: string, body: unknown, h = headers) =>
     send(path, { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify(body) });
   const json = async (response: Response, max = 1024 * 1024) => JSON.parse((await read(response, max)).toString());
-  const prompt = [q.prompt, q.bpm && q.bpm + " BPM", q.key].filter(Boolean).join(". ");
+  const prompt = [q.prompt, q.genre, q.mood, q.bpm && q.bpm + " BPM", q.key].filter(Boolean).join(". ");
   const description =
     prompt + "\n" + q.seconds + " seconds.\n" + (q.lyrics ? "Lyrics:\n" + q.lyrics : "Instrumental only.");
   if (q.provider === "lyria-4") {
@@ -160,16 +214,19 @@ export async function generate(q: Generation, c: Settings, signal: AbortSignal, 
       .parse(result.candidates?.[0]?.content?.parts);
     const audio = outputs.find((p) => p.inlineData?.mimeType.startsWith("audio/"))?.inlineData;
     if (!audio) throw Error("Lyria returned no audio");
+    const tokens = z.int().nonnegative().safeParse(result.usageMetadata?.totalTokenCount);
+    update({ stage: "downloading", ...(tokens.success && { usage: { tokens: tokens.data } }) });
     return Buffer.from(audio.data, "base64");
   }
   if (q.provider === "elevenlabs") {
-    return read(
-      await post(
-        "/v1/music",
-        { prompt: description, music_length_ms: q.seconds * 1000, force_instrumental: !q.lyrics },
-        { "xi-api-key": key! },
-      ),
+    const response = await post(
+      "/v1/music",
+      { prompt: description, music_length_ms: q.seconds * 1000, force_instrumental: !q.lyrics },
+      { "xi-api-key": key! },
     );
+    const used = response.headers.get("character-cost");
+    update({ stage: "downloading", ...(used && /^\d{1,10}$/.test(used) && { usage: { characters: Number(used) } }) });
+    return read(response);
   }
   if (q.provider === "stable-audio") {
     const form = new FormData();
@@ -179,15 +236,22 @@ export async function generate(q: Generation, c: Settings, signal: AbortSignal, 
     const h = { ...headers, Accept: "audio/*" };
     const id = z
       .string()
+      .max(128)
       .regex(/^[\w-]+$/)
       .parse(
         (await json(await send("/v2beta/audio/stable-audio/text-to-audio", { method: "POST", headers: h, body: form })))
           .id,
       );
+    update({ stage: "processing", referenceId: id });
     for (;;) {
-      await wait(10000, undefined, { signal });
+      await pause(10000, undefined, { signal });
       const r = await send("/v2beta/audio/results/" + id, { headers: h });
-      if (r.status !== 202) return read(r);
+      if (r.status !== 202) {
+        const reason = r.headers.get("finish-reason");
+        if (reason && reason !== "SUCCESS") throw Error("No approved audio in the provider response");
+        update({ stage: "downloading" });
+        return read(r);
+      }
       await r.body?.cancel();
     }
   }
@@ -198,6 +262,7 @@ export async function generate(q: Generation, c: Settings, signal: AbortSignal, 
       instrumental: !q.lyrics,
       audio_duration: q.seconds,
       audio_format: "wav",
+      ...(check?.runtime && { model: check.runtime }),
       batch_size: 1,
       ...(q.bpm && { bpm: q.bpm }),
       ...(q.key && { key_scale: q.key }),
@@ -214,27 +279,67 @@ export async function generate(q: Generation, c: Settings, signal: AbortSignal, 
       .min(1)
       .max(128)
       .parse((await json(response)).data?.task_id);
+    update({ stage: "processing", ...(/^[\w-]{1,128}$/.test(task) && { referenceId: task }) });
     for (;;) {
-      await wait(1500, undefined, { signal });
+      await pause(1500, undefined, { signal });
       const status = await json(await post("/query_result", { task_id_list: [task] }));
       const taskResult = status.data?.find((x: { task_id: string }) => x.task_id === task);
       if (!taskResult || taskResult.status === 2) throw Error("ACE-Step task failed");
-      if (taskResult.status !== 1) continue;
+      if (taskResult.status !== 1) {
+        if (typeof taskResult.progress === "number" && taskResult.progress >= 0 && taskResult.progress <= 100)
+          update({ stage: "processing", percent: taskResult.progress });
+        continue;
+      }
       const file = JSON.parse(taskResult.result)[0]?.file;
       if (typeof file !== "string" || !file.startsWith("/v1/audio?path="))
         throw Error("Unexpected worker download location");
       return read(await send(file, { headers }));
     }
   }
-  if (q.provider === "udio" || q.provider === "suno") throw Error("Use the provider connector");
+  if (q.provider === "udio") throw Error("Use the guided handoff");
+  if (q.provider === "suno") {
+    const response = await invokeSuno(c, signal, request, description, check);
+    if (response.audio) return response.audio;
+    update({ stage: "submitted", referenceId: response.id });
+    return Buffer.alloc(0);
+  }
   // Pinned worker protocol for owner-hosted model environments. No caller-selected executable or download URL.
-  return read(
-    await post("/v1/music", {
+  if (!check?.runtime || check.provider !== q.provider || check.destination !== url)
+    throw Error("Verify the selected worker before dispatch");
+  try {
+    const input = {
       model: q.provider,
+      runtime: check.runtime,
+      version: check.version,
       prompt,
-      lyrics: q.lyrics || "",
       seconds: q.seconds,
       requestId: q.requestId,
-    }),
-  );
+      costLimitCents: q.costLimitCents,
+      ...(q.provider === "musicgen" ? { instrumental: true } : { lyrics: q.lyrics || "", instrumental: !q.lyrics }),
+    };
+    const response = await post("/v1/music", input);
+    if (response.headers.get("x-snoop-request-id") !== q.requestId) throw Error("Worker did not identify this request");
+    const cents = response.headers.get("x-snoop-billed-cents");
+    update({
+      stage: "downloading",
+      ...(cents && /^\d{1,6}$/.test(cents) && { usage: { billedCents: Number(cents) } }),
+    });
+    return await read(response);
+  } catch (error) {
+    if (signal.aborted && check.cancellable) {
+      await request(url + "/v1/music/" + q.requestId, {
+        method: "DELETE",
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+      })
+        .then(async (res) => {
+          await res.body?.cancel();
+          if (res.ok && res.status !== 202 && res.headers.get("x-snoop-cancelled") === q.requestId)
+            update({ stage: "processing", cancelConfirmed: true });
+        })
+        .catch(() => {});
+    }
+    throw error;
+  }
 }

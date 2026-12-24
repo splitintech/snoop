@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { createHost, serveLocal } from "@snoop/host";
 import { endpoint } from "@snoop/models";
+import { createRevision, demoSong } from "@snoop/song";
 import { fakeProvider } from "../tests/fixtures/model-api.mjs";
 
 const { values } = parseArgs({
@@ -32,7 +33,7 @@ if (values.remote !== undefined) {
   try {
     assert.equal(
       await term.question(
-        "Send a synthetic tool probe and capabilities request to " +
+        "Send a synthetic tool probe, capabilities and disposable song-list request to " +
           values.remote +
           "? Charges may apply. Type SEND to continue. ",
       ),
@@ -73,7 +74,8 @@ try {
     if (values.local && !endpoint(target).local) throw new Error("Use --remote for a supported API preset");
     const profile = await post("models", { ...target, id: "live", model: values.model });
     if (token) assert.ok(!JSON.stringify(profile).includes(token));
-    if (values.remote) assert.equal(profile.mode, "tools", "Provider did not pass a tool call and result probe.");
+    if (values.remote || values.local)
+      assert.equal(profile.mode, "tools", "Provider did not pass a tool call and result probe.");
     report.capability = profile.mode;
     const result = await post("chat", {
       message: "Call snoop_capabilities once and report what it supports.",
@@ -85,6 +87,17 @@ try {
         [["snoop_capabilities", "succeeded"]],
       );
       report.checks.push("Live model made one read-only capabilities call");
+      const song = demoSong();
+      await createRevision({ songsDir: root, song, expectedLatest: null });
+      const list = await post("chat", {
+        message: "Use snoop_list_songs once to inspect the disposable project list.",
+        tools: ["snoop_list_songs"],
+      });
+      assert.deepEqual(
+        list.receipts.map((r) => [r.operation, r.state]),
+        [["snoop_list_songs", "succeeded"]],
+      );
+      report.checks.push("A second live command read the isolated project list");
     } else {
       assert.equal(result.receipts.length, 0);
       assert.equal(result.stop, "answer");
