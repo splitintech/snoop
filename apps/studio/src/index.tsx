@@ -231,6 +231,9 @@ function App() {
         "snoop_collect_from_garageband",
         "snoop_music_import",
         "snoop_session_bind",
+        "snoop_session_mix",
+        "snoop_session_arrange",
+        "snoop_session_collect_lmms",
         "snoop_session_disconnect",
         "snoop_session_notes",
         "snoop_session_import",
@@ -573,7 +576,13 @@ function App() {
             record={record}
             review={review}
             choose={() => go("Songs")}
-            last={actions.find((a) => a.operation.startsWith("snoop_session_") && a.risk !== "read")}
+            last={actions.find(
+              (a) =>
+                (a.operation.startsWith("snoop_session_") ||
+                  a.operation === "snoop_master" ||
+                  a.operation === "snoop_collect_from_garageband") &&
+                a.risk !== "read",
+            )}
           />
         )}
         {page === "Music" && <MusicPage revision={revision} record={record} review={review} />}

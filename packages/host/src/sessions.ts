@@ -44,6 +44,8 @@ export type SessionContext = {
     input: T,
     risk: Risk,
     run: (q: z.infer<T>) => Promise<unknown>,
+    job?: boolean,
+    resourceKey?: string,
   ) => void;
 };
 export async function readLink(b: Base) {
@@ -64,22 +66,41 @@ export function renderKey(song: Song, id: string) {
     part: song.parts.find((p) => p.id === id) ?? null,
     tempos: song.tempos,
     meters: song.meters,
+    keys: song.keys,
     ppq: song.ppq,
   });
 }
 export function playbackParts(song: Song, session: Binding, ids?: string[]) {
   const selected = new Set(ids ?? song.parts.map((p) => p.id));
+  for (const p of session.prints ?? []) {
+    if (selected.has(p.id)) expect(p.hash === renderKey(song, p.id), "Refresh the stale native stem " + p.id);
+  }
   for (const r of session.links) {
     expect(
       song.parts.some((p) => p.id === r.partId),
       "Missing mapped part. Reconnect the session.",
     );
-    if (!r.renderId) continue;
-    if (!ids) selected.delete(r.player === "garageband" ? r.partId : r.renderId);
+    if (!r.renderId) {
+      expect(
+        r.player !== "garageband" || !selected.has(r.partId),
+        "Collect a verified GarageBand stem for " + r.partId + " before exporting.",
+      );
+      continue;
+    }
+    if (!ids) {
+      const owns = r.player === (r.renderOwner ?? "garageband");
+      expect(owns || r.player !== "garageband", "Collect the selected GarageBand instrument before exporting.");
+      expect(!owns || selected.has(r.renderId), "Refresh the missing or stale stem for " + r.partId);
+      selected.delete(owns ? r.partId : r.renderId);
+    }
     if (selected.has(r.renderId)) {
       expect(!selected.has(r.partId), "Choose one version of " + r.partId + " to avoid doubling.");
       expect(
-        r.renderVerified && r.renderHash === renderKey(song, r.partId) && song.parts.some((p) => p.id === r.renderId),
+        r.renderVerified &&
+          r.renderHash === renderKey(song, r.partId) &&
+          song.parts.some(
+            (p) => p.id === r.renderId && p.kind === "audio" && (!r.printHash || digest(p) === r.printHash),
+          ),
         "Refresh the unverified or stale stem for " + r.partId,
       );
     }
@@ -213,11 +234,13 @@ export function sessionTools(ctx: SessionContext) {
         one(q.tracks, (r) => r.partId) && one(q.tracks, (r) => r.gbTrack) && one(q.tracks, (r) => r.lmmsTrack),
         "Map each part and native track only once.",
       );
-      const session: Binding = { version: 1, pair: s.pair, links: [] };
+      if (old?.prints?.length) expect(same(old.pair, s.pair), "Disconnect existing prints before changing projects.");
+      const session: Binding = { version: 1, pair: s.pair, links: [], prints: old?.prints };
       for (const r of q.tracks) {
         const { gb, lm, c } = mapping(s, r);
         const p = base.song.parts.find((p) => p.id === r.partId);
         expect(p && (!c || p.kind === "midi"), "Select a compatible song part.");
+        expect(!old?.prints?.some((t) => t.id === p.id), "Disconnect before mapping an unlinked print.");
         expect(!old?.links.some((t) => t.renderId === p.id), "Map the source part instead of its collected stem.");
         const a: Link = {
           ...r,
@@ -253,7 +276,15 @@ export function sessionTools(ctx: SessionContext) {
             previous.gbTrack === gb.track &&
             same(previous.garagebandPatch ?? null, r.garagebandPatch ?? null)
           ) {
-            a.renderVerified = previous.renderVerified;
+            a.renderOwner = previous.renderOwner;
+            a.printHash = previous.printHash;
+            a.mix = previous.mix;
+            a.renderVerified =
+              previous.renderVerified &&
+              (previous.renderOwner !== "lmms" ||
+                (previous.presetHash === a.presetHash &&
+                  previous.trackId === a.trackId &&
+                  same(old!.pair.lmms, q.pair.lmms)));
             a.renderHash = previous.renderHash;
           }
         }
@@ -367,6 +398,59 @@ export function sessionTools(ctx: SessionContext) {
     },
   );
   add(
+    "snoop_session_resync",
+    "Confirm sustained drift, stop safely and re-cue both linked projects at a reviewed bar. Optionally resume.",
+    source.extend({
+      bar: z.int().min(1).max(9999),
+      toleranceMs: z.int().min(0).max(2000).default(100),
+      resume: z.boolean().default(false),
+    }),
+    "write",
+    async (q) => {
+      const { base, session } = await linked(q);
+      const s = await probe(call, session.pair);
+      grid(base.song, s);
+      expect(
+        s.garageband.cycle === false && s.garageband.recording === false && s.garageband.playing && s.lmms.playing,
+        "Use resync during paired playback with cycle and recording off.",
+      );
+      expect(
+        ((q.bar - 1) * s.lmms.ticks_per_bar * base.song.ppq) / 48 < base.song.lengthTicks,
+        "Bar outside the arrangement",
+      );
+      const readings = [];
+      for (let i = 0; i < 3; i++) {
+        if (i) await wait(250);
+        const point = await measure(call, session.pair);
+        expect(
+          point.garageband.playing &&
+            point.lmms.playing &&
+            point.garageband.recording === false &&
+            point.garageband.cycle === false &&
+            point.drift,
+          "Cannot confirm drift or transport state.",
+        );
+        readings.push(point.drift);
+      }
+      const ahead = readings.every((r) => r.minMs > q.toleranceMs);
+      const behind = readings.every((r) => r.maxMs < -q.toleranceMs);
+      if (!ahead && !behind) return { corrected: false, readings };
+      await recheck(base);
+      await stopPair(call, session.pair);
+      const stoppedPair = await probe(call, session.pair);
+      if (q.resume)
+        expect(
+          !stoppedPair.garageband.tracks.some((t) => t.soloed !== false) &&
+            !stoppedPair.lmms.tracks.some((t) => t.solo) &&
+            session.links.every((r) => audible(stoppedPair, r)),
+          "Check routing before resuming. Both projects stopped.",
+        );
+      await recheck(base);
+      const after = await transport(call, stoppedPair, base.song, q.resume ? "play" : "seek", q.bar);
+      return { corrected: true, readings, after };
+    },
+  );
+  add(
     "snoop_session_transport",
     "Cue both apps at a bar, start together with verified routing, or stop both. Timing is best effort.",
     source.extend({ action: z.enum(["play", "seek", "stop"]), bar: z.int().min(1).max(9999).default(1) }),
@@ -428,7 +512,7 @@ export function sessionTools(ctx: SessionContext) {
     }),
     "write",
     async (q) => {
-      const { session, snapshot: s } = await live(q),
+      const { session, snapshot: s, base } = await live(q),
         r = findLink(session, q.partId);
       const { gb, lm, c } = mapped(s, r);
       expect(
@@ -463,7 +547,10 @@ export function sessionTools(ctx: SessionContext) {
             (q.lmmsVolume === undefined || v.lm.volume === q.lmmsVolume),
           "Mixer readback failed.",
         );
-        return v;
+        r.mix = { gbVolume: v.gb.volume, gbPan: v.gb.pan, lmmsVolume: v.lm.volume, lmmsPan: v.lm.panning };
+        if (r.renderId) r.renderVerified = false;
+        const revision = await commit(base.song, base, "Verify mixer for " + r.partId, [linkFile(session)]);
+        return { ...v, ...(revision as object) };
       } catch (e) {
         throw Error("Routing outcome uncertain. Check mute and levels in both apps. " + String(e));
       }
@@ -490,8 +577,8 @@ export function sessionTools(ctx: SessionContext) {
       } else {
         expect(r.garagebandPatch, "Link an exact GarageBand Library path.");
         result = await call("gb_set_sound", { track: r.gbTrack, path: r.garagebandPatch });
-        r.renderVerified = false;
       }
+      if (r.renderId) r.renderVerified = false;
       const end = await probe(call, session.pair);
       const changed = mapping(end, r);
       expect(changed.lm.track_id === r.trackId && changed.gb.track === r.gbTrack, "Instrument track readback failed.");

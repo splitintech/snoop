@@ -868,6 +868,31 @@ async function renderDoc(doc, { loop = true, prepared = false } = {}) {
       setAnchor(copy, Math.ceil(lengthBars));
     }
   }
+  // Plain Snoop imports can race the sample-track reset at tick zero in
+  // LMMS 1.3 alpha. Give the native engine one empty bar before ANY track
+  // starts. The mix and every solo use the same schedule, even for muted WAVs.
+  // Do not retime arbitrary projects with automation, effects or looping tails.
+  let leadFrames = 0;
+  const grid = songInfo(copy);
+  const lanes = tracks(copy);
+  const samples = lanes.filter(t => !isAnchor(t)).flatMap(t => children(t, 'sampletco'));
+  if (loop && grid.staticTempo && Number.isInteger(grid.ticksPerBar) &&
+      samples.some(c => Number(c.getAttribute('pos')) === 0) &&
+      samples.every(c => /^snoop-[a-f0-9-]{36}-[0-9]+\.wav$/i.test(path.basename(c.getAttribute('src') || ''))) &&
+      lanes.every(t => ['0', '2'].includes(t.getAttribute('type'))) &&
+      !copy.getElementsByTagName('effect').length && !copy.getElementsByTagName('automationpattern').length) {
+    // LMMS starts a tick on the first whole frame at or after its boundary.
+    leadFrames = Math.ceil(Math.fround(60000 / grid.bpm) * grid.ticksPerBar);
+    copy = parse(xml.serializeToString(copy));
+    for (const t of tracks(copy)) {
+      if (isAnchor(t)) continue;
+      for (const tag of ['pattern', 'sampletco']) for (const c of children(t, tag))
+        c.setAttribute('pos', String(Number(c.getAttribute('pos')) + grid.ticksPerBar));
+    }
+    // Keep a buffer beyond the intended end so a partial native period
+    // never discards the tail. renderMix and render_stems fit the original grid.
+    setAnchor(copy, Math.ceil(grid.lengthBars) + 2);
+  }
   const seconds = renderLimit ?? Math.min(3600, Math.max(180, Math.round(songInfo(doc).lengthSeconds * 10 + 120)));
   const temp = await mkdtemp(path.join(root, '.render-'));
   try {
@@ -884,7 +909,14 @@ async function renderDoc(doc, { loop = true, prepared = false } = {}) {
       if (error.killed && timeout === remaining) throw new Error('Recipe time budget exceeded');
       throw new Error(error.message);
     }
-    return await readFile(rendered);
+    const bytes = await readFile(rendered);
+    if (!leadFrames) return bytes;
+    const raw = dsp.decodeWav(bytes);
+    const end = leadFrames + Math.round(grid.lengthSeconds * raw.sampleRate);
+    if (raw.sampleRate !== 48000 || raw.frames < end) throw new Error('Incomplete native render after pre-roll');
+    if (raw.channels.some(ch => ch.subarray(0, leadFrames).some(x => x !== 0)))
+      throw new Error('Unexpected audio in native pre-roll');
+    return dsp.encodeWav(dsp.slice(raw, leadFrames, end));
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -1582,11 +1614,12 @@ tool('inspect_arrangement', 'Read tempo, metre, song length, master volume, mixe
       const number = key => instrument?.hasAttribute(key) ? Number(instrument.getAttribute(key)) : children(instrument, key).length ? 'automated' : undefined;
       return {
         name: t.getAttribute('name'), type: Number(t.getAttribute('type')),
+        muted: t.getAttribute('muted') === '1', solo: t.getAttribute('solo') === '1',
         ...(trackRole(t) ? { role: trackRole(t) } : {}),
         ...(isAnchor(t) ? { role: 'length pin' } : {}),
         instrument: instrument ? children(instrument, 'instrument')[0]?.getAttribute('name') ?? null : null,
         mixerChannel: instrument ? Number(instrument.getAttribute('fxch')) : null,
-        ...(instrument ? { volume: number('vol'), pan: number('pan'), muted: t.getAttribute('muted') === '1', solo: t.getAttribute('solo') === '1',
+        ...(instrument ? { volume: number('vol'), pan: number('pan'),
           effects: children(children(instrument, 'fxchain')[0], 'effect').length } : {}),
         clips: ['pattern', 'automationpattern', 'sampletco', 'bbtco'].flatMap(tag =>
           children(t, tag).map(clip => ({

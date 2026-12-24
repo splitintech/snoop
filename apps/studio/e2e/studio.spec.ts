@@ -313,6 +313,15 @@ test("shared session inspects only on request and binds both tracks after review
  await expect(page.getByText("North shore · Revision 1")).toBeVisible();
  await click(page,"Sessions");
  await expect(page.getByText("Offline",{exact:true})).toBeVisible();
+ await click(page,"Review master tracks");
+ await expect(page.getByLabel("Peak ceiling (dBTP)")).toHaveValue("-1");
+ await click(page,"Request master");
+ await expect(page.getByRole("dialog")).toContainText("snoop_master");
+ await click(page,"Reject");
+ expect(studio.calls).not.toContain("lmms_master_audio");
+ await click(page,"Review move");
+ await expect(page.getByRole("dialog")).toContainText("deltaTicks");
+ await click(page,"Reject");
  expect(studio.calls).not.toContain("gb_transport");
  await click(page,"Inspect open projects");
  await expect(page.getByLabel("GarageBand track")).toHaveValue("1");

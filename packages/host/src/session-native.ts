@@ -87,9 +87,27 @@ const link = route.extend({
   renderId: Slug.optional(),
   renderVerified: z.boolean().optional(),
   renderHash: Sha256.optional(),
+  printHash: Sha256.optional(),
+  renderOwner: z.enum(["garageband", "lmms"]).optional(),
+  mix: z
+    .strictObject({
+      gbVolume: z.number(),
+      gbPan: z.number(),
+      lmmsVolume: z.number().optional(),
+      lmmsPan: z.number().optional(),
+    })
+    .optional(),
   presetHash: Sha256.optional(),
 });
-export const binding = z.strictObject({ version: z.literal(1), pair: identity, links: z.array(link).min(1).max(128) });
+export const binding = z.strictObject({
+  version: z.literal(1),
+  pair: identity,
+  links: z.array(link).min(1).max(128),
+  prints: z
+    .array(z.strictObject({ id: Slug, app: z.enum(["garageband", "lmms"]), hash: Sha256 }))
+    .max(256)
+    .optional(),
+});
 export type Binding = z.infer<typeof binding>;
 export type Link = Binding["links"][number];
 export const linkPath = "session/link.json";

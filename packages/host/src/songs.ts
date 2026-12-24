@@ -1,3 +1,5 @@
+import { clearPrints, timelineTools } from "./timeline.js";
+import { finalMaster, masterInput, masterPlan } from "./master.js";
 import { sessionTools, linkFile, playbackParts, readLink, renderKey } from "./sessions.js";
 import { linkPath, expect, same, verifyGarage } from "./session-native.js";
 import { join } from "node:path";
@@ -9,6 +11,9 @@ import { z } from "zod";
 import { digest, type Vault } from "@splitin/spiderman-core";
 import { midiToSong, songToMidi } from "@snoop/midi";
 import {
+  decodeAudio,
+  RATE,
+  wave,
   SongSchema,
   Slug,
   Sha256,
@@ -55,7 +60,7 @@ const collection = z.object({
   restored: z.literal(true),
   manifest: z.string(),
   stems: z
-    .array(z.object({ name: z.string(), file: z.string(), track: z.number() }))
+    .array(z.object({ name: z.string(), file: z.string(), track: z.number(), originallyMuted: z.boolean().optional() }))
     .min(1)
     .max(128),
 });
@@ -175,7 +180,16 @@ export function songTools(
     await inspect(song.id, result.revision);
     return result;
   }
-  sessionTools({ add, roots, call, commit, recheck, current: async (id, n) => (await current(id, n))! });
+  const context = {
+    add,
+    roots,
+    call,
+    commit,
+    recheck,
+    current: async (id: string, n: number) => (await current(id, n))!,
+  };
+  sessionTools(context);
+  timelineTools(context);
   add(
     "snoop_capabilities",
     "List host capabilities, tool counts and approval rules.",
@@ -191,6 +205,7 @@ export function songTools(
       approvals: "Only the owner can approve writes and destructive actions. Inspect unknown outcomes before retrying.",
       workflow: ["snoop_plan", "snoop_apply_to_copy", "snoop_status", "snoop_export"],
       formats: ["midi", "mix", "stems"],
+      mastering: ["snoop_master_review", "snoop_master"],
       contentRetentionHours: 24,
     }),
   );
@@ -244,6 +259,28 @@ export function songTools(
     "read",
     (q) => status(q.id),
   );
+  add(
+    "snoop_master_review",
+    "Verify an immutable song and list exactly which parts will reach the final master.",
+    source,
+    "read",
+    async (q) => {
+      const base = (await current(q.songId, q.revision))!;
+      return masterPlan(base, await readLink(base));
+    },
+  );
+  add(
+    "snoop_master",
+    "Render a reviewed song to verified stems and master its mix. Save the WAV, hashes, settings, loudness and measured true peak.",
+    masterInput,
+    "write",
+    async (q) => {
+      const base = (await current(q.songId, q.revision))!;
+      return finalMaster(roots, call, base, await readLink(base), q, () => recheck(base));
+    },
+    true,
+    "songId",
+  );
   for (const target of ["garageband", "lmms", "mpc", "export"] as const) {
     const input = target === "export" ? selection.extend({ format: z.enum(["midi", "mix", "stems"]) }) : selection;
     const description = {
@@ -274,6 +311,10 @@ export function songTools(
     "Export the expected open project's mix and solo tracks. Append aligned committed audio and a reconstruction report to a new revision.",
     source.extend({
       expected: z.strictObject({ name: z.string().min(1), path: z.string().nullable() }),
+      unlinked: z
+        .array(z.strictObject({ track: z.int().positive(), name: z.string(), include: z.boolean() }))
+        .max(128)
+        .default([]),
     }),
     "write",
     async (q) => {
@@ -287,28 +328,49 @@ export function songTools(
       const result = collection.parse(await call("gb_export_stems", { expected: q.expected, title: song.id }));
       const mix = await contained(roots.garageband, result.mix);
       const paths = await Promise.all(result.stems.map((s) => contained(roots.garageband, s.file)));
-      const check = await checkStems(mix, paths);
+      expect(new Set(result.stems.map((t) => t.track)).size === result.stems.length, "Duplicate stem track.");
+      const check = await checkStems(
+        mix,
+        paths.filter((_, i) => !result.stems[i]!.originallyMuted),
+      );
       if (!check.aligned) throw new Error("Stem lengths differ. Inspect the export.");
       const files: RevisionFile[] = [
         { path: "source/garageband.json", data: await checkedBytes(roots.garageband, result.manifest) },
         { path: "source/mix.wav", data: await checkedBytes(roots.garageband, mix) },
-        { path: "source/check.json", data: JSON.stringify({ check, expected: q.expected }) },
+        { path: "source/check.json", data: JSON.stringify({ check, expected: q.expected, unlinked: q.unlinked }) },
       ];
       if (session) {
         await verifyGarage(call, session.pair);
+        const extra = result.stems.filter(
+          (t) => !t.originallyMuted && !session.links.some((l) => l.gbTrack === t.track),
+        );
+        expect(
+          q.unlinked.length === extra.length &&
+            extra.every((t) => q.unlinked.some((u) => u.track === t.track && u.name === t.name)),
+          "Review each unlinked audible GarageBand track by name and track number before collecting.",
+        );
+        clearPrints(song, session, "garageband");
         for (const link of session.links) {
           expect(
-            result.stems.filter((t) => t.track === link.gbTrack && t.name === link.gbName).length === 1,
+            result.stems.filter(
+              (t) =>
+                t.track === link.gbTrack &&
+                t.name === link.gbName &&
+                (link.player !== "garageband" || !t.originallyMuted),
+            ).length === 1,
             "GarageBand track changed during stem collection.",
           );
-          if (link.renderId) song.parts = song.parts.filter((p) => p.id !== link.renderId);
+          if (link.player === "garageband" && link.renderId)
+            song.parts = song.parts.filter((p) => p.id !== link.renderId);
         }
       }
       for (const [i, stem] of result.stems.entries()) {
         const route = session?.links.find((r) => r.gbTrack === stem.track);
-        if (session && !route) continue;
+        if (stem.originallyMuted || (route && route.player !== "garageband")) continue;
+        if (session && !route && !q.unlinked.some((u) => u.track === stem.track && u.include)) continue;
         const id = "gb-" + (base.revision + 1) + "-" + (i + 1);
         if (route) {
+          route.renderOwner = "garageband";
           route.renderId = id;
           route.renderVerified = check.verified;
           route.renderHash = renderKey(song, route.partId);
@@ -325,6 +387,11 @@ export function songTools(
           sha256: hash(data),
           source: "GarageBand track " + stem.track,
         });
+        if (route) route.printHash = digest(song.parts.at(-1)!);
+        if (session && !route) {
+          expect(check.verified, "Unlinked tracks need verified reconstruction.");
+          (session.prints ??= []).push({ id, app: "garageband", hash: renderKey(song, id) });
+        }
       }
       if (session) files.push(linkFile(session));
       song.lengthTicks = Math.max(song.lengthTicks, Math.ceil(secondsToTicks(song, check.frames / 48000)));
@@ -370,6 +437,12 @@ export function songTools(
             song.lengthTicks = Math.max(song.lengthTicks, tick + duration);
             return { ...note, tick, duration };
           });
+          if (p.expression)
+            p.expression = p.expression.map((event) => {
+              const tick = convert(event.tick);
+              song.lengthTicks = Math.max(song.lengthTicks, tick);
+              return { ...event, tick };
+            });
           song.parts.push({ ...p, id: "take-" + (base.revision + 1) + "-" + ++n, notes });
         }
       if (!n) throw new Error("No playable notes. Original take retained.");
@@ -424,27 +497,31 @@ export function songTools(
   );
   add(
     "snoop_music_to_garageband",
-    "Place one stereo revision part on two mono tracks of a new GarageBand copy. Requires an empty, matching 4/4 donor saved by the owner.",
+    "Place up to 64 stereo parts on consecutive mono track pairs of a new GarageBand copy. Requires an empty, matching 4/4 donor saved by the owner.",
     source.extend({
       partId: Slug,
       donor: z.string().regex(/^donors\/[a-z0-9][a-z0-9 _-]{0,79}\.band$/i),
       track: z.int().min(1).max(254),
+      additionalParts: z.array(Slug).max(63).default([]),
     }),
     "write",
     async (q) => {
       const base = (await current(q.songId, q.revision))!,
         s = base.song;
-      const part = s.parts.find((p) => p.id === q.partId);
-      if (
-        !part ||
-        part.kind !== "audio" ||
-        s.tempos.length !== 1 ||
-        s.meters.length !== 1 ||
-        s.meters[0]!.numerator !== 4 ||
-        s.meters[0]!.denominator !== 4 ||
-        part.startTick % (s.ppq * 4)
-      )
-        throw Error("Select a bar-aligned 4/4 audio part with constant tempo");
+      const ids = [q.partId, ...q.additionalParts];
+      expect(
+        new Set(ids).size === ids.length && q.track + 2 * ids.length - 1 <= 255,
+        "Choose unique audio lanes and leave a stereo track pair for each.",
+      );
+      expect(
+        s.tempos.length === 1 &&
+          s.meters.length === 1 &&
+          s.meters[0]!.numerator === 4 &&
+          s.meters[0]!.denominator === 4,
+        "Choose a constant-tempo 4/4 revision for this donor.",
+      );
+      const state = await readLink(base);
+      if (state) playbackParts(s, state, ids);
       const info = z.object({
         tempo: z.number(),
         audio: z.array(
@@ -454,33 +531,49 @@ export function songTools(
       const donor = info.parse(await call("gb_inspect_band_file", { path: q.donor }));
       if (donor.tempo !== s.tempos[0]!.bpm || donor.audio.length)
         throw Error("Choose an empty donor with matching tempo");
-      const data = await checkedBytes(base.dir, part.file, part.sha256);
-      const bar = part.startTick / (4 * s.ppq) + 1,
-        name = "take-" + randomUUID(),
-        track = q.track;
+      const name = "take-" + randomUUID();
       const folder = join(roots.garageband, "stems");
       await mkdir(folder, { recursive: true });
       await noLink(folder);
-      const wav = "stems/" + name + ".wav";
-      await writeFile(join(roots.garageband, wav), data, { flag: "wx", mode: 0o600 });
-      const filename = name + ".band",
-        args = { donor: q.donor, filename, audio: [{ wav, bar, track, pair: track + 1 }] };
+      const placements = [];
+      for (const [i, id] of ids.entries()) {
+        const part = s.parts.find((p) => p.id === id);
+        expect(part?.kind === "audio", "Only committed WAV parts can be placed.");
+        const clip = await decodeAudio(await contained(base.dir, part.file));
+        const bar = Math.floor(part.startTick / (s.ppq * 4)) + 1;
+        const lead = Math.round(RATE * (tickToSeconds(s, part.startTick) - tickToSeconds(s, (bar - 1) * s.ppq * 4)));
+        const data = wave(clip.pcm, lead + clip.frames, lead);
+        const wav = "stems/" + name + "-" + i + ".wav";
+        const track = q.track + 2 * i;
+        await writeFile(join(roots.garageband, wav), data, { flag: "wx", mode: 0o600 });
+        placements.push({ id, wav, bar, track, pair: track + 1, lead, sha256: hash(data) });
+      }
+      const filename = name + ".band";
+      const args = {
+        donor: q.donor,
+        filename,
+        audio: placements.map(({ wav, bar, track, pair }) => ({ wav, bar, track, pair })),
+      };
       await call("gb_build_band_file", { ...args, dry_run: true });
       await recheck(base);
-      await checkedBytes(roots.garageband, wav, part.sha256);
+      for (const p of placements) await checkedBytes(roots.garageband, p.wav, p.sha256);
       await call("gb_build_band_file", { ...args, dry_run: false });
       const path = "bands/" + filename,
         result = info.parse(await call("gb_inspect_band_file", { path }));
       if (
         result.tempo !== donor.tempo ||
-        result.audio.length !== 2 ||
-        ![track, track + 1].every((t) =>
-          result.audio.some((p) => p.track === t && p.bar === bar && p.beat === 1 && p.file && p.seconds > 0),
+        result.audio.length !== 2 * placements.length ||
+        placements.some(
+          ({ track, bar, pair }) =>
+            ![track, pair].every((t) =>
+              result.audio.some((p) => p.track === t && p.bar === bar && p.beat === 1 && p.file && p.seconds > 0),
+            ),
         )
       )
         throw Error("GarageBand placement readback failed. Inspect the new copy.");
+      for (const p of placements) await checkedBytes(roots.garageband, p.wav, p.sha256);
       await recheck(base);
-      return { path, placement: result.audio, verified: true };
+      return { path, placement: result.audio, sources: placements, verified: true };
     },
     true,
   );

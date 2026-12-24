@@ -40,6 +40,12 @@ export const InstrumentSchema = z.object({
   mpc: z.string().min(1).optional(),
 });
 
+export const ExpressionSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("cc"), tick: Tick, controller: z.int().min(0).max(127), value: z.int().min(0).max(127) }),
+  z.strictObject({ type: z.literal("bend"), tick: Tick, value: z.int().min(-8192).max(8191) }),
+]);
+export type Expression = z.infer<typeof ExpressionSchema>;
+
 export const MidiPartSchema = z.object({
   id: Slug,
   name: z.string().min(1).max(100),
@@ -47,6 +53,7 @@ export const MidiPartSchema = z.object({
   channel: z.number().int().min(0).max(15),
   instrument: InstrumentSchema.default({}),
   notes: z.array(NoteSchema),
+  expression: z.array(ExpressionSchema).max(200000).optional(),
 });
 
 export const AudioPartSchema = z.object({
@@ -96,6 +103,10 @@ export const SongSchema = z
       if (ids.has(part.id)) ctx.addIssue({ code: "custom", path: ["parts", i, "id"], message: `part id "${part.id}" is used twice` });
       ids.add(part.id);
       if (part.kind === "midi") {
+        part.expression?.forEach((event, j) => {
+          if (event.tick > song.lengthTicks)
+            ctx.addIssue({ code: "custom", path: ["parts", i, "expression", j], message: "event after lengthTicks" });
+        });
         part.notes.forEach((note, j) => {
           if (note.tick + note.duration > song.lengthTicks) {
             ctx.addIssue({ code: "custom", path: ["parts", i, "notes", j], message: "note ends after lengthTicks" });

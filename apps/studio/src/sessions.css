@@ -1,3 +1,4 @@
+.master-result { display:grid; gap:8px; overflow-wrap:anywhere; }
 .session .heading {
   flex-wrap: wrap;
 }

@@ -121,13 +121,28 @@ export async function createHost(options: Options = {}) {
             if (!args.dispatch || !result.actions.length) return result;
             if (result.truncated) throw new Error("Truncated capture. No action sent.");
             const { action } = result.actions[0]!;
-            if (!["play", "continue", "stop", "rewind", "panic"].includes(action))
+            if (!["play", "continue", "stop", "rewind", "record", "panic"].includes(action))
               throw new Error("Invalid transport action.");
             if (action !== "panic" && byName.has("gb_midi_controller_status")) {
               const controller = (await call("gb_midi_controller_status", { openSettings: false })) as {
                 mpkMiniIV: boolean | null;
               };
-              if (controller.mpkMiniIV === true) return { ...result, dispatch: "native-controller", proposal: null };
+              if (controller.mpkMiniIV !== false)
+                return {
+                  ...result,
+                  dispatch: controller.mpkMiniIV === true ? "native-controller" : "check-native-assignment",
+                  proposal: null,
+                };
+            }
+            if (args.paired && action !== "panic" && action !== "record") {
+              const paired = args.paired as { songId: string; revision: number; bar: number };
+              const proposal = await dispatcher.submit("snoop_session_transport", {
+                songId: paired.songId,
+                revision: paired.revision,
+                bar: action === "rewind" ? 1 : paired.bar,
+                action: action === "rewind" ? "seek" : action === "continue" ? "play" : action,
+              });
+              return { ...result, proposal, dispatch: "review-pair" };
             }
             const proposal =
               action === "panic"

@@ -58,7 +58,7 @@ export type Song = {
   ppq: number;
   lengthTicks: number;
   keys?: { tick: number; tonic: string; mode: string }[];
-  meters: { numerator: number; denominator: number }[];
+  meters: { tick?: number; numerator: number; denominator: number }[];
 };
 export type Revision = { song: Song; revision: number; manifest: Args };
 export type Permissions = { accessibility: boolean; screenCapture: boolean; garageBand: string; systemEvents: string };

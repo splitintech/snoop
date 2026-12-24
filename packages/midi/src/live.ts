@@ -7,7 +7,7 @@ export interface MidiBackend {
   outputs(): string[];
   openOutput(name: string): RawOutput;
   openVirtualOutput(name: string): RawOutput;
-  openInput(name: string, onMessage: (bytes: number[]) => void, options?: { timing?: boolean }): RawInput;
+  openInput(name: string, onMessage: (bytes: number[]) => void, options?: { timing?: boolean; mmc?: boolean }): RawInput;
   openVirtualInput(name: string, onMessage: (bytes: number[]) => void): RawInput;
 }
 export interface RawOutput {
@@ -16,6 +16,13 @@ export interface RawOutput {
 }
 export interface RawInput {
   close(): void;
+}
+
+// Accept only the no-payload MMC transport messages. Never relay vendor dumps.
+export function transportMmc(bytes: number[]) {
+  return bytes.length === 6 && bytes[0] === 0xf0 && bytes[1] === 0x7f &&
+    bytes[2]! >= 0 && bytes[2]! < 128 && bytes[3] === 0x06 &&
+    [1, 2, 3, 4, 5, 6, 7, 9].includes(bytes[4]!) && bytes[5] === 0xf7;
 }
 
 let native: MidiBackend | undefined;
@@ -40,9 +47,17 @@ export function coreMidi(): MidiBackend {
     },
     openInput(name, onMessage, options) {
       const input = new lib.Input();
-      input.ignoreTypes(true, !options?.timing, true);
-      input.on("message", (_delta, message) => onMessage(message));
-      input.openPortByName(name);
+      input.ignoreTypes(!options?.mmc, !options?.timing, true);
+      input.on("message", (_delta, message) => {
+        if (message[0] === 0xf0 && (!options?.mmc || !transportMmc(message))) return;
+        onMessage(message);
+      });
+      try {
+        input.openPortByName(name);
+      } catch (error) {
+        input.destroy();
+        throw error;
+      }
       return { close: () => input.destroy() };
     },
     openVirtualInput(name, onMessage) {
@@ -163,6 +178,11 @@ export function scheduleSong(song: Song, partIds?: string[]): TimedMessage[] {
   const out: (TimedMessage & { order: number })[] = [];
   for (const part of song.parts) {
     if (part.kind !== "midi" || (partIds && !partIds.includes(part.id))) continue;
+    for (const event of part.expression ?? []) {
+      const bytes = event.type === "cc" ? [0xb0 | part.channel, event.controller, event.value]
+        : [0xe0 | part.channel, (event.value + 8192) & 127, (event.value + 8192) >> 7];
+      out.push({ seconds: tickToSeconds(song, event.tick), bytes, order: -1 });
+    }
     for (const note of (part as MidiPart).notes) {
       out.push({ seconds: tickToSeconds(song, note.tick), bytes: [0x90 | part.channel, note.pitch, note.velocity], order: 1 });
       out.push({ seconds: tickToSeconds(song, note.tick + note.duration), bytes: [0x80 | part.channel, note.pitch, 0], order: 0 });

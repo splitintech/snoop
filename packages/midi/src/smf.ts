@@ -1,6 +1,6 @@
 import tonejs from "@tonejs/midi";
 import { writeMidi, type MidiEvent } from "midi-file";
-import { parseSong, SONG_SCHEMA, type Key, type MidiPart, type Note, type Song } from "@snoop/song";
+import { parseSong, SONG_SCHEMA, type Key, type Expression, type MidiPart, type Note, type Song } from "@snoop/song";
 
 const { Midi } = tonejs;
 
@@ -66,6 +66,12 @@ export function songToMidi(song: Song, partIds?: string[], extras: {
     if (part.instrument.gmProgram !== undefined) {
       placed.push({ tick: 0, order: 1, event: { type: "programChange", channel: part.channel, programNumber: part.instrument.gmProgram } as never });
     }
+    for (const event of part.expression ?? []) {
+      const data = event.type === "cc" ?
+        { type: "controller", channel: part.channel, controllerType: event.controller, value: event.value } :
+        { type: "pitchBend", channel: part.channel, value: event.value };
+      placed.push({ tick: event.tick, order: 1, event: data as Placed["event"] });
+    }
     for (const { tick, controller, value } of extras.controls?.[part.id] ?? []) {
       if (![controller, value].every(n => Number.isInteger(n) && n >= 0 && n < 128) ||
           !Number.isSafeInteger(tick) || tick < 0 || tick > song.lengthTicks) throw new RangeError("Invalid MIDI controller event");
@@ -98,7 +104,7 @@ export interface ImportOptions {
 
 /**
  * Reads a Standard MIDI File into a Snoop song: notes, tempo map, meters, keys, track names,
- * channels and programs. Controllers, pitch bend and sysex are not kept. A file without a
+ * channels and programs. Channel controls and pitch bend are retained. Device-specific SysEx stays in the original. A file without a
  * tempo gets 120 BPM and without a meter gets 4/4, as the MIDI standard assumes.
  */
 export function midiToSong(bytes: Uint8Array, options: ImportOptions): Song {
@@ -134,12 +140,22 @@ export function midiToSong(bytes: Uint8Array, options: ImportOptions): Song {
       velocity: Math.min(127, Math.max(1, Math.round(n.velocity * 127))),
     }));
     for (const n of notes) end = Math.max(end, n.tick + n.duration);
+    const expression: Expression[] = [];
+    for (let controller = 0; controller < 128; controller++) {
+      for (const event of track.controlChanges[controller] ?? [])
+        expression.push({ type: "cc", tick: event.ticks, controller, value: Math.round(event.value * 127) });
+    }
+    for (const event of track.pitchBends)
+      expression.push({ type: "bend", tick: event.ticks, value: Math.round(event.value * 8192) });
+    expression.sort((a, b) => a.tick - b.tick);
+    end = Math.max(end, expression.at(-1)?.tick ?? 0);
     const drums = track.channel === 9;
     parts.push({
       id: slugify(track.name, `track-${i + 1}`, taken),
       name: track.name || `Track ${i + 1}`,
       kind: "midi",
       channel: track.channel,
+      ...(expression.length ? { expression } : {}),
       instrument: drums ? { drums: true, gmProgram: track.instrument.number } : { gmProgram: track.instrument.number },
       notes,
     });

@@ -177,6 +177,10 @@ test("session routing, readback, partial start recovery and drift", async (t) =>
   assert.equal((await run("watch")).readings[0].drift.direction, "within-resolution");
   lm.position += 192;
   assert.equal((await run("watch")).readings[0].drift.direction, "lmms-ahead");
+  assert.equal((await run("resync",{bar:2,resume:true})).corrected,true);
+  assert.equal(lm.position,192);
+  assert.equal((await run("resync",{bar:1})).corrected,false);
+  assert.equal(lm.playing,true);
   await run("transport", { action: "stop" });
   state.fail = true;
   assert.match((await raw("transport", { action: "play", bar: 3 })).message, /uncertain/);

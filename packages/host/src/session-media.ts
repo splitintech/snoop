@@ -6,6 +6,7 @@ import { z } from "zod";
 import { parseProjectData, midiRegions } from "@snoop/garageband-mcp";
 import { midiToSong } from "@snoop/midi";
 import {
+  barBeatToTick,
   decodeAudio,
   RATE,
   wave,
@@ -79,6 +80,31 @@ export function mediaTools({ roots, add, call, current, commit }: SessionContext
     async (q) => {
       await current(q.songId, q.revision);
       const m = await media(roots, q.file);
+      if (m.kind === "project") {
+        const view = z
+          .object({
+            tempo: z.number(),
+            meter: z.array(z.number()),
+            tracks: z.array(
+              z.object({
+                type: z.number(),
+                name: z.string(),
+                muted: z.boolean(),
+                solo: z.boolean(),
+                role: z.string().optional(),
+              }),
+            ),
+          })
+          .parse(await call("lmms_inspect_arrangement", { project: q.file }));
+        await checkedBytes(roots.lmms, q.file, m.sha256);
+        return {
+          kind: m.kind,
+          sha256: m.sha256,
+          tempo: view.tempo,
+          meter: view.meter,
+          audible: view.tracks.filter((t) => t.type !== 5 && t.role !== "length pin" && !t.muted).map((t) => t.name),
+        };
+      }
       return {
         kind: m.kind,
         sha256: m.sha256,
@@ -87,7 +113,9 @@ export function mediaTools({ roots, add, call, current, commit }: SessionContext
               ppq: m.ppq,
               tracks: m.parts.map(({ name, notes, channel }, index) => ({ index, name, count: notes.length, channel })),
               timing: m.band ? "region-relative" : "file-relative",
-              warning: "Notes only. Keep the source for controllers and expression.",
+              warning: m.band
+                ? "Saved region notes only. Keep the source for controllers and expression."
+                : "MIDI includes controller events and pitch bend on note tracks.",
             }
           : m.kind === "audio"
             ? { seconds: m.seconds }
@@ -126,9 +154,7 @@ export function mediaTools({ roots, add, call, current, commit }: SessionContext
       const m = await media(roots, q.file);
       expect(m.sha256 === q.sha256, "Return file changed. Review again.");
       expect(m.kind !== "project", "Extract and review the MIDI tracks first.");
-      expect(q.startBar === 1 || song.meters.length === 1, "Use a constant meter to place a bar offset.");
-      const meter = song.meters[0]!;
-      const start = Math.round(((q.startBar - 1) * song.ppq * 4 * meter.numerator) / meter.denominator);
+      const start = barBeatToTick(song, q.startBar);
       const id = q.replacePart ?? "return-" + (b.revision + 1);
       const files: RevisionFile[] = [{ path: "source/return.json", data: JSON.stringify(q) }];
       if (m.kind === "audio") {
@@ -159,11 +185,17 @@ export function mediaTools({ roots, add, call, current, commit }: SessionContext
           song.lengthTicks = Math.max(song.lengthTicks, tick + duration);
           return { ...n, tick, duration };
         });
+        const expression = p.expression?.map((event) => {
+          const tick = start + scale(event.tick);
+          song.lengthTicks = Math.max(song.lengthTicks, tick);
+          return { ...event, tick };
+        });
         if (q.replacePart) {
           const target = song.parts.find((t) => t.id === id);
           expect(target?.kind === "midi", "Choose a MIDI part to replace.");
           target.notes = notes;
-        } else song.parts.push({ ...p, id, notes });
+          if (!m.band) target.expression = expression;
+        } else song.parts.push({ ...p, id, notes, expression });
       }
       return commit(song, b, "Import " + q.file, files);
     },

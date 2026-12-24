@@ -3,6 +3,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Link2, Play, RefreshCw, Square, Timer
 import { read, reference, type Revision, type Args, type Part, type Action } from "./api";
 import { ErrorLine } from "./Elements";
 import { useWork, type Props } from "./Workspaces";
+import { Arrangement, ExtraTracks, Finish } from "./SessionFinish";
 import "./sessions.css";
 
 type Route = {
@@ -45,6 +46,7 @@ type Preview = {
   sha256: string;
   tracks?: { index: number; name: string; count: number }[];
   seconds?: number;
+  audible?: string[];
   warning?: string;
   timing?: string;
 };
@@ -256,10 +258,17 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
                   <Timer />
                   Check drift
                 </button>
+                <button
+                  disabled={busy}
+                  onClick={() => void send("session_resync", { bar, resume: false, toleranceMs: 100 })}
+                >
+                  Re-cue if drifting
+                </button>
               </div>
               <small>
-                Starts are approximate. Leave cycle and solo off. Review the unlinked tracks in both apps and use native
-                Stop for immediate control.
+                Re-cue stops both at the chosen bar only after three readings confirm drift beyond 100 ms. Starts are
+                approximate. Leave cycle and solo off. Review the unlinked tracks in both apps and use native Stop for
+                immediate control.
               </small>
               {samples.map((x, i) => (
                 <small key={i}>
@@ -273,6 +282,10 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
           )}
         </div>
       )}
+      <div className="labgrid">
+        <Arrangement revision={r} part={part} send={send} busy={busy} />
+        <Finish revision={r} send={send} busy={busy} perform={perform} last={last} />
+      </div>
       <div className="labgrid">
         <div className="module">
           <h2>{part?.name ?? "Track links"}</h2>
@@ -481,13 +494,26 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
             Create LMMS copy
           </button>
           {active && (
-            <button
-              disabled={busy}
-              onClick={() => void send("collect_from_garageband", { expected: s!.pair.garageband })}
-            >
-              Refresh GarageBand stems
-            </button>
+            <ExtraTracks
+              title="Refresh GarageBand stems"
+              busy={busy}
+              tracks={s!.garageband.tracks
+                .filter((t) => !t.muted && !bound?.links.some((l) => l.gbTrack === t.track))
+                .map(({ track, name }) => ({ track, name }))}
+              onCollect={(unlinked) => void send("collect_from_garageband", { expected: s!.pair.garageband, unlinked })}
+            />
           )}
+          {preview?.kind === "project" && bound && preview.audible && (
+            <ExtraTracks
+              title="Collect saved LMMS stems"
+              busy={busy}
+              tracks={preview.audible
+                .filter((name) => !bound.links.some((l) => l.lmmsName === name))
+                .map((name) => ({ name }))}
+              onCollect={(unlinked) => void send("session_collect_lmms", { file, sha256: preview.sha256, unlinked })}
+            />
+          )}
+
           {part?.kind === "audio" && (
             <details>
               <summary>Place audio in a GarageBand copy</summary>
@@ -497,12 +523,16 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
                   const f = new FormData(e.currentTarget);
                   void send("music_to_garageband", {
                     partId: part.id,
+                    additionalParts: f.getAll("also"),
                     donor: "donors/" + f.get("donor"),
                     track: Number(f.get("track")),
                   });
                 }}
               >
-                <small>Choose an empty matching 4/4 donor with two mono tracks. The audio must start on a bar.</small>
+                <small>
+                  Use an empty 4/4 donor with the same tempo and two consecutive mono tracks per stereo part. In-bar
+                  offsets are kept.
+                </small>
                 <label>
                   Donor name
                   <input required name="donor" placeholder="Blank.band" />
@@ -511,6 +541,13 @@ function Session(props: Props & { revision: Revision; last?: Action }) {
                   First mono track
                   <input required min={1} max={254} name="track" type="number" defaultValue={1} />
                 </label>
+                {song.parts
+                  .filter((p) => p.kind === "audio" && p.id !== part.id)
+                  .map((p) => (
+                    <label key={p.id}>
+                      <input type="checkbox" name="also" value={p.id} /> Also place {p.name}
+                    </label>
+                  ))}
                 <button disabled={busy}>Create GarageBand copy</button>
               </form>
             </details>
