@@ -6,7 +6,7 @@ Snoop is a music studio for macOS with an MIT-licensed core and an optional [GPL
 
 **Engineering preview.** The [local host and unified MCP server](docs/host.md) now run alongside the three standalone servers. The [model adapters, terminal chat and slash commands](docs/models.md) are available locally. The [desktop app](#desktop-app) builds locally for Apple silicon. Live GarageBand, MPK mini IV and MPC Beats qualification remains open.
 
-[Build status](#verification-and-release-status) · [Tools](#tools-and-toolsets) · [MPK mini IV](#set-up-the-mpk-mini-iv) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+[Shared GarageBand and LMMS sessions](docs/shared-session-plan.md) · [Build status](#verification-and-release-status) · [Tools](#tools-and-toolsets) · [MPK mini IV](#set-up-the-mpk-mini-iv) · [Development](#development-and-testing) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 ## What you will be able to do
 
