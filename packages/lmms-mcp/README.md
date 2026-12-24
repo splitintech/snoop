@@ -115,7 +115,7 @@ Use `edit_sample_clip` for a saved project's native audio lanes. Select a sample
 
 Delay times are worked out from the project tempo when the effect is written. Update the effect after a tempo change. Echo and reverb tails keep ringing after a track goes silent.
 
-`apply_edits` runs many edits on one project and saves once. Use it for a whole mixing pass. If any edit fails, nothing is written. Pass `overwrite: true` to update a project in place.
+`apply_edits` runs many edits on one project and saves once. Use it for a whole mixing pass. If any edit fails, nothing is written. Pass `overwrite: true` to replace an existing output file. The project it reads is never replaced.
 
 ```json
 {
@@ -310,7 +310,7 @@ Each stem is rendered with the other tracks muted and fitted to the mix length. 
 
 ## Live session control
 
-The optional Windows transport adapter uses a separately built [LMMS Agent Bridge](https://github.com/Jx9x/lmms-mcp-bridge). Launch LMMS with its bridge, then set `LMMS_LIVE_PIPE=lmms-agent-bridge` when starting this server. Where enabled, `live_transport` accepts play, pause, stop and seek. The tool returns the bridge's playback state. The upstream playback-volume cap can lower the master fader and mark your open project as modified when you press play. Saved-project edits and exports work with stock LMMS.
+In Snoop on macOS, follow the [live bridge setup](../../bridges/lmms-bridge/README.md). Start LMMS with the plugin directory and set `SNOOP_LMMS_BRIDGE_SOCKET` in both processes. The Snoop tool names below take the `lmms_` prefix. Saved-project edits and exports work with stock LMMS.
 
 With the same bridge enabled, use `live_inspect` to read project state, arrangement and notes. Pass the returned project token to `live_update_track`, `live_update_clip`, `live_replace_notes` or `live_update_effect`. Take track and clip indices from a fresh arrangement read, particularly after adding or removing tracks in LMMS. Changes appear in the open project and can be saved in LMMS.
 

@@ -1,0 +1,23 @@
+{
+  "name": "@snoop/midi",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Standard MIDI files, live CoreMIDI ports, capture and playback with panic on every stop",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=24.13.0 <25"
+  },
+  "dependencies": {
+    "@julusian/midi": "^3.9.0",
+    "@snoop/song": "0.0.0",
+    "@tonejs/midi": "^2.0.28",
+    "midi-file": "^1.2.4"
+  }
+}

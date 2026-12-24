@@ -98,7 +98,7 @@ docs/                        approved-plan, architecture, tool-catalogue, qualif
 **Phase 2: `snoop-lmms-mcp`**
 - Move Sarutobi `server.mjs` + `tools/*.mjs` to SDK v2.
 - Default `LMMS_EXECUTABLE=/Applications/LMMS.app/Contents/MacOS/lmms`.
-- **Always pass `-o` to a new path**: the CLI overwrites the project otherwise.
+- **Always pass `-o` to a new path**: the CLI overwrites the project otherwise. (Phase 2 found that 1.3.0-alpha.2 writes `<project>.wav` beside the project instead, replacing any file there; the rule stands.)
 - `.mmp` written directly, then verified with `lmms dump` (`--import` is GUI-only).
 - Port ZipseLu's 48 tools into Sarutobi's XML engine, avoiding duplicates.
 - Off by default: `publish_to_r`, `list_r`, `fetch_kit`, `render_vst`.
@@ -219,7 +219,7 @@ Commands appear only once they exist. A build-status table shows each phase's re
 ## Verification
 
 - `npm run check` on every PR. Includes typecheck, unit tests, `scripts/check-parity.mjs` (342/342 mapped or excluded) and Sarutobi's `diff-schemas`.
-- Each MCP server: `npx @modelcontextprotocol/inspector` lists tools and calls read-only tools. `claude mcp add --transport stdio snoop -- node packages/snoop-mcp/dist/index.js` works from Claude Code.
+- Each MCP server: `npx @modelcontextprotocol/inspector` lists tools and calls read-only tools. `claude mcp add --transport stdio snoop -- node packages/snoop-mcp/dist/server.js` works from Claude Code.
 - Real-app qualification scripts on this Mac: `npm run qualify:lmms` (render/stems, input unchanged), `qualify:garageband` (open MIDI, set tempo/sound, export), `qualify:akai` (ports, capture, panic, DIN), `qualify:mpcbeats`.
 - Desktop: `cargo test` for `apps/desktop/src-tauri`, Playwright e2e for `apps/studio` against a fixture engine (Ozzy pattern).
 - Release gate: the Phase 9 proof three ways plus failure drills, with dated results in `docs/qualification.md`.

@@ -1,0 +1,695 @@
+{
+  "date": "2026-12-18",
+  "kind": "local engineering checks",
+  "sourceSha256": "98b6d94526974009f6a2bd3d3caed619dda9f40aaaf2b326593802a8a6357834",
+  "implementationCommit": "e91225115dc50c69a4371c405c2c3b20f2e07cbb",
+  "commands": {
+    "npm run check": {
+      "main": {
+        "passed": 253,
+        "skipped": 1
+      },
+      "lmms": {
+        "passed": 483,
+        "skipped": 4
+      },
+      "failed": 0,
+      "cancelled": 0,
+      "skips": [
+        "interrupted render exercised by native drills",
+        "three optional Atelier integrations",
+        "Decent Sampler VST3 with VSCO-2-CE"
+      ]
+    },
+    "desktopRustPassed": 5,
+    "studioChromiumPassed": 7,
+    "priorNativeDemoTimeoutMs": 180000,
+    "nativeDemoMsAfterBatching": 51556.050916,
+    "comparison": "Batched centroid windows matched individual measurements without extending the timeout."
+  },
+  "toolContract": {
+    "upstream": 374,
+    "appTools": 333,
+    "appDefaults": 320,
+    "toolsets": 31,
+    "garageBandTotal": 106,
+    "akaiAndMpcTotal": 48,
+    "lmmsTotal": 179
+  },
+  "stdio": [
+    {
+      "server": "garageband",
+      "tools": 97,
+      "tool": "gb_check_permissions",
+      "ok": true
+    },
+    {
+      "server": "akai",
+      "tools": 48,
+      "tool": "akai_detect_mpk",
+      "ok": true
+    },
+    {
+      "server": "lmms",
+      "tools": 175,
+      "tool": "lmms_environment",
+      "ok": true
+    },
+    {
+      "server": "snoop",
+      "tools": 66,
+      "tool": "snoop_list_songs",
+      "ok": true
+    }
+  ],
+  "preflight": {
+    "kind": "preflight",
+    "at": "2026-12-19T03:35:35.156Z",
+    "mpkInputs": 0,
+    "mpkDeviceBacked": false,
+    "garageBand": {
+      "installed": true,
+      "version": "10.4.15",
+      "running": false
+    },
+    "terminalAccessibility": false,
+    "helpers": {
+      "ax": true,
+      "garageBand": true,
+      "gmRender": true,
+      "tabOcr": true
+    },
+    "mpcBeats": {
+      "installed": false,
+      "running": false,
+      "version": null
+    },
+    "lmms": "1.3.0-alpha.2",
+    "claudeCode": "2.1.285",
+    "blockers": [
+      "Connect one MPK mini IV MIDI input",
+      "Install MPC Beats"
+    ],
+    "pending": [
+      "Snoop.app Accessibility and Automation",
+      "Actual model tool calls",
+      "Manual note change and MPC Beats import"
+    ]
+  },
+  "midi": {
+    "kind": "virtual-controller",
+    "coreMidi": true,
+    "virtualRejectedForLive": true,
+    "transport": "simulated GarageBand",
+    "dispatched": [
+      "play",
+      "stop"
+    ],
+    "approvals": 4
+  },
+  "mpcOffline": {
+    "parts": 8,
+    "alignedWavs": 2,
+    "frames": 186000
+  },
+  "model": {
+    "kind": "on-device",
+    "model": "apple-on-device",
+    "discovery": true,
+    "probe": "tools",
+    "read": "snoop_list_songs",
+    "state": "succeeded",
+    "stop": "answer"
+  },
+  "modelRecovery": {
+    "earlierIssue": "Malformed arguments from local generation were rejected before dispatch. A second unconstrained generation could also return invalid JSON.",
+    "policy": "At most one regeneration for one advertised tool before dispatch, with typed fields for flat objects and one shared deadline. No tool replay.",
+    "typedRegressionPassed": 10,
+    "captureDecisionsInFinalRehearsal": 2
+  },
+  "keychain": {
+    "kind": "disposable-keychain",
+    "hostRestarts": 2,
+    "authenticatedLoopback": true,
+    "removed": true
+  },
+  "nativeAudio": {
+    "testedAfterCommit": "34706febe3ea7054c0290f8ab2c0bd15142f8025",
+    "lmms": "1.3.0-alpha.2",
+    "mixes": 8,
+    "stemsPerMix": 4,
+    "framesEach": 743226,
+    "residualDb": [
+      -72.177443060167,
+      -72.17748170891583,
+      -72.17748169982214,
+      -72.17746238520563,
+      -72.17748170317756,
+      -72.1774720381845,
+      -72.1774575514443,
+      -72.17745758083497
+    ],
+    "aboveFourPcmUnitsBetweenRuns": false,
+    "localizedFailures": 0,
+    "originalIntermittentCause": "unconfirmed",
+    "separateRejection": {
+      "case": "Separate rejected rehearsal with virtual MIDI and simulated GarageBand during concurrent build and tests",
+      "issue": "Both native LMMS renders failed reconstruction. No transfer accepted.",
+      "concurrentWorkCausalityEstablished": false,
+      "rateHz": 48000,
+      "frameRanges": "zero-based, end exclusive. Exact stereo silence of at least 48 consecutive frames within the continuous tone.",
+      "originalStereoDrumZeroRanges": [],
+      "retainedOutput": {
+        "mix.wav": {
+          "sha256": "5239ba311a049e2c70490e9a67b76a312b852f3d27c85323ccb98df3da00b492",
+          "zeroRanges": []
+        },
+        "mix-attempt-2.wav": {
+          "sha256": "bd97f89da216944b870a2a9984d1267e5394ebff37e1c50f77dee8b3da89282d",
+          "zeroRanges": [
+            [
+              48128,
+              48500
+            ]
+          ]
+        },
+        "stem-3.wav": {
+          "sha256": "2877bd72c2c2f7b4d4d0b74d70fbafee27cdbf7a74f28a4fb6d5cd11f3a2b207",
+          "zeroRanges": [
+            [
+              19712,
+              20000
+            ]
+          ]
+        },
+        "stem-3-attempt-2.wav": {
+          "sha256": "3d77dd21962d0178add3278cd6bbc514a4d945a0000fa981582fae4db0da8aa9",
+          "zeroRanges": [
+            [
+              523008,
+              523500
+            ]
+          ]
+        },
+        "stem-4.wav": {
+          "sha256": "3e6ada784548d8cec2b75a205601d251946b4c82925c08811139eebd0ecf940d",
+          "zeroRanges": []
+        },
+        "stem-4-attempt-2.wav": {
+          "sha256": "3e6ada784548d8cec2b75a205601d251946b4c82925c08811139eebd0ecf940d",
+          "zeroRanges": []
+        }
+      },
+      "checks": [
+        {
+          "verified": false,
+          "aligned": true,
+          "frames": 768000,
+          "residualDb": -45.86245832032503,
+          "issue": "residual",
+          "diagnostic": {
+            "silentStems": [],
+            "clipped": 0,
+            "peak": 603,
+            "peakFrame": 19910,
+            "channel": "left",
+            "firstFrame": 19712,
+            "lastFrame": 20000,
+            "mismatches": [
+              289,
+              289
+            ],
+            "longestRun": [
+              289,
+              289
+            ],
+            "localized": true
+          }
+        },
+        {
+          "verified": false,
+          "aligned": true,
+          "frames": 768000,
+          "residualDb": -38.567151845782526,
+          "issue": "residual",
+          "diagnostic": {
+            "silentStems": [],
+            "clipped": 0,
+            "peak": 1059,
+            "peakFrame": 48405,
+            "channel": "left",
+            "firstFrame": 48128,
+            "lastFrame": 523500,
+            "mismatches": [
+              861,
+              862
+            ],
+            "longestRun": [
+              208,
+              208
+            ],
+            "localized": true
+          }
+        }
+      ],
+      "comparison": [
+        {
+          "label": "mix",
+          "peak": 1059,
+          "firstFrame": 48128,
+          "lastFrame": 48500,
+          "mismatches": [
+            372,
+            372
+          ]
+        },
+        {
+          "label": "stem-3",
+          "peak": 601,
+          "firstFrame": 19712,
+          "lastFrame": 523500,
+          "mismatches": [
+            778,
+            778
+          ]
+        }
+      ]
+    },
+    "rawCliChecks": {
+      "projectAndInputsUnchanged": true,
+      "sourceZeroSpans": [],
+      "runs": [
+        {
+          "run": 1,
+          "source": "drums",
+          "frames": 768000,
+          "sha256": "2905dad02f0372939ba6313b6586e01946813458b051932e98a43f3a13472864",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 2,
+          "source": "mix",
+          "frames": 768000,
+          "sha256": "23190c3b24b9db4ecfc76cd8a140e5b5692b5bc8b1f4cea514a8295dd727c4ca",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 3,
+          "source": "drums",
+          "frames": 768000,
+          "sha256": "2905dad02f0372939ba6313b6586e01946813458b051932e98a43f3a13472864",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 4,
+          "source": "mix",
+          "frames": 768000,
+          "sha256": "23190c3b24b9db4ecfc76cd8a140e5b5692b5bc8b1f4cea514a8295dd727c4ca",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 5,
+          "source": "drums",
+          "frames": 768000,
+          "sha256": "2905dad02f0372939ba6313b6586e01946813458b051932e98a43f3a13472864",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 6,
+          "source": "mix",
+          "frames": 768000,
+          "sha256": "2b3e3955fd1964e1074749a90e6305418232bf1fb3a366681b369868c36f6794",
+          "zeroSpans": [],
+          "peakPcmDifference": 1,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 7,
+          "source": "drums",
+          "frames": 768000,
+          "sha256": "2905dad02f0372939ba6313b6586e01946813458b051932e98a43f3a13472864",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 8,
+          "source": "mix",
+          "frames": 768000,
+          "sha256": "b96ab95224706254c25b8db07068d9e35cdfa49cdf9060869d98bd3194b0a05d",
+          "zeroSpans": [],
+          "peakPcmDifference": 564,
+          "differingFramesAboveFour": 17,
+          "firstDifferenceRanges": [
+            [
+              41984,
+              42001
+            ]
+          ]
+        },
+        {
+          "run": 9,
+          "source": "drums",
+          "frames": 768000,
+          "sha256": "2905dad02f0372939ba6313b6586e01946813458b051932e98a43f3a13472864",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 10,
+          "source": "mix",
+          "frames": 768000,
+          "sha256": "23190c3b24b9db4ecfc76cd8a140e5b5692b5bc8b1f4cea514a8295dd727c4ca",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 11,
+          "source": "drums",
+          "frames": 768000,
+          "sha256": "2905dad02f0372939ba6313b6586e01946813458b051932e98a43f3a13472864",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        },
+        {
+          "run": 12,
+          "source": "mix",
+          "frames": 768000,
+          "sha256": "23190c3b24b9db4ecfc76cd8a140e5b5692b5bc8b1f4cea514a8295dd727c4ca",
+          "zeroSpans": [],
+          "peakPcmDifference": 0,
+          "differingFramesAboveFour": 0,
+          "firstDifferenceRanges": []
+        }
+      ],
+      "missingSampleTracks": {
+        "referenceRawMixRun": 2,
+        "changedRawMixRun": 8,
+        "startFrame": 41984,
+        "endFrameExclusive": 42000,
+        "stereoPeakErrorPcmUnits": {
+          "referenceVsAllStems": 3,
+          "changedVsMidiOnly": 1,
+          "differenceVsSampleTracks": 2
+        }
+      },
+      "thresholdNote": "zeroSpans reports exact stereo silence of at least 48 frames. MIDI continued through the shorter raw mix discrepancy."
+    },
+    "privateRawComparisonSha256": "1653e4ea5e2f40633ffbb9b1db302e9140acc6884a532875ea3dceb46407c074",
+    "privateSyntheticReproductionSha256": "47299ef769e63e89d91bd3568f9045643793f8ba302d82123a1f4e7d67325b58"
+  },
+  "preview": {
+    "kind": "rehearsal",
+    "version": "0.0.0",
+    "head": "e91225115dc50c69a4371c405c2c3b20f2e07cbb",
+    "sourceSha256": "98b6d94526974009f6a2bd3d3caed619dda9f40aaaf2b326593802a8a6357834",
+    "team": null,
+    "submissions": [],
+    "name": "Snoop_0.0.0_aarch64.dmg",
+    "sha256": "0842dd1f44f18a36f7f565aafa392822fa5b42e6bbc7a7d7ee6c0c158076f1da",
+    "check": {
+      "identifier": "com.splitin.snoop",
+      "sha256": "0842dd1f44f18a36f7f565aafa392822fa5b42e6bbc7a7d7ee6c0c158076f1da",
+      "sourceSha256": "98b6d94526974009f6a2bd3d3caed619dda9f40aaaf2b326593802a8a6357834",
+      "scopeVerified": true,
+      "node": "v24.13.0",
+      "packages": 27,
+      "tools": 332,
+      "automation": [
+        "gb_move_piano_note",
+        "gb_insert_audio_unit",
+        "gb_audition_audio_unit",
+        "mpcbeats_import_bundle",
+        "mpcbeats_activate_mapping",
+        "mpcbeats_open_project",
+        "mpcbeats_verify_playback"
+      ],
+      "checks": {
+        "snoop_list_songs": "succeeded",
+        "lmms_environment": "succeeded",
+        "akai_detect_mpk": "succeeded",
+        "mpcbeats_status": "succeeded",
+        "akai_midi_ports": "succeeded",
+        "snoop_capabilities": "succeeded"
+      },
+      "signatureVerified": true,
+      "offlineBundleVerified": true,
+      "webviewReady": true,
+      "passiveAttribution": {
+        "accessibility": "unobserved",
+        "helperResponsible": "com.splitin.snoop",
+        "appleEvents": "com.splitin.snoop"
+      }
+    }
+  },
+  "drills": "archive/phase9-98b6d945/drills.json",
+  "rehearsalConditions": "Virtual CoreMIDI, simulated GarageBand, native LMMS and a verified transfer bundle. Direct MCP and two loopback API fixtures plus real Apple on-device inference. No physical input, real MPC import or remote inference.",
+  "rehearsals": [
+    {
+      "mode": "mcp",
+      "kind": "rehearsal",
+      "renders": [
+        {
+          "verified": true,
+          "aligned": true,
+          "frames": 768000,
+          "residualDb": -65.22890781023297,
+          "issue": null,
+          "diagnostic": {
+            "silentStems": [],
+            "clipped": 0,
+            "peak": 3,
+            "peakFrame": 11665,
+            "channel": "right",
+            "firstFrame": null,
+            "lastFrame": null,
+            "mismatches": [
+              0,
+              0
+            ],
+            "longestRun": [
+              0,
+              0
+            ],
+            "localized": false
+          }
+        }
+      ],
+      "bars": 8,
+      "midiNotes": 64,
+      "midiParts": 2,
+      "projectDigest": "1ca41abf4b596130b8607c809a8341eba4daf97c045c0472433f3205087cc2bc",
+      "wavTracks": 2,
+      "wavFrames": 768000,
+      "projectSha256": "54b1e3bb411e35c817db75c67101fce692ad084b70dab922a3b165a3a4c49e78",
+      "stems": 4,
+      "frames": 768000,
+      "residualDb": -65.22890781023297,
+      "bundleDigest": "45711957aebe3d632984317d4b482c922369ae7640b7fe4f455af2ef1430f3ce",
+      "originalFiles": 45,
+      "originalsDigest": "70d60d1d88d4c8a3fc0352beb305be660ffb2ef6d9030a7e2bbdbf405c00b988"
+    },
+    {
+      "mode": "openai",
+      "kind": "rehearsal",
+      "renders": [
+        {
+          "verified": true,
+          "aligned": true,
+          "frames": 768000,
+          "residualDb": -65.29090555589389,
+          "issue": null,
+          "diagnostic": {
+            "silentStems": [],
+            "clipped": 0,
+            "peak": 3,
+            "peakFrame": 11727,
+            "channel": "left",
+            "firstFrame": null,
+            "lastFrame": null,
+            "mismatches": [
+              0,
+              0
+            ],
+            "longestRun": [
+              0,
+              0
+            ],
+            "localized": false
+          }
+        }
+      ],
+      "bars": 8,
+      "midiNotes": 64,
+      "midiParts": 2,
+      "projectDigest": "1ca41abf4b596130b8607c809a8341eba4daf97c045c0472433f3205087cc2bc",
+      "wavTracks": 2,
+      "wavFrames": 768000,
+      "projectSha256": "b2d799bde0998bff520f7dcfdc72311ac32ba7193f8f9c1892c88e16b3d51eaf",
+      "stems": 4,
+      "frames": 768000,
+      "residualDb": -65.29090555589389,
+      "bundleDigest": "beb21c0d63cdf3e5530b1968a2d2e81a5365c69add5f3e2fbadbc77971fe0745",
+      "originalFiles": 45,
+      "originalsDigest": "38ab731b5cd1074065bc7154597ef20b51109cfc7af43c2b2bc32d8e04939d78"
+    },
+    {
+      "mode": "anthropic",
+      "kind": "rehearsal",
+      "renders": [
+        {
+          "verified": true,
+          "aligned": true,
+          "frames": 768000,
+          "residualDb": -65.23441364320574,
+          "issue": null,
+          "diagnostic": {
+            "silentStems": [],
+            "clipped": 0,
+            "peak": 3,
+            "peakFrame": 11742,
+            "channel": "right",
+            "firstFrame": null,
+            "lastFrame": null,
+            "mismatches": [
+              0,
+              0
+            ],
+            "longestRun": [
+              0,
+              0
+            ],
+            "localized": false
+          }
+        }
+      ],
+      "bars": 8,
+      "midiNotes": 64,
+      "midiParts": 2,
+      "projectDigest": "1ca41abf4b596130b8607c809a8341eba4daf97c045c0472433f3205087cc2bc",
+      "wavTracks": 2,
+      "wavFrames": 768000,
+      "projectSha256": "9e337a95e382240127ec17fa73f5af333ccd147f6457395366e17bff2b14cc33",
+      "stems": 4,
+      "frames": 768000,
+      "residualDb": -65.23441364320574,
+      "bundleDigest": "d6d5d2a5f17a623ecbc8bda086cc51b1e029dada0228c18646b4e6a5bf5ea3da",
+      "originalFiles": 45,
+      "originalsDigest": "f6c92d36521f72712e7838e8fd45aac551ca585392b1e2d1e74516d1433ba2e6"
+    },
+    {
+      "mode": "apple",
+      "kind": "rehearsal",
+      "renders": [
+        {
+          "verified": false,
+          "aligned": true,
+          "frames": 768000,
+          "residualDb": -41.67309987940226,
+          "issue": "residual",
+          "diagnostic": {
+            "silentStems": [],
+            "clipped": 0,
+            "peak": 603,
+            "peakFrame": 19365,
+            "channel": "left",
+            "firstFrame": 19200,
+            "lastFrame": 28000,
+            "mismatches": [
+              649,
+              649
+            ],
+            "longestRun": [
+              217,
+              217
+            ],
+            "localized": true
+          }
+        },
+        {
+          "verified": true,
+          "aligned": true,
+          "frames": 768000,
+          "residualDb": -65.24352060043854,
+          "issue": null,
+          "diagnostic": {
+            "silentStems": [],
+            "clipped": 0,
+            "peak": 3,
+            "peakFrame": 11752,
+            "channel": "left",
+            "firstFrame": null,
+            "lastFrame": null,
+            "mismatches": [
+              0,
+              0
+            ],
+            "longestRun": [
+              0,
+              0
+            ],
+            "localized": false
+          }
+        }
+      ],
+      "bars": 8,
+      "midiNotes": 64,
+      "midiParts": 2,
+      "projectDigest": "1ca41abf4b596130b8607c809a8341eba4daf97c045c0472433f3205087cc2bc",
+      "wavTracks": 2,
+      "wavFrames": 768000,
+      "projectSha256": "e78a385ac44bb5ec3dd8662f653d849e39658f8a2a9e71ce2852630b8bc7cb7e",
+      "stems": 4,
+      "frames": 768000,
+      "residualDb": -65.24352060043854,
+      "bundleDigest": "f4a23b7ba5ca5fc5f0fc8581b81d71193801ff028759b65089b00a9077f9f0bd",
+      "originalFiles": 50,
+      "originalsDigest": "006fc56aa5ddc116b8b726269fdace8fd79e2c7847eff61b1b2ac8c4f06eb0b2"
+    }
+  ],
+  "release": {
+    "gateExit": 2,
+    "acceptedRuns": 0,
+    "missing": [
+      "local",
+      "api",
+      "mcp"
+    ],
+    "ownerReviewed": false,
+    "published": false
+  },
+  "open": [
+    "Physical controller, DIN loopback and mappings",
+    "Snoop.app grants, GarageBand editing, exports, Audio Units and app audio capture",
+    "MPC Beats installation, file import, active preset and listening",
+    "Remote API and optional model engines",
+    "Atelier and sampled VST3 prerequisites",
+    "MCP Inspector CLI unavailable",
+    "LMMS plugin distribution review",
+    "Developer ID, notarization, hosted workflows and GitHub delivery",
+    "Three supervised sessions and owner approval"
+  ]
+}

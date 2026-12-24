@@ -5,12 +5,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { encodeWav } from '../audio.mjs';
+import { analyze, encodeWav } from '../audio.mjs';
 import { composePiece } from './compose.mjs';
 import { composerProfiles } from '../composers.mjs';
 import { getPersona, listPersonas, loadPersonas } from './personas.mjs';
 import { buildCue, cuePersonas, cueProject } from '../scripts/personas/persona-cues.mjs';
-import { chroma, clusterPairs, measureWav, onsets, periodicity, rmsSeries, silentRuns } from '../scripts/personas/persona-measure.mjs';
+import { centroidSeries, chroma, clusterPairs, measureWav, onsets, periodicity, rmsSeries, silentRuns } from '../scripts/personas/persona-measure.mjs';
 import { lmmsAvailable, runDemo, sampledRequirements } from '../scripts/personas/persona-demo.mjs';
 
 const ids = ['action-score', 'dark-synth-scifi', 'epic-fantasy', 'horror-suspense'];
@@ -246,6 +246,17 @@ test('a semitone cluster scores higher than a fifth on the pitch-class measure',
   assert.ok(clusterPairs(chroma(fifth, 0, 8)) <= 1);
 });
 
+test('batched centroid windows match separate analysis exactly and ignore an incomplete tail', () => {
+  const audio = tone(1.35, [[0, 0.5, 110, 0.3], [0.5, 1.35, 880, 0.17]]);
+  const separate = [0, 0.5].map(startSeconds => {
+    const { centroidHz, rmsDbfs } = analyze(audio, { sections: [{ name: 'w', startSeconds, endSeconds: startSeconds + 0.5 }] }).sections[0];
+    return { startSeconds, centroidHz, rmsDbfs };
+  });
+  assert.deepEqual(centroidSeries(audio, 0.5), separate);
+  assert.deepEqual(centroidSeries(audio, 2), []);
+  for (const size of [0, -1, Infinity, NaN]) assert.throws(() => centroidSeries(audio, size), RangeError);
+});
+
 test('measureWav reports levels, sections and signature checks for a rendered file', () => {
   const cue = buildCue('dark-synth-scifi');
   const seconds = cue.bars * 240 / cue.bpm;
@@ -260,8 +271,8 @@ test('measureWav reports levels, sections and signature checks for a rendered fi
 // ---- live renders: skipped cleanly when LMMS, Decent Sampler or the library is missing ----
 const missingSampler = sampledRequirements();
 const lmmsReady = lmmsAvailable();
-const skipNative = lmmsReady ? false : 'LMMS is not installed (set LMMS_EXECUTABLE)';
-const skipSampled = !lmmsReady ? 'LMMS is not installed (set LMMS_EXECUTABLE)'
+const skipNative = lmmsReady ? false : 'LMMS was not found (set LMMS_EXECUTABLE)';
+const skipSampled = !lmmsReady ? 'LMMS was not found (set LMMS_EXECUTABLE)'
   : missingSampler.length ? `Sampled route needs ${missingSampler.join(', ')}`
   : process.env.LMMS_PERSONA_LIVE_SAMPLED === '1' ? false : 'Sampled renders take minutes; set LMMS_PERSONA_LIVE_SAMPLED=1 to run them';
 
@@ -296,5 +307,5 @@ test('the demo reports a clean skip when its requirements are missing', async ()
   const result = await runDemo('action-score', { workspace: path.join(tmpdir(), 'lmms-persona-skip'), mode: 'both', env: { LMMS_EXECUTABLE: path.join(tmpdir(), 'no-such-lmms.exe') } });
   assert.deepEqual(result.routes, []);
   assert.match(result.skipped[0].reason, /LMMS was not found/);
-  assert.ok(sampledRequirements({}).length === 3);
+  assert.equal(sampledRequirements({}).length, 4);
 });

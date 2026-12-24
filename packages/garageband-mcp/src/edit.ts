@@ -1,8 +1,5 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { access, mkdir, readFile, rename } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { access } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { explain } from "./jxa.js";
@@ -11,30 +8,16 @@ import { UI } from "./ui.js";
 
 const run = promisify(execFile);
 
-const SOURCE = fileURLToPath(new URL("../../native/helper.swift", import.meta.url));
-const CACHE_DIR = join(homedir(), "Library", "Caches", "garageband-mcp");
+// Snoop: the helper is built ahead of time by `npm run build:helper` (scripts/build-helper.mjs) and is
+// never compiled on the user's machine. Upstream compiled native/helper.swift with xcrun on first use.
+const BINARY = process.env.SNOOP_GB_HELPER ?? fileURLToPath(new URL("../../bin/gb-helper", import.meta.url));
 
 /** Recording is real time, so this bounds how long one call can take. */
 export const MAX_RECORDING_SECONDS = 180;
 
-/** Compiles the Swift helper the first time, and again whenever its source changes. */
 async function helper(): Promise<string> {
-  const hash = createHash("sha256").update(await readFile(SOURCE)).digest("hex").slice(0, 16);
-  const binary = join(CACHE_DIR, `helper-${hash}`);
-  if (await access(binary).then(() => true, () => false)) return binary;
-
-  await mkdir(CACHE_DIR, { recursive: true });
-  const partial = `${binary}.${process.pid}`;
-  try {
-    await run("/usr/bin/xcrun", ["swiftc", "-O", SOURCE, "-o", partial], { timeout: 180_000 });
-  } catch (error) {
-    throw new Error(
-      "Could not build the helper. Editing tracks needs Apple's Command Line Tools (xcode-select --install).\n" +
-        ((error as { stderr?: string }).stderr ?? String(error)),
-    );
-  }
-  await rename(partial, binary);
-  return binary;
+  if (await access(BINARY).then(() => true, () => false)) return BINARY;
+  throw new Error(`The GarageBand helper is missing at ${BINARY}. Run npm run build:helper (needs Xcode Command Line Tools).`);
 }
 
 async function call(request: Record<string, unknown>, timeout = 90_000): Promise<unknown> {

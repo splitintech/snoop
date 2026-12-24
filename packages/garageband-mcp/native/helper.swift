@@ -278,7 +278,8 @@ func rewind() throws {
 }
 
 /// Records the notes into the selected track, from the start of the song, in real time.
-func record(_ notes: [Note]) throws {
+// Snoop: `extra` carries timed messages (CC, pitch bend, notes) already converted to seconds from bar 1.
+func record(_ notes: [Note], extra: [(time: Double, bytes: [UInt8])] = []) throws {
   MIDIClientCreate("garageband-mcp" as CFString, nil, nil, &client)
   MIDISourceCreate(client, "garageband-mcp" as CFString, &source)
   wait(1.5)
@@ -299,6 +300,11 @@ func record(_ notes: [Note]) throws {
     let on = n.start * 60 / tempo
     events.append((on, 1, [0x90, n.pitch, n.velocity]))
     events.append((on + n.duration * 60 / tempo - 0.005, 0, [0x80, n.pitch, 0]))
+  }
+  for message in extra {
+    let status = (message.bytes.first ?? 0) & 0xF0
+    let off = status == 0x80 || (status == 0x90 && message.bytes.count > 2 && message.bytes[2] == 0)
+    events.append((message.time, off ? 0 : 1, message.bytes))
   }
   events.sort { ($0.time, $0.order) < ($1.time, $1.order) }
 
@@ -415,6 +421,8 @@ func run() throws -> Any {
     return try trackList()
 
   default:
+    // Snoop: its own actions live in snoop/native/actions.swift.
+    if request.action.hasPrefix("snoop.") { return try snoopAction() }
     throw Failure("Unknown action \(request.action)")
   }
 }

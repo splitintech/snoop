@@ -1,0 +1,32 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/song"
+    },
+    {
+      "path": "packages/midi"
+    },
+    {
+      "path": "packages/ax"
+    },
+    {
+      "path": "packages/garageband-mcp"
+    },
+    {
+      "path": "packages/akai-mcp"
+    },
+    {
+      "path": "packages/models"
+    },
+    {
+      "path": "packages/host"
+    },
+    {
+      "path": "packages/snoop-mcp"
+    },
+    {
+      "path": "apps/studio"
+    }
+  ]
+}

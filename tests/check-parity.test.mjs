@@ -12,12 +12,16 @@ test("the committed contracts match the upstream code in this repository", () =>
   const { errors, summary } = checkParity(loadContracts());
   assert.deepEqual(errors, []);
   assert.equal(summary.upstreams, 8);
-  assert.equal(summary.upstreamTools, 342);
-  assert.equal(summary.mapped + summary.excluded, 342);
+  assert.equal(summary.upstreamTools, 374);
+  assert.equal(summary.mapped + summary.excluded, 374);
 });
 
 test("each extractor finds tool names in its upstream's style", () => {
   assert.deepEqual(extractTools(`server.registerTool(\n  "gb_launch",\n  {}`, "ts-registerTool"), ["gb_launch"]);
+  assert.deepEqual(
+    extractTools(`const simple = [\n  {\n    name: "gb_play",\n    title: "Play",\n  },\n];\nconst other = { name: "not_a_tool", value: 1 };`, "ts-registerTool"),
+    ["gb_play"],
+  );
   assert.deepEqual(extractTools(`tool('render_mix', 'desc', {})\nthis.tool('nope')`, "mjs-tool"), ["render_mix"]);
   assert.deepEqual(extractTools(`TOOLS = [\n    _tool(\n        "garageband_status",`, "py-tool-call"), ["garageband_status"]);
   assert.deepEqual(
@@ -77,4 +81,18 @@ test("bad targets, wrong prefixes, split toolsets and bare exclusions are report
   assert.ok(errors.some((e) => e.includes("list_sounds: gb_list_sounds cannot live in toolset lmms.tracks")), errors.join("\n"));
   assert.ok(errors.some((e) => e.includes("gb_set_sound is in gb.sounds here but in gb.ui elsewhere")), errors.join("\n"));
   assert.ok(errors.some((e) => e.includes("stop: an excluded tool needs a reason")), errors.join("\n"));
+});
+
+test("tools new in Snoop need a description and may not repeat an upstream tool", () => {
+  const contracts = loadContracts();
+  const parityMap = clone(contracts.parityMap);
+  parityMap.snoopTools = [
+    ...parityMap.snoopTools,
+    { canonical: "gb_status", toolset: "gb.core", status: "planned", description: "Duplicate of an upstream tool" },
+    { canonical: "gb_new_thing", toolset: "gb.core", status: "planned", description: "" },
+  ];
+  const { errors, summary } = checkParity({ ...contracts, parityMap, scan: false });
+  assert.ok(errors.some((e) => e.includes("snoopTools gb_status: already comes from an upstream tool")), errors.join("\n"));
+  assert.ok(errors.some((e) => e.includes("snoopTools gb_new_thing: needs a description")), errors.join("\n"));
+  assert.equal(summary.snoopTools, contracts.parityMap.snoopTools.length + 2);
 });

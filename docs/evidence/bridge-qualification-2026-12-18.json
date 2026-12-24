@@ -1,0 +1,41 @@
+{
+  "node": "v24.13.0",
+  "hostApprovalVerified": true,
+  "socketMode": "0600",
+  "refused": [
+    "invalid JSON",
+    "unknown command",
+    "oversized request",
+    "expired token",
+    "invalid routing",
+    "invalid model batch",
+    "unknown instrument",
+    "invalid file type",
+    "invalid boolean",
+    "duplicate automation position"
+  ],
+  "lmms": "1.3.0-alpha.2",
+  "qt": "5.15.19",
+  "pluginSha256": "7645a646da2be9c2acf439c3781f8f3e394b944c70c989b22a88f0acbe23de2b",
+  "projectSha256": "d3feac694f8edf6c875c8c8f225bb6d58948e74bfc0c5c7152bd8226febcd6b1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "audio": "Dummy (no sound output)",
+  "midi": "Dummy (no MIDI support)",
+  "projectUnchanged": true,
+  "tools": [
+    "lmms_live_add_automation",
+    "lmms_live_create_track",
+    "lmms_live_edit_automation",
+    "lmms_live_inspect",
+    "lmms_live_load_instrument_file",
+    "lmms_live_parameters",
+    "lmms_live_read_automation",
+    "lmms_live_replace_notes",
+    "lmms_live_set_parameters",
+    "lmms_live_transport",
+    "lmms_live_update_clip",
+    "lmms_live_update_effect",
+    "lmms_live_update_track"
+  ]
+}

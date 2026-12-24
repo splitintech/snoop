@@ -15,8 +15,13 @@ import { fileURLToPath } from "node:url";
 
 // How each upstream registers a tool. The capture group is the tool name.
 export const EXTRACTORS = {
-  "ts-registerTool": { ext: ".ts", pattern: /registerTool\(\s*['"]([A-Za-z0-9_]+)['"]/g },
-  "mjs-tool": { ext: ".mjs", pattern: /(?<![\w.])tool\(\s*'([a-z0-9_]+)'/g },
+  // visualfart also registers simple tools in a loop over { name, title, ... } entries.
+  "ts-registerTool": {
+    ext: ".ts",
+    pattern: [/registerTool\(\s*['"]([A-Za-z0-9_]+)['"]/g, /\bname:\s*['"]([A-Za-z0-9_]+)['"],\s*\n\s*title:/g],
+  },
+  // Sarutobi registers tools with tool() and project edits with edit(); every edit is also a tool.
+  "mjs-tool": { ext: ".mjs", pattern: /(?<![\w.])(?:tool|edit)\(\s*'([a-z0-9_]+)'/g },
   "py-tool-call": { ext: ".py", pattern: /_tool\(\s*"([a-z0-9_]+)"/g },
   "py-decorated-def": {
     ext: ".py",
@@ -28,8 +33,8 @@ export const EXTRACTORS = {
   },
 };
 
-const PREFIX_TO_TOOLSET = { gb: "gb.", lmms: "lmms.", akai: "akai.", snoop: "snoop." };
-const CANONICAL = /^(gb|lmms|akai|snoop)_[a-z0-9_]+$/;
+const PREFIX_TO_TOOLSET = { gb: "gb.", lmms: "lmms.", akai: "akai.", mpcbeats: "akai.", mpc3: "akai.", inmusic: "akai.", sic: "akai.", snoop: "snoop." };
+const CANONICAL = /^(gb|lmms|akai|mpcbeats|mpc3|inmusic|sic|snoop)_[a-z0-9_]+$/;
 const STATUSES = new Set(["planned", "implemented", "excluded"]);
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "test", "tests", "__tests__", "fixtures"]);
 
@@ -52,7 +57,8 @@ function sourceFiles(path, ext) {
 export function extractTools(text, extractor) {
   const spec = EXTRACTORS[extractor];
   if (!spec) throw new Error(`Unknown extractor ${extractor}`);
-  return [...text.matchAll(spec.pattern)].map((match) => match[1]);
+  const patterns = Array.isArray(spec.pattern) ? spec.pattern : [spec.pattern];
+  return [...new Set(patterns.flatMap((pattern) => [...text.matchAll(pattern)].map((match) => match[1])))];
 }
 
 export function scanUpstream(root, upstream) {
@@ -114,7 +120,7 @@ export function checkParity({ root = repoRoot, upstreamTools, parityMap, scan = 
 
   const checkTarget = (where, canonical, toolset) => {
     if (typeof canonical !== "string" || !CANONICAL.test(canonical)) {
-      errors.push(`${where}: canonical "${canonical}" must look like gb_, lmms_, akai_ or snoop_ followed by snake_case`);
+      errors.push(`${where}: canonical "${canonical}" must look like gb_, lmms_, akai_, mpcbeats_, mpc3_, sic_, inmusic_ or snoop_ followed by snake_case`);
       return;
     }
     if (!Object.hasOwn(toolsets, toolset)) {
@@ -161,8 +167,24 @@ export function checkParity({ root = repoRoot, upstreamTools, parityMap, scan = 
     else {
       const actions = Object.entries(entry.actions ?? {});
       if (!actions.length) errors.push(`${where}: actions is empty`);
-      for (const [action, target] of actions) checkTarget(`${where} (${action})`, target?.canonical, target?.toolset);
+      for (const [action, target] of actions) {
+        if (target?.status !== undefined && !["planned","implemented"].includes(target.status)) errors.push(where+" invalid action status");
+        checkTarget(`${where} (${action})`, target?.canonical, target?.toolset);
+      }
     }
+  }
+
+  // Tools Snoop adds that no upstream project has.
+  const upstreamCanonical = new Set(canonicalToolset.keys());
+  const snoopSeen = new Set();
+  for (const entry of parityMap.snoopTools ?? []) {
+    const where = `snoopTools ${entry.canonical}`;
+    if (snoopSeen.has(entry.canonical)) errors.push(`${where}: listed more than once`);
+    snoopSeen.add(entry.canonical);
+    if (upstreamCanonical.has(entry.canonical)) errors.push(`${where}: already comes from an upstream tool; map it there instead`);
+    if (!["planned", "implemented"].includes(entry.status)) errors.push(`${where}: status must be planned or implemented`);
+    if (typeof entry.description !== "string" || !entry.description.trim()) errors.push(`${where}: needs a description`);
+    checkTarget(where, entry.canonical, entry.toolset);
   }
 
   for (const [id, listed] of known) {
@@ -182,6 +204,7 @@ export function checkParity({ root = repoRoot, upstreamTools, parityMap, scan = 
       mapped: seen.size - excluded,
       excluded,
       canonicalTools: canonicalToolset.size,
+      snoopTools: snoopSeen.size,
       toolsets: usedToolsets.size,
     },
   };
@@ -201,6 +224,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   console.log(
     `parity: ${summary.upstreamTools} tools from ${summary.upstreams} upstream projects -> ` +
-      `${summary.canonicalTools} Snoop tools in ${summary.toolsets} toolsets (${summary.excluded} excluded).`,
+      `${summary.canonicalTools} Snoop tools in ${summary.toolsets} toolsets (${summary.excluded} excluded` +
+      `${summary.snoopTools ? `; ${summary.snoopTools} of the tools are new in Snoop` : ""}).`,
   );
 }

@@ -1,0 +1,35 @@
+{
+  "name": "@snoop/host",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.13.0 <25"
+  },
+  "bin": {
+    "snoop": "snoop.mjs",
+    "snoop-host": "snoop.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@snoop/akai-mcp": "0.0.0",
+    "@snoop/ax": "0.0.0",
+    "@snoop/garageband-mcp": "0.0.0",
+    "@snoop/lmms-mcp": "0.0.0",
+    "@snoop/midi": "0.0.0",
+    "@snoop/models": "0.0.0",
+    "@snoop/song": "0.0.0",
+    "@splitin/spiderman-contracts": "file:../../vendor/spiderman/splitin-spiderman-contracts-0.1.0-alpha.1.tgz",
+    "@splitin/spiderman-core": "file:../../vendor/spiderman/splitin-spiderman-core-0.1.0-alpha.1.tgz",
+    "@splitin/spiderman-provider-kit": "file:../../vendor/spiderman/splitin-spiderman-provider-kit-0.1.0-alpha.1.tgz",
+    "@splitin/spiderman-store-sqlite": "file:../../vendor/spiderman/splitin-spiderman-store-sqlite-0.1.0-alpha.1.tgz",
+    "@splitin/spiderman-vault": "file:../../vendor/spiderman/splitin-spiderman-vault-0.1.0-alpha.1.tgz",
+    "zod": "^4.6.7"
+  }
+}

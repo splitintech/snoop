@@ -28,3 +28,13 @@ apps/desktop/src-tauri/binaries/
 # Spiderman source checkout used by scripts/pack-spiderman.mjs.
 # The tarballs and SHA256SUMS in vendor/spiderman are committed.
 vendor/spiderman/.build/
+
+# Built Swift helpers (scripts/build-helper.mjs)
+packages/ax/bin/
+packages/models/bin/
+packages/garageband-mcp/bin/
+apps/desktop/src-tauri/runtime/
+apps/desktop/src-tauri/.runtime-*/
+apps/desktop/src-tauri/gen/
+test-results/
+playwright-report/

@@ -8,8 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runNightly } from './nightly.mjs';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from './snoop/test-client.mjs';
+import { StdioClientTransport } from './snoop/test-client.mjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   persona: { type: 'string' }, style: { type: 'string' }, key: { type: 'string' }, bpm: { type: 'string' }, seconds: { type: 'string' }, bars: { type: 'string' },

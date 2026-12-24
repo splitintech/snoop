@@ -1,0 +1,13 @@
+{
+  "name": "@snoop/ax",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "macOS Accessibility for Snoop: app lifecycle, accessibility tree, menus, mouse and keys through a prebuilt Swift helper",
+  "exports": {
+    ".": { "types": "./dist/src/index.d.ts", "import": "./dist/src/index.js" }
+  },
+  "engines": { "node": ">=24.13.0 <25" },
+  "os": ["darwin"]
+}

@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist" },
+  "include": ["snoop"],
+  "references": [{ "path": "../ax" }, { "path": "../midi" }, { "path": "../song" }]
+}

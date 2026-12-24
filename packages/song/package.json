@@ -1,0 +1,13 @@
+{
+  "name": "@snoop/song",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Snoop's song schema, revision folders and manifests",
+  "exports": {
+    ".": { "types": "./dist/src/index.d.ts", "import": "./dist/src/index.js" }
+  },
+  "engines": { "node": ">=24.13.0 <25" },
+  "dependencies": { "zod": "^4.6.7" }
+}

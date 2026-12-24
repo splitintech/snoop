@@ -1,0 +1,30 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../song"
+    },
+    {
+      "path": "../midi"
+    },
+    {
+      "path": "../ax"
+    },
+    {
+      "path": "../garageband-mcp"
+    },
+    {
+      "path": "../akai-mcp"
+    },
+    {
+      "path": "../models"
+    }
+  ]
+}

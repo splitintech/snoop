@@ -247,7 +247,9 @@ test('write_loop_points: guidance is registered for agents', async () => {
 // A real ffmpeg-made Vorbis file, when ffmpeg is installed: the same code must cope with a real encoder's page layout.
 test('OGG from a real ffmpeg encode: tags are written and the file still decodes to the same length', async t => {
   const ffmpeg = process.env.LMMS_FFMPEG ?? 'ffmpeg';
-  if (!(await run(ffmpeg, ['-version'], { windowsHide: true }).then(() => true, () => false))) return t.skip('ffmpeg not installed');
+  const encoders = await run(ffmpeg, ['-hide_banner', '-encoders'], { windowsHide: true }).then(({ stdout }) => stdout, () => null);
+  if (encoders === null) return t.skip('ffmpeg not installed');
+  if (!/\slibvorbis\s/.test(encoders)) return t.skip('this ffmpeg has no libvorbis encoder');
   const dir = await mkdtemp(path.join(tmpdir(), 'loop-points-ff-'));
   try {
     await writeFile(path.join(dir, 'in.wav'), dsp.encodeWav(sine(48000 * 2, 48000, 330, 2)));

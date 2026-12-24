@@ -1,0 +1,1 @@
+{ "identifier": "studio", "description": "Local Snoop studio only", "windows": ["main"], "permissions": [] }

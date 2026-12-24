@@ -1,0 +1,116 @@
+.master-result { display:grid; gap:8px; overflow-wrap:anywhere; }
+.session .heading {
+  flex-wrap: wrap;
+}
+.session h1,
+.session h2,
+.session p {
+  overflow-wrap: anywhere;
+}
+.session .heading small,
+.scorebar {
+  font: 12px var(--mono);
+  letter-spacing: 0.05em;
+  color: var(--green);
+  margin-bottom: 6px;
+}
+.session .score {
+  overflow: hidden;
+  border: 1px solid #393e3e;
+  border-radius: 14px;
+  background: #141719;
+}
+.scorebar,
+.session .transport {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.scorebar {
+  padding: 14px 18px;
+  margin: 0;
+  background: #202427;
+}
+.scorebar span:last-child {
+  margin-left: auto;
+  color: #ced2d1;
+}
+.session button.lane {
+  display: grid;
+  grid-template-columns: minmax(70px, 20%) 1fr minmax(65px, 16%);
+  height: auto;
+  min-height: 56px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  background: transparent;
+  padding: 8px 15px;
+}
+.session .lane[aria-pressed="true"] {
+  background: #263025;
+  box-shadow: inset 3px 0 var(--green);
+}
+.session .lane:hover {
+  background: #272d30;
+}
+.session .lane > span:first-child {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.lane small {
+  text-align: right;
+}
+.lane .strip {
+  display: flex;
+  align-items: center;
+  height: 37px;
+  background: repeating-linear-gradient(90deg, #ffffff13 0 1px, transparent 1px 12.5%);
+  gap: 1px;
+  overflow: hidden;
+}
+.strip i {
+  flex: 1;
+  background: #bce687;
+  border-radius: 1px;
+}
+.strip .print {
+  color: #9ddcfb;
+  border-left: 2px solid currentColor;
+  padding: 4px 12px;
+  font: 12px var(--mono);
+}
+.session-note {
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  background: #23211d;
+  border-radius: 10px;
+  padding: 14px;
+  color: #f6dbab;
+}
+.session .transport {
+  align-items: end;
+  gap: 7px;
+}
+.session .transport input {
+  max-width: 78px;
+}
+.session .transport button {
+  padding: 9px 11px;
+}
+.session .module button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+.session .module small {
+  line-height: 1.5;
+}
+.session form details label {
+  margin-top: 12px;
+}

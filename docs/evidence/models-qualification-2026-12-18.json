@@ -1,0 +1,14 @@
+{
+  "node": "v24.13.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "mode": "synthetic HTTP providers",
+  "checks": [
+    "openai synthetic call and result probe",
+    "anthropic synthetic call and result probe",
+    "Identical prompts produced the same typed inputs and approval decisions",
+    "One deduplicated GarageBand proposal cancelled before dispatch",
+    "Unreliable model could not trigger an action",
+    "Slash commands bypassed both model providers"
+  ]
+}

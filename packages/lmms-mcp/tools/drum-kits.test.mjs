@@ -6,8 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import midiPackage from '@tonejs/midi';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '../snoop/test-client.mjs';
+import { StdioClientTransport } from '../snoop/test-client.mjs';
 import { decodeWav, db, truePeak } from '../audio.mjs';
 
 test('clean drum tools produce WAV, map GM keys and preserve provenance through the MCP surface', async () => {
@@ -16,7 +16,9 @@ test('clean drum tools produce WAV, map GM keys and preserve provenance through 
   try {
     await client.connect(new StdioClientTransport({
       command: process.execPath, args: [fileURLToPath(new URL('../server.mjs', import.meta.url))],
-      env: { ...process.env, LMMS_WORKSPACE: workspace },
+      // fetch_kit is in the owner-opt-in lmms.network toolset. This test only checks that an
+      // unverified kit is refused, which happens before any download.
+      env: { ...process.env, LMMS_WORKSPACE: workspace, SNOOP_ENABLE_LMMS_NETWORK: 'true' },
     }));
     const call = async (name, args) => {
       const result = await client.callTool({ name, arguments: args });

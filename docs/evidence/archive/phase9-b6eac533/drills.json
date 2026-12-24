@@ -1,0 +1,15 @@
+{
+  "kind": "drills",
+  "at": "2026-12-20T01:32:00.894Z",
+  "sourceSha256": "b6eac53343cd929af6c8be229ec199354dfae979ee9a0915c3bb8e6457390818",
+  "native": true,
+  "passed": [
+    "stale-revision",
+    "duplicate-prompt",
+    "surprise-dialog",
+    "missing-patch",
+    "killed-render",
+    "unplugged-mpk"
+  ],
+  "testSha256": "93e4144e36edcfbfb8e8fc2d294a83b71fb89c1898eee59fe3e4605bda5baf15"
+}
