@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { readdir } from "node:fs/promises";
 import * as ax from "@snoop/ax";
 import { z } from "zod";
+import { application, dawId, profileSettings, required, type controller } from "./controller.js";
 import { tool } from "./common.js";
 import type { detect } from "./live.js";
 import type { system } from "./beats.js";
@@ -157,7 +158,11 @@ export function readiness(d: Device) {
     din: port("din")?.outputs.length === 1,
   };
 }
-export function softwareTools(sys: ReturnType<typeof system>, device: () => Device) {
+export function softwareTools(
+  sys: ReturnType<typeof system>,
+  device: () => Device,
+  monitor?: ReturnType<typeof controller>,
+) {
   const empty = z.strictObject({});
   const units = async () =>
     (await sys.audioUnits()).filter((u) => u.kind === "instrument" && /studio instrument collection/i.test(u.name));
@@ -257,7 +262,7 @@ export function softwareTools(sys: ReturnType<typeof system>, device: () => Devi
     ),
     tool(
       "mpc3_verify_mapping",
-      "Check automatic mapping prerequisites. Physical responses require separate observation.",
+      "Check the current physical controller responses measured by akai_listen_controls in MPC 3.",
       empty,
       "read",
       async () => {
@@ -267,7 +272,7 @@ export function softwareTools(sys: ReturnType<typeof system>, device: () => Devi
           automatic: true,
           available: app.mpc3 && app.running && ports.daw && ports.music,
           ports,
-          verified: false,
+          ...(monitor ? await monitor.status("mpc3") : { verified: false, passed: [], required: required("mpc3") }),
           checks: ["red DAW preset", "Play and Stop", "pads", "track selection", "mute", "Q-Link"],
         };
       },
@@ -275,18 +280,23 @@ export function softwareTools(sys: ReturnType<typeof system>, device: () => Devi
     tool(
       "akai_daw_profile",
       "Read controller setup and port diagnostics for one supported DAW.",
-      z.strictObject({ daw: z.enum(["garageband", "mpc3", "live", "logic", "fl", "cubase"]) }),
+      z.strictObject({ daw: dawId }),
       "read",
       async ({ daw }) => {
         const [name, setup] = profiles[daw];
         const ports = readiness(device());
+        const proc = await application(sys, daw);
+        const settings = await profileSettings(sys, daw, proc);
         return {
+          settings,
+          application: proc ? { running: true, active: proc.active, version: proc.version } : { running: false },
+          observations: await monitor?.status(daw),
           name,
           setup,
           ports,
-          readyForTest: ports.music && ports.daw,
+          readyForTest: !!proc?.version && !settings?.conflict && ports.music && ports.daw && (await sys.trusted()),
           guide: "https://www.akaipro.com/mpk-download/#guidesmanuals",
-          test: ["keys", "pads", "play", "stop", "track", "knob"],
+          test: required(daw),
           mode: "DAW",
           dispatch: false,
         };

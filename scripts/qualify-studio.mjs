@@ -1,3 +1,4 @@
+import { measureProfile } from "./native-evidence.mjs";
 import { qualify } from "./qualification.mjs";
 import { createInterface } from "node:readline/promises";
 const mode = process.argv[2];
@@ -20,32 +21,42 @@ await qualify("akai", async ({ call, report, blocked, live }) => {
   if (!live || !process.stdin.isTTY) return blocked("Use --live in a terminal with the owner and disposable projects.");
   const term = createInterface({ input: process.stdin, output: process.stdout });
   try {
+    if (mode === "profiles") {
+      const selected = process.argv.find((s) => s.startsWith("--daw=")).slice(6);
+      await measureProfile(call, term, selected, report, { extended: true });
+      return;
+    }
     if (mode === "sic") {
       const state = await call("sic_parameters");
-      if (!state.current) return blocked("Use the supervised GarageBand Audio Unit test for an opaque preset UI.");
+      const manual = !state.current;
+      const preset =
+        state.current ??
+        (
+          await term.question("Select one sound manually in Studio Instrument Collection and enter its preset label. ")
+        ).trim();
+      if (
+        !preset ||
+        (manual && (await term.question("Confirm the visible instrument and preset. Type SELECTED. ")) !== "SELECTED")
+      )
+        return blocked("Selection unconfirmed.");
+      const subject = { window: state.window, preset, confirmOpaque: manual };
       if (
         (await term.question("Confirm only the selected disposable instrument receives preview MIDI. Type PLAY. ")) !==
         "PLAY"
       )
         return blocked("No audition requested.");
-      const sound = await call("sic_audition", { window: state.window, preset: state.current, isolated: true });
+      const sound = await call("sic_audition", { ...subject, isolated: true });
+      const verified = await call("sic_verify_sound", subject);
+      if (
+        !verified.measured ||
+        verified.levels.pid !== sound.levels.pid ||
+        (manual ? !verified.ownerAssisted : !verified.selected)
+      )
+        return blocked("No recent measured audition matching the same instrument and preset.");
       if (!sound.measured || !sound.levels.aboveThreshold) return blocked("Missing signal.");
-      report("Measured", { peak: sound.levels.peak });
+      report("Measured", { peak: sound.levels.peak, selection: manual ? "owner-assisted" : "readback" });
     }
-    const checks =
-      mode === "inmusic"
-        ? plan.pending
-        : mode === "profiles"
-          ? [
-              "Confirm the app and driver version",
-              "keys",
-              "pads",
-              "Play and Stop once each",
-              "track selection",
-              "knobs",
-              "disconnect and reconnect",
-            ]
-          : ["Heard the expected instrument"];
+    const checks = mode === "inmusic" ? plan.pending : ["Heard the expected instrument"];
     for (const check of checks)
       if ((await term.question(check + " · Type YES to confirm. ")) !== "YES") return blocked("Unconfirmed check");
     report("Owner observations", { confirmed: checks.length });

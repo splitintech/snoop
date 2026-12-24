@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createAkaiRegistry } from "@snoop/akai-mcp";
 import { coreMidi, midiToSong } from "@snoop/midi";
 import { identify } from "./phase9/devices.mjs";
+import { performanceEvidence, verifyExpression, verifyTransport } from "./native-evidence.mjs";
 import { checkTake } from "./phase9/artifacts.mjs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -29,7 +30,9 @@ async function main() {
   if (!process.argv.includes("--live")) return;
   const keys = port("midi").inputs[0],
     control = port("controls").inputs[0];
-  console.log("ARMED. Press a key to cue the take. Keep playing notes and pads for 20 seconds.");
+  console.log(
+    "ARMED. Press a key to cue the take. Use keys with varied velocities, pads on a distinct channel, press/release sustain, pitch bend, modulation and another CC knob.",
+  );
   const arg = process.argv.indexOf("--bindings");
   const bindings = arg < 0 ? [] : JSON.parse(process.argv[arg + 1]);
   const monitors = [],
@@ -77,7 +80,7 @@ async function main() {
     (e) => ({ e }),
   );
   await wait(16000);
-  console.log("TRANSPORT. Press Play then Stop once.");
+  console.log("TRANSPORT. Press Play, Stop, Record, Stop once each.");
   const take = await call("akai_stop_recording", { grid: 120 });
   const raw = JSON.parse(await readFile(take.raw, "utf8"));
   assert.deepEqual(await identify(keys), ids[0]);
@@ -110,14 +113,19 @@ async function main() {
   );
   assert.equal((await identify(control)).deviceId, ids[0].deviceId);
   assert.equal(checkTake(raw, keys), 8);
+  console.log(
+    "Expressive performance",
+    performanceEvidence(raw.events, Number(process.env.SNOOP_MPK_PAD_CHANNEL ?? 10)),
+  );
   for (const path of [take.midi, take.quantized]) {
     const song = midiToSong(await readFile(path), { id: "check" });
     assert.equal(song.parts.flatMap((p) => p.notes).length, take.notes);
+    verifyExpression(raw, song);
     if (path === take.quantized) assert.ok(song.parts.every((p) => p.notes.every((n) => n.tick % 120 === 0)));
   }
   assert.notEqual(take.midi, take.quantized);
   console.log("Verified raw and quantized takes.");
-  assert.ok(!controls.truncated && actions.join(",") === "play,stop", "Expected exactly one mapped Play and Stop.");
+  verifyTransport(controls);
   console.log("Verified USB transport.");
 }
 try {

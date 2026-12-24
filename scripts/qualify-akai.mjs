@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { midiToSong } from "@snoop/midi";
 import { checkTake } from "./phase9/artifacts.mjs";
 import { identify, checkReturn } from "./phase9/devices.mjs";
+import { performanceEvidence, verifyExpression, verifyTransport } from "./native-evidence.mjs";
 import { qualify } from "./qualification.mjs";
 
 await qualify("akai", async ({ call, live, blocked, report }) => {
@@ -29,31 +30,33 @@ await qualify("akai", async ({ call, live, blocked, report }) => {
     "DIN output belongs to a different device",
   );
   report("CoreMIDI", "Music, Software Control and DIN belong to one connected device");
-  console.log("Play notes on keys and pads in every bar for the next 16 seconds at 120 BPM.");
+  console.log(
+    "Use varied key velocities and pads on a distinct channel in every bar. Press and release sustain, bend pitch, move modulation and another CC knob. 16 seconds at 120 BPM.",
+  );
   await call("akai_start_recording", { port: keys, title: "Eight bars", bpm: 120 });
   await new Promise((r) => setTimeout(r, 16000));
   const take = await call("akai_stop_recording", { grid: 120 });
   const raw = JSON.parse(await readFile(take.raw));
   assert.equal(checkTake(raw, keys), 8);
+  report("MIDI performance", performanceEvidence(raw.events, Number(process.env.SNOOP_MPK_PAD_CHANNEL ?? 10)));
   assert.deepEqual(await identify(keys), identity);
   assert.ok(!take.overflow && raw.events.length > 0 && take.notes > 0);
   const count = (song) => song.parts.reduce((n, p) => n + p.notes.length, 0);
   assert.notEqual(take.midi, take.quantized);
   const original = midiToSong(await readFile(take.midi), { id: "original" });
   const groove = midiToSong(await readFile(take.quantized), { id: "groove" });
+  verifyExpression(raw, original);
+  verifyExpression(raw, groove);
   assert.equal(count(original), take.notes);
   assert.equal(count(groove), take.notes);
   assert.ok(groove.parts.every((p) => p.notes.every((n) => n.tick % 120 === 0)));
   report("Original and quantized take", { notes: take.notes, seconds: take.seconds });
-  console.log("Press Start then Stop on the Software Control port.");
+  console.log("Press Play, Stop, Record, Stop once each on the Software Control port.");
   const arg = process.argv.indexOf("--bindings");
   const bindings = arg < 0 ? [] : JSON.parse(process.argv[arg + 1]);
-  const controls = await call("akai_listen_controls", { port: buttons, ms: 5000, bindings });
+  const controls = await call("akai_listen_controls", { port: buttons, ms: 10000, bindings });
   assert.equal((await identify(buttons)).deviceId, identity.deviceId);
-  assert.ok(
-    !controls.truncated && controls.actions.map((e) => e.action).join(",") === "play,stop",
-    "Expected one mapped Play followed by Stop. Check Trnspt on the device.",
-  );
+  verifyTransport(controls);
   report("Software Control events", controls.events.length);
   const i = process.argv.indexOf("--return-port");
   if (!process.argv.includes("--din-usb") || i < 0 || !process.argv[i + 1])

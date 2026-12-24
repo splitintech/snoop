@@ -11,7 +11,8 @@ export const MIDI_MAX_BYTES = 5 * 1024 * 1024;
 export async function readMidiFile(root: string, path: string): Promise<{ file: string; song: Song }> {
   const file = inputFile(root, path);
   if (![".mid", ".midi"].includes(extname(file).toLowerCase())) throw new Error(`Not a MIDI file: ${path}`);
-  if ((await stat(file)).size > MIDI_MAX_BYTES) throw new Error(`${path} is larger than ${MIDI_MAX_BYTES / 1024 / 1024} MB.`);
+  if ((await stat(file)).size > MIDI_MAX_BYTES)
+    throw new Error(`${path} is larger than ${MIDI_MAX_BYTES / 1024 / 1024} MB.`);
   return { file, song: midiToSong(new Uint8Array(await readFile(file)), { id: "imported", title: "Imported" }) };
 }
 
@@ -26,14 +27,24 @@ export function partAt(song: Song, part: number): MidiPart {
 }
 
 /** The song's tempo changes as a tempo map for gb_play_sequence and gb_record_notes_to_new_track. */
-export const tempoMapOf = (song: Song): TempoPoint[] => song.tempos.map((t) => ({ beat: t.tick / song.ppq, bpm: t.bpm }));
+export const tempoMapOf = (song: Song): TempoPoint[] =>
+  song.tempos.map((t) => ({ beat: t.tick / song.ppq, bpm: t.bpm }));
 
-/** A part's notes as beat-grid events. */
-export const eventsOf = (song: Song, part: MidiPart): SequenceEvent[] =>
-  part.notes.map((n) => ({
+/** Controllers precede notes on the same tick. Invert bendBytes to retain all 14 bits. */
+export const eventsOf = (song: Song, part: MidiPart): SequenceEvent[] => [
+  ...(part.expression ?? []).map((event) => ({
+    startBeat: event.tick / song.ppq,
+    durationBeats: 1 / song.ppq,
+    channel: part.channel + 1,
+    ...(event.type === "cc"
+      ? { cc: { controller: event.controller, value: event.value } }
+      : { bend: { value: (event.value + 8192) / 8191.5 - 1 } }),
+  })),
+  ...part.notes.map((n) => ({
     note: n.pitch,
     startBeat: n.tick / song.ppq,
     durationBeats: Math.max(n.duration, 1) / song.ppq,
     velocity: Math.max(1, n.velocity),
     channel: part.channel + 1,
-  }));
+  })),
+];

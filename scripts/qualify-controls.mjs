@@ -59,9 +59,12 @@ try {
   const bindings = [
     { kind: "cc", number: 110, channel: 1, action: "play" },
     { kind: "note", number: 42, channel: 1, action: "stop" },
+    { kind: "cc", number: 111, channel: 1, action: "record" },
   ];
   const sequences = [
     ["play", [176, 110, 127], [176, 110, 0]],
+    ["stop", [144, 42, 64], [128, 42, 0]],
+    ["record", [176, 111, 127], [176, 111, 0]],
     ["stop", [144, 42, 64], [128, 42, 0]],
   ];
   for (const [i, [action, press, release]] of sequences.entries()) {
@@ -86,9 +89,10 @@ try {
     const preview = await d.preview(proposal.id);
     assert.equal(preview.input.params.action, action);
     await settle(await d.approve(proposal.id, preview.inputDigest));
-    assert.equal(gb.fake.state.transport.playing, action === "play");
+    assert.equal(gb.fake.state.transport.playing, ["play", "record"].includes(action));
+    if (action === "record") assert.equal(gb.fake.state.transport.recording, true);
   }
-  assert.deepEqual(dispatched, ["play", "stop"]);
+  assert.deepEqual(dispatched, ["play", "stop", "record", "stop"]);
   console.log(
     JSON.stringify({
       kind: "virtual-controller",
@@ -96,7 +100,7 @@ try {
       virtualRejectedForLive: true,
       transport: "simulated GarageBand",
       dispatched,
-      approvals: 4,
+      approvals: 8,
     }),
   );
 } finally {

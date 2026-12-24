@@ -168,6 +168,7 @@ async function standalone(path: string, version: string, ramGB: number) {
   if (extname(path).toLowerCase() !== ".xpj") throw new Error("Expected an .xpj project.");
   const { data, format, container } = await decode(path);
   const dataDir = join(dirname(path), basename(path, extname(path)) + "_[ProjectData]");
+  const media = new Set<string>();
   const checks: { name: string; status: "pass" | "warn" | "fail"; detail: unknown }[] = [];
   const check = (name: string, status: "pass" | "warn" | "fail", detail: unknown) =>
     checks.push({ name, status, detail });
@@ -194,6 +195,22 @@ async function standalone(path: string, version: string, ramGB: number) {
       (f) => !files.includes(relative(dataDir, resolve(dirname(path), f.replaceAll("\\", "/")))),
     );
     check("files", missing.length ? "fail" : !listed.length || truncated ? "warn" : "pass", { missing, truncated });
+    // Check project references, never accept a stray WAV dropped next to an XPJ.
+    // JSON and XML revisions keep the paths in different fields.
+    const visit = (item: unknown, depth = 0) => {
+      if (depth > 60) throw Error("Project media nesting too deep.");
+      if (item && typeof item === "object") {
+        for (const value of Object.values(item)) visit(value, depth + 1);
+      } else if (typeof item === "string" && /\.(wav|aiff?|flac)$/i.test(item)) {
+        const path = item.replaceAll("\\", "/");
+        const candidates = new Set([resolve(dirname(dataDir), path), resolve(dataDir, path)]);
+        for (const candidate of candidates) {
+          const rel = relative(dataDir, candidate);
+          if (files.includes(rel)) media.add(rel);
+        }
+      }
+    };
+    visit(data);
     const samples = files.filter((f) => /\.(wav|aiff?|mp3|flac)$/i.test(f));
     let bytes = 0;
     for (const f of samples) bytes += (await stat(join(dataDir, f))).size;
@@ -227,6 +244,7 @@ async function standalone(path: string, version: string, ramGB: number) {
   return {
     format,
     checks,
+    referencedAudio: [...media].sort(),
     compatible: checks.some((c) => c.status === "fail") ? false : checks.some((c) => c.status === "warn") ? null : true,
   };
 }

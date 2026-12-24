@@ -3,10 +3,12 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { decodeAudio } from "@snoop/song";
 import { createInterface } from "node:readline/promises";
-import { garagePerformance } from "./supervised.mjs";
+import { measureProfile, withAkai } from "./native-evidence.mjs";
+import { checkStems } from "../packages/host/dist/transfers.js";
+import { garagePerformance, garageRecording } from "./supervised.mjs";
 import { qualify } from "./qualification.mjs";
 
-await qualify("garageband", async ({ call, live, report, blocked }) => {
+await qualify("garageband", async ({ call, live, root, report, blocked }) => {
   const hash = async (path) =>
     createHash("sha256")
       .update(await readFile(path))
@@ -52,6 +54,7 @@ await qualify("garageband", async ({ call, live, report, blocked }) => {
   const { project } = await call("gb_open_midi_as_new_project", { path: midi });
   const verify = async () => {
     const doc = (await call("gb_status")).documents[0];
+    assert.equal((await call("gb_status")).documents.length, 1, "Unexpected second project");
     assert.ok(doc && doc.name === project.name && doc.path === project.path, "project changed");
     assert.equal(await hash(midi), original);
   };
@@ -68,9 +71,35 @@ await qualify("garageband", async ({ call, live, report, blocked }) => {
   await verify();
   await call("gb_set_sound", { track: 1, search: "Classic Electric Piano" });
   await verify();
+  if (process.argv.includes("--controller")) {
+    const term = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      const before = await call("gb_list_tracks");
+      assert.equal(
+        await term.question(
+          "Confirm Auto Assign, the MPK selection and red DAW preset. Open Smart Controls on a software instrument. Type AUTO. ",
+        ),
+        "AUTO",
+      );
+      await withAkai(root, (akai) => measureProfile(akai, term, "garageband", report));
+      assert.equal(
+        await term.question(
+          "Restore the original track selection, controls and mute states. Stop transport and type READY. ",
+        ),
+        "READY",
+      );
+      await verify();
+      assert.deepEqual(await call("gb_list_tracks"), before);
+    } finally {
+      term.close();
+    }
+  }
   if (process.argv.includes("--native")) await garagePerformance(call, project, verify, report);
   await call("gb_set_cycle", { on: false });
-  const { mix, stems, restored } = await call("gb_export_stems");
+  const prior = await call("gb_list_tracks");
+  const { mix, stems, restored } = await call("gb_export_stems", {
+    expected: { name: project.name, path: project.path },
+  });
   assert.equal(stems.length, 2);
   assert.equal(restored, true);
   const { frames, pcm } = await decodeAudio(mix);
@@ -83,5 +112,21 @@ await qualify("garageband", async ({ call, live, report, blocked }) => {
   }
   await verify();
   assert.equal(await hash(mix), mixHash);
+  assert.deepEqual(await call("gb_list_tracks"), prior, "Selection or mute and solo state changed");
+  assert.deepEqual(
+    stems.map((s) => [s.name, s.track]),
+    prior.tracks.map((t) => [t.name, t.track]),
+  );
+  const check = await checkStems(
+    mix,
+    stems.map((s) => s.file),
+  );
+  report("GarageBand reconstruction", { frames: check.frames, residual: check.residualDb, verified: check.verified });
+  assert.ok(
+    check.verified,
+    "Disable master processing or solo-dependent effects. Re-export and investigate the mismatch.",
+  );
   report("Tempo, sound, original MIDI, mix and aligned stems", { frames, stems: stems.length, restored });
+  if (process.argv.includes("--native")) await garageRecording(call, verify, report);
+  await verify();
 });

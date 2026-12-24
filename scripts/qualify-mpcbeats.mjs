@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { wave, decodeAudio, RATE } from "@snoop/song";
 import { createInterface } from "node:readline/promises";
+import { measureProfile } from "./native-evidence.mjs";
 import { mpcPerformance } from "./supervised.mjs";
 import { qualify } from "./qualification.mjs";
 
@@ -87,16 +88,16 @@ await qualify("akai", async ({ call, live, root, report, blocked }) => {
         "BEATS"
       )
         return blocked("Edition or activation unconfirmed");
-      for (const control of mapping.checks.slice(1)) {
-        if (
-          (await term.question("Operate " + control + " on the MPK and verify the response in MPC. Type YES. ")) !==
-          "YES"
-        )
-          return blocked("Physical control unconfirmed");
-      }
-      report("MPC 3 Beats", { version, automatic: true, physicalResponses: "owner-confirmed" });
+      await measureProfile(call, term, "mpc3", report);
+      const observed = await call("mpc3_verify_mapping");
+      assert.ok(observed.verified && observed.available, "MPC 3 automatic mapping unverified");
+      report("MPC 3 Beats", { version, automatic: true, physicalResponses: observed.passed });
+      assert.equal(
+        await term.question("Restore a fresh, stopped disposable session with no mute or solo. Type READY. "),
+        "READY",
+      );
     }
-    if (native) await mpcPerformance(term, call, root, bundle, parts, probe, report, modern);
+    if (native) await mpcPerformance(term, call, root, bundle, parts, await call("mpcbeats_ax_probe"), report, modern);
     if (
       !modern &&
       (await term.question("Verify the active MPK mini IV mapping with MIDI Learn, then type MAPPED. ")) !== "MAPPED"

@@ -4,7 +4,7 @@ import { readdir, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
-import { locateMpc,readCenter,openCenter } from "./software.js";
+import { locateMpc, readCenter, openCenter } from "./software.js";
 import * as z from "zod/v4";
 import * as ax from "@snoop/ax";
 import { audioInfo, decodeAudio, RATE, tickToSeconds, wave } from "@snoop/song";
@@ -86,32 +86,54 @@ async function exportBundle(root: string, q: z.infer<typeof bundle>) {
     instructions:
       "Import sequence.mid in MPC Beats. Place each stereo WAV at the project start. Leading silence is included.",
   };
-  const bytes=Buffer.from(JSON.stringify(manifest,null,2));
+  const bytes = Buffer.from(JSON.stringify(manifest, null, 2));
   await writeFile(join(folder, "manifest.json"), bytes, { flag: "wx" });
-  return { folder, manifestSha256:hash(bytes), ...manifest };
+  return { folder, manifestSha256: hash(bytes), ...manifest };
 }
 
 export function system(env: NodeJS.ProcessEnv) {
   const path = resolve(env.MPC_BEATS_APP || "/Applications/MPC Beats.app");
   return {
     async status() {
-      const {selected,conflict}=await locateMpc(env);
-      const matches=selected?(await ax.runningApps()).filter(a=>a.bundleId===selected.id):[];
-      const ambiguous=conflict||matches.length>1||!!(matches[0]?.path&&matches[0].path!==selected?.path);
-      return {installed:!!selected&&!ambiguous,conflict:ambiguous,version:selected?.version??null,bundleId:ambiguous?null:selected?.id??null,running:!ambiguous&&matches.length===1};
+      const { selected, conflict } = await locateMpc(env);
+      const matches = selected ? (await ax.runningApps()).filter((a) => a.bundleId === selected.id) : [];
+      const ambiguous = conflict || matches.length > 1 || !!(matches[0]?.path && matches[0].path !== selected?.path);
+      return {
+        installed: !!selected && !ambiguous,
+        conflict: ambiguous,
+        version: selected?.version ?? null,
+        bundleId: ambiguous ? null : (selected?.id ?? null),
+        running: !ambiguous && matches.length === 1,
+      };
     },
-    openCenter,readCenter,
+    openCenter,
+    readCenter,
     runningApps: ax.runningApps,
+    setValue: ax.setValue,
+    inspect: ax.inspect,
+    endpoints: async () =>
+      (
+        await ax.callHelper<{
+          inputs: {
+            id: number;
+            deviceId: number;
+            deviceBacked: boolean;
+            device: string;
+            online: boolean;
+            name: string;
+          }[];
+        }>({ command: "midiEndpoints" })
+      ).inputs,
     clickMenu: ax.clickMenu,
     press: ax.press,
     pressKey: ax.pressKey,
     typeText: ax.typeText,
     measurePlayback: ax.measurePlayback,
-    sleep: (ms:number) => new Promise<void>(resolve=>setTimeout(resolve,ms)),
-    launch: async (id:string,opts?:{activate?:boolean})=>{
-      const {selected}=await locateMpc(env);
-      if(!selected||selected.id!==id)throw Error("MPC selection changed.");
-      await run("/usr/bin/open",[...(opts?.activate?[]:["-g"]),selected.path],{timeout:30000});
+    sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+    launch: async (id: string, opts?: { activate?: boolean }) => {
+      const { selected } = await locateMpc(env);
+      if (!selected || selected.id !== id) throw Error("MPC selection changed.");
+      await run("/usr/bin/open", [...(opts?.activate ? [] : ["-g"]), selected.path], { timeout: 30000 });
     },
     quit: ax.quit,
     windows: ax.windows,
@@ -180,10 +202,14 @@ export function beatsTools(root: string, sys: ReturnType<typeof system>) {
     }
   }
   return [
-    ...sessionTools(root,sys,async fn=>{
-      if(busy) throw Error("An MPC Beats operation is already in progress.");
-      busy=true;
-      try {return await fn();} finally {busy=false;}
+    ...sessionTools(root, sys, async (fn) => {
+      if (busy) throw Error("An MPC Beats operation is already in progress.");
+      busy = true;
+      try {
+        return await fn();
+      } finally {
+        busy = false;
+      }
     }),
     tool(
       "mpcbeats_status",
@@ -214,14 +240,22 @@ export function beatsTools(root: string, sys: ReturnType<typeof system>) {
       "Scan local MPC mapping files for MPK mini IV support. Cannot infer the active mapping.",
       empty,
       "read",
-      async () => /^3\./.test((await sys.status()).version??"")?{maps:[],mpkMiniIV:false,automatic:true,activeMapping:"Verify physical DAW preset responses in MPC 3."}:maps(sys.maps),
+      async () =>
+        /^3\./.test((await sys.status()).version ?? "")
+          ? {
+              maps: [],
+              mpkMiniIV: false,
+              automatic: true,
+              activeMapping: "Verify physical DAW preset responses in MPC 3.",
+            }
+          : maps(sys.maps),
     ),
     tool(
       "mpcbeats_ax_probe",
       "Measure accessible windows, menus, roles and actions in a running MPC Beats instance. Does not click or return text field contents.",
-      z.strictObject({ expectedTracks:z.array(z.string().trim().min(1).max(256)).min(1).max(10).optional() }),
+      z.strictObject({ expectedTracks: z.array(z.string().trim().min(1).max(256)).min(1).max(10).optional() }),
       "read",
-      async ({expectedTracks}) => {
+      async ({ expectedTracks }) => {
         const status = await sys.status();
         const trusted = await sys.trusted();
         if (!status.running || !trusted || !status.bundleId) return { ...status, trusted, measured: false };
@@ -233,9 +267,12 @@ export function beatsTools(root: string, sys: ReturnType<typeof system>) {
         for (const n of nodes) roles[n.role] = (roles[n.role] ?? 0) + 1;
         return {
           measured: true,
-          ...(expectedTracks ? {placement: truncated ? null : inspectPlacement(nodes, expectedTracks)} : {}),
-          mainTitle: windows.find(w=>w.main)?.title,
-          controls: nodes.filter(n=>["AXPopUpButton","AXComboBox","AXMenuButton","AXButton"].includes(n.role)).slice(0,100).map(n=>({path:n.path,title:n.title,description:n.description,value:n.value})),
+          ...(expectedTracks ? { placement: truncated ? null : inspectPlacement(nodes, expectedTracks) } : {}),
+          mainTitle: windows.find((w) => w.main)?.title,
+          controls: nodes
+            .filter((n) => ["AXPopUpButton", "AXComboBox", "AXMenuButton", "AXButton"].includes(n.role))
+            .slice(0, 100)
+            .map((n) => ({ path: n.path, title: n.title, description: n.description, value: n.value })),
           windows: windows.length,
           menus: menus.length,
           nodes: nodes.length,

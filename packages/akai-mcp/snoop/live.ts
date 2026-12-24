@@ -13,6 +13,7 @@ import {
   type TimedMessage,
 } from "@snoop/midi";
 import { secondsToTicks } from "@snoop/song";
+import { measurement, type controller } from "./controller.js";
 import { save, title, tool } from "./common.js";
 import { assemble, bpm, byte, channel, note, numberOf, part, playOptions, schedule, velocity } from "./midi.js";
 
@@ -58,9 +59,42 @@ const binding = z.strictObject({
   kind: z.enum(["cc", "note"]),
   channel: z.int().min(1).max(16),
   number: z.int().min(0).max(127),
-  action: z.enum(["play", "continue", "stop", "rewind", "panic"]),
+  action: z.enum(["play", "continue", "stop", "rewind", "record", "panic"]),
 });
 type Binding = z.infer<typeof binding>;
+// Accept only bounded, standard MMC transport packets from Software Control.
+// Never persist arbitrary SysEx or a device dump in a performance.
+function mmc(b: number[]) {
+  if (b.length !== 6 || b[0] !== 240 || b[1] !== 127 || b[2]! > 127 || b[3] !== 6 || b[5] !== 247) return;
+  return ([undefined, "stop", "start", "start", undefined, "rewind", "record"] as const)[b[4]!];
+}
+
+export function performanceParts(take: RawTake, bpm: number) {
+  const timing = { ppq: 480, tempos: [{ tick: 0, bpm }] };
+  const { notes, channels } = takeToNotes(take, timing);
+  const parts = new Map<number, ReturnType<typeof part>>();
+  function channelPart(c: number) {
+    if (!parts.has(c)) parts.set(c, part("Channel " + (c + 1), parts.size, c, []));
+    return parts.get(c)!;
+  }
+  notes.forEach((n, i) => channelPart(channels[i]!).notes.push(n));
+  for (const { seconds, bytes } of take.events) {
+    if (bytes.length !== 3) continue;
+    const status = bytes[0]!,
+      a = bytes[1]!,
+      b = bytes[2]!;
+    if (![0xb, 0xe].includes(status >> 4) || a < 0 || b < 0 || a > 127 || b > 127) continue;
+    const p = channelPart(status & 15);
+    const tick = Math.round(secondsToTicks(timing, seconds));
+    (p.expression ??= []).push(
+      status >> 4 === 11
+        ? { type: "cc", tick, controller: a, value: b }
+        : { type: "bend", tick, value: a + (b << 7) - 8192 },
+    );
+  }
+  return { notes, parts: [...parts.values()], length: Math.round(secondsToTicks(timing, take.durationSeconds)) };
+}
+
 export function mapControls(events: TimedMessage[], bindings: Binding[]) {
   const map = new Map(bindings.map((b) => [[b.kind, b.channel, b.number].join("/"), b.action]));
   if (map.size !== bindings.length) throw new Error("Duplicate Software Control mapping.");
@@ -71,7 +105,8 @@ export function mapControls(events: TimedMessage[], bindings: Binding[]) {
     const e = interpret(message);
     let action: Binding["action"] | undefined;
     if (e.action === "start") action = "play";
-    else if (e.action === "stop" || e.action === "continue") action = e.action;
+    else if (e.action === "stop" || e.action === "continue" || e.action === "record" || e.action === "rewind")
+      action = e.action;
     else if (["cc", "noteOn", "noteOff"].includes(e.action) && e.bytes.length === 3) {
       const key = [e.action === "cc" ? "cc" : "note", e.channel, e.data].join("/");
       if (e.action === "noteOff" || !e.value) {
@@ -94,7 +129,8 @@ function interpret({ seconds, bytes }: TimedMessage) {
   const [status = 0, data = 0, value = 0] = bytes;
   const kind = status >> 4;
   const action =
-    status === 250
+    mmc(bytes) ??
+    (status === 250
       ? "start"
       : status === 251
         ? "continue"
@@ -108,11 +144,17 @@ function interpret({ seconds, bytes }: TimedMessage) {
                 ? "noteOff"
                 : kind === 12
                   ? "program"
-                  : "other";
+                  : "other");
   return { seconds, bytes, action, channel: status < 240 ? (status & 15) + 1 : null, data, value };
 }
 
-export function liveRig(root: string, getBackend: () => MidiBackend, now = () => performance.now(), hosted = false) {
+export function liveRig(
+  root: string,
+  getBackend: () => MidiBackend,
+  now = () => performance.now(),
+  hosted = false,
+  monitor?: ReturnType<typeof controller>,
+) {
   let playback: { abort: AbortController; port: string; done: Promise<void> } | undefined;
   let lastError: string | undefined;
   let stopping = false;
@@ -199,11 +241,11 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
           overflow = true;
           return;
         }
-        if (bytes[0] === 240 || bytes.length > 3) return;
+        if ((bytes[0] === 240 || bytes.length > 3) && !(role(name) === "controls" && mmc(bytes))) return;
         events.push({ seconds: (now() - begin) / 1000, bytes: [...bytes] });
         if (!disconnected) observeEvent?.(events);
       },
-      { timing: role(name) === "controls" },
+      { timing: role(name) === "controls", mmc: role(name) === "controls" },
     );
     let closed = false,
       end = 0;
@@ -343,15 +385,29 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
     ),
     tool(
       "akai_listen_controls",
-      "Monitor Software Control. Map note and CC presses or standard start, continue and stop. dispatch=true submits the first match through the unified host for separate approval.",
+      "Monitor Software Control. Map notes, CCs, start, continue, stop and MMC transport including Record. dispatch=true submits the first match through the unified host for separate approval.",
       z.object({
         port: port.optional(),
         ms: listen,
+        measurement: measurement.optional(),
+        paired: z
+          .strictObject({
+            songId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+            revision: z.int().positive(),
+            bar: z.int().min(1).max(9999).default(1),
+          })
+          .optional(),
         bindings: z.array(binding).max(32).default([]),
         dispatch: z.boolean().default(false),
       }),
       "write",
       async (q) => {
+        if (q.paired && !q.dispatch) throw Error("Paired sessions require separately approved host dispatch.");
+        if (q.measurement) {
+          if (!monitor || q.dispatch || q.bindings.length || q.port || recording || playback)
+            throw Error("Run controller measurements alone with dispatch off. Stop other MIDI jobs first.");
+          return monitor.observe(q.measurement, q.ms);
+        }
         if (q.dispatch && !hosted) throw new Error("Transport dispatch requires the unified Snoop host.");
         return observe("controls", q.ms, q.port, q.bindings, q.dispatch);
       },
@@ -416,17 +472,7 @@ export function liveRig(root: string, getBackend: () => MidiBackend, now = () =>
           );
           recording = undefined;
           if (disconnected) throw new Error("MIDI input disconnected. Partial raw take retained at " + raw);
-          const timing = { ppq: 480, tempos: [{ tick: 0, bpm: active.bpm }] };
-          const { notes, channels } = takeToNotes(take, timing);
-          const parts = [...new Set(channels)].map((c, i) =>
-            part(
-              "Channel " + (c + 1),
-              i,
-              c,
-              notes.filter((_, index) => channels[index] === c),
-            ),
-          );
-          const length = Math.round(secondsToTicks(timing, take.durationSeconds));
+          const { notes, parts, length } = performanceParts(take, active.bpm);
           const original = assemble(active.label, active.bpm, parts, length);
           const groove = assemble(
             active.label + " groove",
