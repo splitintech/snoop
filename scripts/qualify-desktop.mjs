@@ -108,6 +108,7 @@ async function probe() {
       "mpcbeats_activate_mapping",
       "mpcbeats_open_project",
       "mpcbeats_verify_playback",
+      "snoop_master",
     ];
     for (const name of automation) {
       const tool = tools.find((t) => t.name === name);
@@ -120,6 +121,8 @@ async function probe() {
     const reads = ["inspect", "preview", "watch"];
     for (const op of [
       ...reads,
+      "arrange",
+      "collect_lmms",
       "bind",
       "disconnect",
       "extract",
@@ -136,6 +139,7 @@ async function probe() {
       const tool = sessionTools.find((t) => t.name === name);
       assert.equal(tool?.risk, reads.includes(op) ? "read" : "write", name + " missing or wrong access level");
     }
+    assert.equal(tools.find((t) => t.name === "snoop_master_review")?.risk, "read");
     const checks = {};
     for (const name of [
       "snoop_list_songs",

@@ -130,3 +130,74 @@ test("no live workflow accepts a self-declared preview or mismatched source", as
   await save({ kind: "notarized", sourceSha256: "different" });
   await assert.rejects(candidateInfo(file, "a", "b"));
 });
+
+test("a disposable desktop journal waits for manual review and actual MPC signal before completing", async (t) => {
+  const { session } = await import("../apps/desktop/qualification.mjs");
+  const { readFile, readdir } = await import("node:fs/promises");
+  const { setTimeout: wait } = await import("node:timers/promises");
+  const root = await mkdtemp(join(tmpdir(), "snoop-journal-"));
+  const id = "a".repeat(32);
+  const write = (name, value) => writeFile(join(root, name), JSON.stringify(value), { flag: "wx" });
+  const read = async (name) => {
+    for (let i = 0; i < 60; i++) {
+      const names = await readdir(root);
+      if (names.includes("failed.json")) throw Error("Journal failed");
+      if (names.includes(name)) return JSON.parse(await readFile(join(root, name), "utf8"));
+      await wait(50);
+    }
+    throw Error("Missing " + name);
+  };
+  await write("session.json", { mode: "local", id });
+  const journal = await session(root);
+  t.after(async () => {
+    await journal.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  let armed = false,
+    measured = false;
+  const expectedTracks = ["Keys"];
+  const observations = {
+    gb_check_permissions: { accessibility: true, automation: "granted" },
+    gb_status: { documents: [project] },
+    gb_list_tracks: { tracks: [{ track: 1, name: "Keys", selected: true }] },
+    gb_ui_snapshot: tree("C4 1.1.1"),
+    mpc3_detect_edition: { mpc3: true, edition: "beats", version: "3.0" },
+    mpc3_verify_mapping: { available: true },
+    mpcbeats_ax_probe: { mainTitle: "Disposable", placement: [{ name: "Keys", start: "1:1:0" }] },
+  };
+  const dispatcher = {
+    async submit(name, args) {
+      if (name === "mpcbeats_verify_playback") {
+        assert.deepEqual(args, { windowTitle: "Disposable", ms: 6000 });
+        armed = true;
+        return { id: "playback", state: "awaiting_approval" };
+      }
+      if (name === "mpcbeats_ax_probe") assert.deepEqual(args, { expectedTracks });
+      assert.ok(observations[name]);
+      return { state: "succeeded", result: observations[name] };
+    },
+    async status(key) {
+      assert.equal(key, "playback");
+      return measured
+        ? { state: "succeeded", result: { stopped: true, levels: { aboveThreshold: 200 } } }
+        : { state: "awaiting_approval" };
+    },
+  };
+  await journal.start({ dispatcher }, {});
+  await write("check-before.json", project);
+  await read("before.json");
+  observations.gb_ui_snapshot = tree("D4 1.2.1");
+  await write("check-after.json", project);
+  const delta = await read("change.json");
+  assert.equal(delta.changedNotes, 1);
+  assert.notEqual(delta.before, delta.after);
+  await write("inspect-mpc.json", expectedTracks);
+  for (let i = 0; i < 60 && !armed; i++) await wait(50);
+  assert.ok(armed);
+  await wait(320);
+  assert.ok(!(await readdir(root)).includes("placement.json"));
+  measured = true;
+  const result = await read("placement.json");
+  assert.ok(result.signal && result.stopped);
+  assert.equal(result.session, id);
+});

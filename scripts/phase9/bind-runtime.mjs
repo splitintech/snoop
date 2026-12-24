@@ -19,6 +19,8 @@ registerHooks({
     }
     if (/^(?:\.\.\/)+packages\/host\/dist\/transfers\.js$/.test(specifier))
       return { url: prefix + "@snoop/host/dist/transfers.js", shortCircuit: true };
+    if (/^(?:\.\.\/)+apps\/desktop\/readback\.mjs$/.test(specifier))
+      return { url: pathToFileURL(join(runtime, "readback.mjs")).href, shortCircuit: true };
     return nextResolve(specifier, context);
   },
 });
