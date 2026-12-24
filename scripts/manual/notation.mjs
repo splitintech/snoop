@@ -9,7 +9,7 @@ export function addNotation({ add, table, tip, rows }) {
       (n, i) =>
         '<rect x="' +
         (i * 100 + 5) +
-        '" y="3" width="97" height="153" rx="6" fill="#f4f8ed" stroke="#75958d"/><text x="' +
+        '" y="3" width="97" height="153" rx="6" fill="#fafafa" stroke="#8c8a8d"/><text x="' +
         (i * 100 + 54) +
         '" y="126">' +
         names[n] +
@@ -26,11 +26,11 @@ export function addNotation({ add, table, tip, rows }) {
       return (
         '<rect x="' +
         (x - 31) +
-        '" y="3" width="62" height="88" rx="5" fill="#193c3a"/><text fill="#f1f8eb" x="' +
+        '" y="3" width="62" height="88" rx="5" fill="#19191b"/><text fill="#fff" x="' +
         x +
         '" y="45">' +
         names[n] +
-        '4</text><text fill="#d3efb0" x="' +
+        '4</text><text fill="#ffa7a5" x="' +
         x +
         '" y="67">' +
         flats[n] +
@@ -39,7 +39,7 @@ export function addNotation({ add, table, tip, rows }) {
     })
     .join("");
   const k =
-    '<svg class="board" role="img" aria-label="One keyboard octave with note names" viewBox="0 0 708 164"><g font-family="DM" fill="#143633" font-size="15" font-weight="650" text-anchor="middle">' +
+    '<svg class="board" role="img" aria-label="One keyboard octave with note names" viewBox="0 0 708 164"><g font-family="DM" fill="#202024" font-size="15" font-weight="650" text-anchor="middle">' +
     keys +
     dark +
     "</g></svg>";

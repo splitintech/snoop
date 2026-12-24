@@ -1,0 +1,614 @@
+.toolLibrary {
+  container-type: inline-size;
+  --gutter: max(32px, (100cqw - 1080px) / 2);
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.toolTop,
+.toolScroll {
+  padding-inline: var(--gutter);
+}
+.toolTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 34px 23px;
+}
+.toolTop h1 {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.toolSearch,
+.toolLibrary .savedTools {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  background: var(--raised);
+  color: #bcc0c4;
+  border: 1px solid var(--edge);
+  border-radius: 11px;
+  gap: 10px;
+  padding: 0 12px;
+}
+.toolSearch {
+  width: min(40%, 382px);
+}
+.toolSearch:focus-within {
+  border-color: var(--accent);
+}
+.toolSearch input {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  outline: none;
+  color: white;
+  background: none;
+}
+.toolSearch input::placeholder {
+  color: #a0a4aa;
+}
+.toolSearch kbd {
+  white-space: nowrap;
+  border: 1px solid #363a3e;
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.toolLibrary .savedTools {
+  color: #e7e5e5;
+}
+.savedTools span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.toolLibrary .savedTools[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--selected);
+  border-color: var(--selected-edge);
+}
+.toolScroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding-bottom: 32px;
+  scroll-padding-block: 84px 8px;
+}
+.taskShortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+[data-group] {
+  --ink: var(--silver);
+}
+[data-group="Projects"],
+[data-group="Tracks"],
+[data-group="Composition"] {
+  --ink: var(--accent);
+}
+[data-group="Sounds"],
+[data-group="Music generation"],
+[data-group="Online libraries"] {
+  --ink: var(--accent-soft);
+}
+[data-group="Record & play"],
+[data-group="Drums & beats"],
+[data-group="Notes & MIDI"] {
+  --ink: #ff8584;
+}
+[data-group="Mix & export"],
+[data-group="Setup & devices"],
+[data-group="Shared sessions"] {
+  --ink: var(--silver);
+}
+.taskShortcuts button {
+  position: relative;
+  height: clamp(98px, 10.5cqw, 120px);
+  padding: 18px;
+  border-radius: 15px;
+  text-align: left;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 3px;
+  overflow: hidden;
+  isolation: isolate;
+  border-color: color-mix(in srgb, var(--ink) 20%, var(--panel));
+  background: linear-gradient(115deg, var(--panel) 0%, color-mix(in srgb, var(--ink) 16%, var(--canvas)) 98%);
+}
+.taskShortcuts button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(var(--ink) 0.7px, transparent 1px) right top / 6px 6px;
+  mask-image: linear-gradient(65deg, transparent 30%, #000 94%);
+  opacity: 0.36;
+  z-index: -2;
+}
+.taskShortcuts button:is(:hover:not(:disabled), [aria-pressed="true"]) {
+  background: linear-gradient(115deg, var(--raised), color-mix(in srgb, var(--ink) 28%, var(--canvas)));
+  border-color: var(--ink);
+}
+.taskShortcuts button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.taskShortcuts span {
+  font-size: clamp(14px, 1.45cqw, 17px);
+  font-weight: 680;
+  letter-spacing: -0.35px;
+  text-shadow: 0 1px 3px #0c0d0f;
+}
+.taskShortcuts small {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.toolArt {
+  position: absolute;
+  width: 50%;
+  max-width: 138px;
+  top: -2%;
+  right: -5%;
+  z-index: -1;
+  color: var(--ink);
+  transition: transform 0.24s ease;
+}
+.taskShortcuts button:is(:hover, :focus-visible) .toolArt {
+  transform: translate(-4px, -2px) rotate(-3deg);
+}
+.toolFilters {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line);
+}
+.toolApps {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(12px, 2.2cqw, 28px);
+}
+.toolApps button,
+.toolApps button:hover:not(:disabled) {
+  position: relative;
+  padding: 19px 0;
+  border: none;
+  background: none;
+  border-radius: 0;
+  color: #acb1b4;
+  font-size: 14px;
+  font-weight: 560;
+  white-space: nowrap;
+  gap: 7px;
+}
+.toolApps button:hover:not(:disabled) {
+  color: #fff;
+}
+.toolApps button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.toolApps button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: currentColor;
+}
+.taskFilter {
+  display: flex;
+  position: relative;
+  align-items: center;
+  color: #c7cbce;
+}
+.taskFilter svg {
+  position: absolute;
+  pointer-events: none;
+  width: 16px;
+}
+.taskFilter svg:first-child {
+  left: 11px;
+}
+.taskFilter svg:last-child {
+  right: 9px;
+}
+.taskFilter select {
+  cursor: pointer;
+  appearance: none;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  width: 158px;
+  padding: 8px 27px 8px 35px;
+  background: var(--panel);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.resultMeta {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--dim);
+  font-size: 13px;
+}
+.resultMeta button {
+  border: 0;
+  padding: 5px;
+  color: var(--accent);
+  background: transparent;
+}
+.resultMeta svg.lucide {
+  width: 15px;
+}
+.toolResults {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.toolResults li {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+.toolResults .toolPick {
+  display: flex;
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  padding: 14px 10px;
+  gap: 15px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
+}
+.toolResults .toolPick:hover:not(:disabled),
+.toolPick:focus-visible {
+  background: var(--raised);
+}
+.taskIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 10%, var(--canvas));
+}
+.taskIcon svg.lucide {
+  width: 21px;
+  height: 21px;
+}
+.toolCopy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.toolCopy strong {
+  font-size: 15px;
+  font-weight: 630;
+  letter-spacing: -0.15px;
+}
+.toolCopy small {
+  font-size: 13.5px;
+  line-height: 1.38;
+  font-weight: 430;
+  color: #acb0b6;
+}
+.smallSource {
+  display: none;
+}
+.toolSource {
+  color: #acb0b6;
+  font-size: 13px;
+  font-weight: 480;
+  margin-right: 46px;
+}
+.toolResults .toolStar {
+  position: absolute;
+  right: 26px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #8f969b;
+}
+.toolResults .toolStar[aria-pressed="true"] {
+  color: var(--accent);
+}
+.toolStar[aria-pressed="true"] svg,
+.savedTools[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.toolNext {
+  color: #8f969b;
+}
+.toolCaution,
+.toolNotice.risky {
+  color: #ffbc8a;
+}
+.noTools {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 56px 10px;
+  text-align: center;
+}
+.noTools svg.lucide {
+  color: var(--dim);
+  height: 32px;
+  width: 32px;
+}
+.toolIdentity,
+.toolFooter,
+.toolNotice,
+.toolArray {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.toolIdentity small {
+  display: block;
+}
+.toolIntro {
+  color: #d3d6d7;
+  font-size: 15px;
+}
+.toolField,
+.toolVariant,
+.toolMore[open],
+.toolTechnical[open] {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.sheet .toolForm .toolField label:not(.check),
+.toolGroup legend {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+}
+.toolForm :is(label, legend) small {
+  color: #aeb1b3;
+  font-weight: 420;
+  margin-left: 8px;
+}
+.toolForm :is(input, textarea, select) {
+  width: 100%;
+}
+.toolField textarea {
+  resize: vertical;
+  margin-top: 8px;
+}
+.toolStructured summary {
+  color: var(--accent);
+  font-size: 13px;
+}
+.toolGroup {
+  border: 1px solid var(--edge);
+  padding: 10px 14px 14px;
+  border-radius: 12px;
+}
+.toolArray > :first-child {
+  flex: 1;
+}
+.toolForm .toolArray button {
+  margin-top: 21px;
+}
+.toolTechnical,
+.toolMore {
+  border-top: 1px solid #33373a;
+  padding-top: 13px;
+}
+.toolTechnical summary {
+  font-weight: 450;
+  font-size: 13px;
+  color: #aeb4b9;
+}
+.toolTechnical[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.toolNotice {
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #c0c8ce;
+}
+.toolNotice svg {
+  margin-top: 1px;
+}
+.toolFooter {
+  justify-content: flex-end;
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding: 12px 0;
+  margin-bottom: -12px;
+}
+.toolValues {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+}
+.toolValues > div {
+  display: grid;
+  grid-template-columns: minmax(76px, 0.65fr) minmax(0, 1fr);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 10px;
+}
+.toolValues dt {
+  color: #aeb5bb;
+  overflow-wrap: anywhere;
+}
+.toolValues dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.toolValues > div:has(.toolValues, pre) {
+  display: block;
+}
+.toolValues .toolValues {
+  padding-left: 12px;
+  border-left: 1px solid var(--edge);
+  margin-top: 6px;
+}
+@container (max-width: 920px) {
+  .taskShortcuts {
+    gap: 10px;
+  }
+  .taskShortcuts button {
+    padding: 13px;
+  }
+  .toolArt {
+    width: 45%;
+    top: -6px;
+  }
+  .toolApps svg {
+    display: none;
+  }
+  .toolApps {
+    gap: 17px;
+  }
+}
+@container (max-width: 765px) {
+  .toolTop,
+  .toolScroll {
+    padding-inline: 20px;
+  }
+  .toolTop {
+    padding-block: 18px;
+    gap: 8px;
+  }
+  .toolTop h1 {
+    font-size: 26px;
+  }
+  .toolSearch {
+    width: auto;
+    flex: 1;
+    max-width: 290px;
+    min-width: 0;
+  }
+  .toolSearch kbd {
+    display: none;
+  }
+  .toolSearch input {
+    font-size: 13px;
+  }
+  .toolFilters {
+    gap: 6px;
+  }
+  .toolApps {
+    gap: 12px;
+  }
+  .toolApps button {
+    font-size: 13px;
+  }
+  .toolSource {
+    display: none;
+  }
+  .smallSource {
+    display: inline;
+    font-size: 12px;
+    font-weight: 450;
+    color: #b8bdc2;
+  }
+  .toolResults .toolPick {
+    gap: 10px;
+    padding-right: 48px;
+  }
+  .toolResults .toolStar {
+    right: 0;
+  }
+  .toolNext {
+    display: none;
+  }
+  .taskShortcuts span {
+    font-size: 14px;
+  }
+  .taskShortcuts button {
+    padding: 10px;
+    height: 94px;
+  }
+  .taskShortcuts small {
+    font-size: 12px;
+  }
+  .toolArt {
+    width: 44%;
+  }
+}
+@container (max-width: 590px) {
+  .taskFilter {
+    width: 38px;
+  }
+  .taskFilter select {
+    width: 38px;
+    padding: 8px 0;
+    color: transparent;
+  }
+  .taskFilter select option {
+    color: white;
+  }
+  .taskFilter svg:last-child {
+    display: none;
+  }
+  .toolApps {
+    flex-wrap: wrap;
+  }
+}
+@container (max-width: 550px) {
+  .taskShortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .taskShortcuts button {
+    height: 74px;
+  }
+  .toolArt {
+    width: 43%;
+    top: -2%;
+  }
+}
+@container (max-width: 495px) {
+  .toolTop {
+    flex-wrap: wrap;
+  }
+  .toolTop h1 {
+    flex: 1;
+  }
+  .toolSearch {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .taskShortcuts {
+    grid-template-columns: 1fr;
+  }
+  .toolArt {
+    width: 87px;
+  }
+  .toolApps {
+    gap: 6px 12px;
+  }
+  .toolApps button {
+    padding: 8px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toolArt {
+    transition: none;
+  }
+}

@@ -302,7 +302,7 @@ Follow [Install on macOS](#install-on-macos) to build and check the desktop prev
 
 1. Choose **Create a beat** for an eight-bar song or start with empty bars. Under **Songs**, inspect the notes and files, save a change as a new revision, or prepare an export or transfer.
 2. To connect a keyboard, choose **Record MIDI**, select the latest revision and choose an input. Review the command before sending. **Check devices** shows app and port status and guides GarageBand permission setup.
-3. Use **Commands** for model-free operations. **Tools** filters by toolset and shows each schema. Inserting a command leaves it editable until you send it.
+3. Open **Tools** to browse by task or app. Press **⌘ F** to search, or select the star beside a tool to keep it in **Saved**. Choose a tool, check its settings and select **Run tool** or **Continue**. For an editable Studio command, open **Technical details → Insert command**. This replaces the current draft and waits for you to send it.
 4. In **Model settings**, select an endpoint, discover or enter a model ID and test a profile. Chat sends your message and any selected song reference to the active endpoint. See [model privacy and credentials](docs/models.md).
 5. Review the exact action in **Activity**. Check its destination and input before choosing **Approve once** or **Reject**. Wait for a completed receipt. An unknown outcome calls for checking the destination before any retry.
 

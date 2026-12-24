@@ -1,3 +1,5 @@
+import { Columns2 } from "lucide-react";
+import { CardTitle, Disclosure } from "./WorkspaceCards";
 import { useState } from "react";
 import { read } from "./api";
 import { InstrumentIcon } from "./InstrumentIcon";
@@ -23,7 +25,9 @@ const indexName = "snoop.instrument-index.v1";
 
 export function Instruments(props: Props) {
   const revision = props.revision;
-  return <Comparison key={revision ? JSON.stringify([revision.song.id, revision.revision]) : "global"} {...props} />;
+  return (
+    <Comparison key={revision ? JSON.stringify([revision.song.id, revision.revision]) : "global"} {...props} />
+  );
 }
 
 function Comparison(props: Props) {
@@ -76,13 +80,17 @@ function Comparison(props: Props) {
   async function inspect() {
     if (!view) throw Error("Refresh the index first.");
     const p = await read<Panel>("sic_parameters");
-    if (p.window !== view.window || !p.current) throw Error("Check the instrument window and select a visible preset.");
+    if (p.window !== view.window || !p.current)
+      throw Error("Check the instrument window and select a visible preset.");
     results({ ...view, current: p.current });
     return p;
   }
   async function remember(slot: Slot) {
     const p = await inspect();
-    localStorage.setItem(key, JSON.stringify({ ...choices, [slot]: { preset: p.current, settings: p.adjustable } }));
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...choices, [slot]: { preset: p.current, settings: p.adjustable } }),
+    );
     refresh((v) => v + 1);
   }
   async function load(choice: Snapshot) {
@@ -107,10 +115,13 @@ function Comparison(props: Props) {
   }
   async function verify() {
     const p = await inspect();
-    const data = await read<{ selected: boolean; measured: boolean; levels?: { peak: number } }>("sic_verify_sound", {
-      window: p.window,
-      preset: p.current,
-    });
+    const data = await read<{ selected: boolean; measured: boolean; levels?: { peak: number } }>(
+      "sic_verify_sound",
+      {
+        window: p.window,
+        preset: p.current,
+      },
+    );
     setMeter(
       data.selected && data.measured && data.levels
         ? p.current + " · measured peak " + data.levels.peak.toFixed(4)
@@ -121,126 +132,143 @@ function Comparison(props: Props) {
   const visible = view?.presets.filter((p) => matches(p.name)) ?? [];
   const unseen = catalog.presets.filter((name) => matches(name) && !view?.presets.some((p) => p.name === name));
   return (
-    <div className="module">
-      <h2>Compare sounds</h2>
-      <p>Rank visible presets for this arrangement. Slots stay on this Mac with the selected track and revision.</p>
-      <ErrorLine message={error} />
-      {revision && (
-        <label>
-          Track in revision {revision.revision}
-          <select
-            value={part}
-            onChange={(e) => {
-              setPart(e.target.value);
-              results(undefined);
-            }}
-          >
-            {revision.song.parts.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label>
-        Genre for ranking
-        <input
-          maxLength={120}
-          value={genre}
-          onChange={(e) => {
-            setGenre(e.target.value);
-            results(undefined);
-          }}
-        />
-      </label>
-      <label>
-        Arrangement section
-        <input
-          maxLength={120}
-          value={section}
-          placeholder="Ambient intro"
-          onChange={(e) => {
-            setSection(e.target.value);
-            results(undefined);
-          }}
-        />
-      </label>
-      <button disabled={busy} onClick={() => void perform(search)}>
-        Refresh preset index
-      </button>
-      <label>
-        Filter indexed sounds
-        <input value={query} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+    <section className="module compareCard">
+      <CardTitle icon={Columns2} title="Compare sounds" />
       <p>
-        {catalog.instruments.length} registered instrument candidates · {catalog.presets.length} previously indexed
-        sounds
+        Rank visible presets for this arrangement. Slots stay on this Mac with the selected track and revision.
       </p>
-      {unseen.length > 0 && (
-        <details>
-          <summary>Indexed sounds awaiting a visible match</summary>
-          {unseen.slice(0, 50).join(", ")}
-        </details>
-      )}
-      {view && (
-        <>
-          {!visible.length && (
-            <p>
-              No exact match. Try these visible alternatives or check installed instruments.{" "}
-              {catalog.instruments.slice(0, 6).join(", ")}
-            </p>
+      <ErrorLine message={error} />
+      <div className="comparisonGrid">
+        <div className="ranking">
+          {revision && (
+            <label>
+              Track in revision {revision.revision}
+              <select
+                value={part}
+                onChange={(e) => {
+                  setPart(e.target.value);
+                  results(undefined);
+                }}
+              >
+                {revision.song.parts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
-          {(visible.length ? visible : view.presets).slice(0, 6).map((v) => (
-            <button
-              key={v.name}
-              disabled={busy || !view.current}
-              onClick={() => void perform(() => load({ preset: v.name, settings: [] }))}
-            >
-              <InstrumentIcon art={artwork(v.name, "keys")} width={19} height={19} />
-              {v.name} {v.reasons.join(" · ")}
-            </button>
-          ))}
-          <p>Last readback · {view.current ?? "Select manually"}</p>
-        </>
-      )}
-      <label>
-        <input type="checkbox" checked={isolated} onChange={(e) => isolate(e.target.checked)} />
-        Only this track receives preview MIDI
-      </label>
-      {(["A", "B"] as const).map((slot) => {
-        const choice = choices[slot];
-        return (
-          <div key={slot}>
-            <strong>
-              {choice && <InstrumentIcon art={artwork(choice.preset, "keys")} width={18} height={18} />}
-              {slot} · {choice?.preset ?? "Empty"}
-            </strong>
-            <button disabled={busy || !view} onClick={() => void perform(() => remember(slot))}>
-              Save current to {slot}
-            </button>
-            {choice && (
-              <>
-                <p>{choice.settings.map((p) => p.name + " " + p.value).join(" · ") || "Preset only"}</p>
-                {view && choice.preset !== view.current && !view.presets.some((p) => p.name === choice.preset) ? (
-                  <p>Unavailable in this list. Select another visible sound above.</p>
-                ) : (
-                  <button disabled={busy || !view} onClick={() => void perform(() => load(choice))}>
-                    Review recall {slot}
-                  </button>
-                )}
-                <button disabled={busy || !view || !isolated} onClick={() => void perform(() => listen(choice))}>
-                  Audition {slot}
-                </button>
-              </>
-            )}
+          <div className="fields">
+            <label>
+              Genre for ranking
+              <input
+                maxLength={120}
+                value={genre}
+                onChange={(e) => {
+                  setGenre(e.target.value);
+                  results(undefined);
+                }}
+              />
+            </label>
+            <label>
+              Arrangement section
+              <input
+                maxLength={120}
+                value={section}
+                placeholder="Ambient intro"
+                onChange={(e) => {
+                  setSection(e.target.value);
+                  results(undefined);
+                }}
+              />
+            </label>
           </div>
-        );
-      })}
-      <button disabled={busy || !view} onClick={() => void perform(verify)}>
-        Verify recent audition
-      </button>
-      <p role="status">{meter}</p>
-    </div>
+          <button disabled={busy} onClick={() => void perform(search)}>
+            Refresh preset index
+          </button>
+          <label>
+            Filter indexed sounds
+            <input value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <p>
+            {catalog.instruments.length} registered instrument candidates · {catalog.presets.length} previously
+            indexed sounds
+          </p>
+          {unseen.length > 0 && (
+            <details>
+              <Disclosure>Indexed sounds awaiting a visible match</Disclosure>
+              {unseen.slice(0, 50).join(", ")}
+            </details>
+          )}
+          {view && (
+            <>
+              {!visible.length && (
+                <p>
+                  No exact match. Try these visible alternatives or check installed instruments.{" "}
+                  {catalog.instruments.slice(0, 6).join(", ")}
+                </p>
+              )}
+              {(visible.length ? visible : view.presets).slice(0, 6).map((v) => (
+                <button
+                  key={v.name}
+                  disabled={busy || !view.current}
+                  onClick={() => void perform(() => load({ preset: v.name, settings: [] }))}
+                >
+                  <InstrumentIcon art={artwork(v.name, "keys")} width={19} height={19} />
+                  {v.name} {v.reasons.join(" · ")}
+                </button>
+              ))}
+              <p>Last readback · {view.current ?? "Select manually"}</p>
+            </>
+          )}
+        </div>
+        <div className="slotControls">
+          <label className="inline">
+            <input type="checkbox" checked={isolated} onChange={(e) => isolate(e.target.checked)} />
+            Only this track receives preview MIDI
+          </label>
+          <div className="slotPair">
+            {(["A", "B"] as const).map((slot) => {
+              const choice = choices[slot];
+              return (
+                <div className="compareSlot" key={slot}>
+                  <strong>
+                    {choice && <InstrumentIcon art={artwork(choice.preset, "keys")} width={18} height={18} />}
+                    {slot} · {choice?.preset ?? "Empty"}
+                  </strong>
+                  <button disabled={busy || !view} onClick={() => void perform(() => remember(slot))}>
+                    Save current to {slot}
+                  </button>
+                  {choice && (
+                    <>
+                      <p>{choice.settings.map((p) => p.name + " " + p.value).join(" · ") || "Preset only"}</p>
+                      {view &&
+                      choice.preset !== view.current &&
+                      !view.presets.some((p) => p.name === choice.preset) ? (
+                        <p>Unavailable in this list. Select another visible sound above.</p>
+                      ) : (
+                        <button disabled={busy || !view} onClick={() => void perform(() => load(choice))}>
+                          Review recall {slot}
+                        </button>
+                      )}
+                      <button
+                        disabled={busy || !view || !isolated}
+                        onClick={() => void perform(() => listen(choice))}
+                      >
+                        Audition {slot}
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <button disabled={busy || !view} onClick={() => void perform(verify)}>
+            Verify recent audition
+          </button>
+          {meter && <p role="status">{meter}</p>}
+        </div>
+      </div>
+    </section>
   );
 }

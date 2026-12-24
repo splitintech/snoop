@@ -6,12 +6,12 @@
   box-sizing: border-box;
 }
 :root {
-  --dark: #132629;
-  --green: #246d5b;
-  --mint: #dff1e9;
-  --lime: #c5f47f;
-  --line: #d6e1df;
-  --mid: #435c60;
+  --dark: #101012;
+  --accent: #aa1c2a;
+  --tint: #f9e6e7;
+  --cover-accent: #ff666b;
+  --line: #dedde0;
+  --mid: #505055;
 }
 html,
 body {
@@ -30,14 +30,14 @@ section {
   break-after: page;
   position: relative;
   padding: 41px 54px;
-  background: #fcfdfa;
+  background: #fff;
 }
 section:last-child {
   break-after: auto;
 }
 a {
   text-decoration: none;
-  color: #146554;
+  color: #ab1e2a;
 }
 b,
 strong {
@@ -105,7 +105,7 @@ footer {
   font-weight: 720;
   letter-spacing: 1.28px;
   text-transform: uppercase;
-  color: var(--green);
+  color: var(--accent);
 }
 .kicker {
   margin-bottom: 11px;
@@ -138,15 +138,15 @@ header svg,
 .logo svg {
   width: 25px;
   height: 25px;
-  color: var(--green);
+  color: var(--accent);
 }
 .cover {
   background: var(--dark);
-  color: #f7fcf0;
+  color: #fff;
   padding: 59px;
 }
 .logo {
-  color: #f7fcf0;
+  color: #fff;
   text-transform: none;
   display: flex;
   gap: 14px;
@@ -158,11 +158,11 @@ header svg,
 .logo svg {
   height: 50px;
   width: 50px;
-  color: var(--lime);
+  color: var(--cover-accent);
 }
 .cover .label,
 .cover a {
-  color: var(--lime);
+  color: var(--cover-accent);
   font-size: 14px;
 }
 .cover .chapter {
@@ -170,7 +170,7 @@ header svg,
 }
 .cover h1 span {
   display: block;
-  color: var(--lime);
+  color: var(--cover-accent);
 }
 .cover p {
   width: 625px;
@@ -178,7 +178,7 @@ header svg,
   line-height: 1.42;
   letter-spacing: -0.3px;
   margin-top: 25px;
-  color: #e2ede7;
+  color: #eae7e8;
 }
 .cover .waves {
   width: 100%;
@@ -187,7 +187,7 @@ header svg,
   margin: 40px auto 47px;
 }
 .stats {
-  border-block: 1px solid #47605f;
+  border-block: 1px solid #49494d;
   padding: 22px 0;
   align-items: flex-start;
   gap: 20px;
@@ -200,14 +200,14 @@ header svg,
   letter-spacing: -0.7px;
 }
 .stats small {
-  color: #cbded5;
+  color: #d9d8db;
   font-size: 10px;
   display: block;
   margin-top: 8px;
 }
 .cover .jump {
   margin-top: 36px;
-  color: #a3bfb5;
+  color: #bcbac0;
   font-size: 13px;
 }
 .lesson,
@@ -231,21 +231,21 @@ header svg,
 .words strong,
 .term strong,
 .prompt strong {
-  color: #145e51;
+  color: #991b27;
 }
 .lesson:last-of-type {
   border-bottom: 1px solid var(--line);
 }
 .tip {
   padding: 19px 23px;
-  background: var(--mint);
+  background: var(--tint);
   border-radius: 12px;
   margin-top: 15px;
   font-size: 15.3px;
 }
 .tip b {
   display: block;
-  color: var(--green);
+  color: var(--accent);
   font-size: 16px;
   margin-bottom: 5px;
 }
@@ -301,7 +301,7 @@ header svg,
   line-height: 1.35;
 }
 .cmd code {
-  color: #195849;
+  color: #981e27;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -325,7 +325,7 @@ header svg,
   font:
     13px Menlo,
     monospace;
-  color: var(--green);
+  color: var(--accent);
 }
 .jumprow small {
   display: block;
@@ -370,16 +370,16 @@ h3 {
   overflow-wrap: anywhere;
 }
 .item small b {
-  color: #163936;
+  color: #252528;
 }
 .pill {
   font-size: 10.25px;
   font-weight: 750;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  background: #e2eee9;
+  background: #eeeeef;
   border-radius: 5px;
-  color: #17584c;
+  color: #38383c;
   padding: 3px 7px;
   margin-left: 5px;
 }
@@ -413,13 +413,13 @@ th {
   border-bottom: 1px solid var(--line);
 }
 th {
-  background: #1b4643;
-  color: #f4fbeb;
+  background: #242427;
+  color: #fff;
   font-size: 12px;
   font-weight: 600;
 }
 tr:nth-child(even) {
-  background: #eff5f0;
+  background: #f6f5f6;
 }
 table.notes td {
   font-size: 14px;
@@ -428,10 +428,10 @@ table.notes td {
 }
 table.notes td:first-child {
   font-weight: 740;
-  color: #1a5c4d;
+  color: #a51d2b;
 }
 .notes tr.marker {
-  background: #daf4b4;
+  background: #ffd8da;
 }
 .notes th:last-child,
 .notes td:last-child {
