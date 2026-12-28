@@ -219,9 +219,9 @@ export function newSong(s: Settings, id: string, title: string): Song {
               notes: beat
                 ? Array.from({ length: Math.floor(lengthTicks / 480) }, (_, i) => ({
                     tick: i * 480,
-                    duration: 96,
+                    duration: 100,
                     pitch: i % 2 ? 38 : 36,
-                    velocity: 96,
+                    velocity: 95,
                   }))
                 : [],
             },

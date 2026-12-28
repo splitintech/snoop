@@ -108,7 +108,9 @@ for (let m = 0; m < 8; m++)
     await assert.rejects(createHost(options));
     const selected = all.filter((_, i) => m & (1 << i));
     const s = await start(selected, m % 2 ? "keys" : "blank");
+    assert.match(s.run.id, /^studio-\d{4}-\d{2}-\d{2}-[a-f0-9]{12}$/);
     assert(!JSON.stringify(s).includes("private"));
+    if (selected.includes("lmms")) assert(s.run.outputs.includes(s.run.id + ".mmp"));
     assert.equal(s.apps.length, selected.length);
     assert.equal(s.revision, 2);
     assert.equal(events.length, 2 * selected.length);

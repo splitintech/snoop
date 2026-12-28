@@ -24,6 +24,7 @@ import { toLive } from "../session-native.js";
 
 export type Plan = { id: string; settings: Settings; title: string };
 export interface Adapter {
+  timebase?(ppq: number): void;
   preflight?(p: Peer, plan: Plan): Promise<void>;
   owns?(p: Peer, id: string, target: Target): Promise<boolean>;
   controlsFree?(inv: Inventory): Promise<boolean>;
@@ -153,6 +154,10 @@ export async function verifyBridge(plugin: string) {
     .digest("hex");
 }
 export class Native implements Adapter {
+  private ppq = 480;
+  timebase(ppq: number) {
+    this.ppq = ppq;
+  }
   constructor(
     private call: Call,
     private roots: Roots,
@@ -292,7 +297,7 @@ export class Native implements Adapter {
         ...state,
         solo: tracks.some((t) => t.soloed === undefined) ? undefined : flag(tracks.map((t) => !!t.soloed)),
         clock:
-          state.bar && state.beat && n
+          state.bar && state.beat && n && g.timeSignature?.endsWith("/4")
             ? { at: ((state.bar - 1) * n + state.beat - 1) * duration, width: duration + performance.now() - started }
             : undefined,
         fields: {
@@ -338,7 +343,7 @@ export class Native implements Adapter {
         version: app.version ?? "3",
         values: { tempo: s.bpm, meter: s.meter },
         clock:
-          Number.isFinite(s.bar) && Number.isFinite(s.beat) && s.meter
+          Number.isFinite(s.bar) && Number.isFinite(s.beat) && s.meter.endsWith("/4")
             ? {
                 at: (((s.bar - 1) * Number(s.meter.split("/")[0]) + s.beat - 1) * 60000) / s.bpm,
                 width: 60000 / s.bpm + performance.now() - started,
@@ -387,7 +392,7 @@ export class Native implements Adapter {
           result.data.project_token === l.project_token &&
           result.data.notes.every((n) => !n.panning && n.volume > 0 && n.volume <= 100)
         ) {
-          values[id + "/notes"] = fromLive(result.data.notes, clip.start);
+          values[id + "/notes"] = fromLive(result.data.notes, clip.start, this.ppq);
           notes = true;
         }
       }
@@ -512,7 +517,7 @@ export class Native implements Adapter {
                       tick: i * 48,
                       length: 10,
                       midi: i % 2 ? 38 : 36,
-                      velocity: 76,
+                      velocity: 75,
                     })),
                   };
                 }),
@@ -588,12 +593,12 @@ export class Native implements Adapter {
       if (
         raw.project_token !== l.project_token ||
         raw.notes.some((n) => n.panning || !n.volume || n.volume > 100) ||
-        digest(fromLive(raw.notes, clip.start)) !== digest(current.values[path])
+        digest(fromLive(raw.notes, clip.start, this.ppq)) !== digest(current.values[path])
       )
         throw Error("Inspect clip expression before replacing notes.");
-      translate(v, 480, 48);
-      const notes = toLive(v, 480, clip.start);
-      if (digest(fromLive(notes, clip.start)) !== digest(v))
+      translate(v, this.ppq, 48);
+      const notes = toLive(v, this.ppq, clip.start);
+      if (digest(fromLive(notes, clip.start, this.ppq)) !== digest(v))
         throw Error("Preview LMMS quantization in a reviewed transfer before replacing this clip.");
       if (notes.some((n) => n.pos < 0 || n.pos + n.length > clip.length))
         throw Error("Notes outside clip. Use a transfer.");
@@ -646,13 +651,14 @@ export class Native implements Adapter {
     if (after.playing !== (action === "play")) throw Error("Check native transport in " + inv.peer);
     if (action === "seek" && !after.clock) throw Error("Native playhead unavailable.");
     if (action === "seek" && after.clock) {
-      const target =
-        ((bar - 1) * Number(String(after.values.meter).split("/")[0]) * 60000) / Number(after.values.tempo);
+      const [num, den] = String(after.values.meter).split("/").map(Number);
+      const target = ((bar - 1) * num! * 4 * 60000) / (den! * Number(after.values.tempo));
+      if (!Number.isFinite(target)) throw Error("Cannot verify native meter.");
       if (Math.abs(after.clock.at - target) > after.clock.width) throw Error("Position not confirmed.");
     }
   }
 }
-function fromLive(notes: z.infer<typeof noteData>["notes"], start: number) {
+function fromLive(notes: z.infer<typeof noteData>["notes"], start: number, ppq: number) {
   return translate(
     notes.map((n) => ({
       pitch: n.key,
@@ -661,7 +667,7 @@ function fromLive(notes: z.infer<typeof noteData>["notes"], start: number) {
       velocity: Math.max(1, Math.min(127, Math.round((n.volume * 127) / 100))),
     })),
     48,
-    480,
+    ppq,
   );
 }
 const noteData = z.object({

@@ -382,7 +382,7 @@ export class Studio {
     const request = randomUUID(),
       production = randomUUID();
     const settings = q.action === "new" ? q.settings : structuredClone(this.state.settings);
-    let id = "studio-" + day() + "-" + production.slice(0, 12),
+    let id = "studio-" + day() + "-" + production.replaceAll("-", "").slice(0, 12),
       title = q.action === "new" && q.title ? q.title : this.preview();
     const mode = automatic ? "new" : q.action;
     if (q.action === "open" || q.action === "resume") {
@@ -441,6 +441,7 @@ export class Studio {
       }
     }
     this.stage = "Preparing";
+    this.adapter.timebase?.(this.base?.song.ppq ?? 480);
     this.apps = await this.scan(e);
     let wait = false;
     for (const p of this.apps) {
@@ -733,8 +734,8 @@ export class Studio {
           Array.isArray(v) &&
           v.some(
             (n) =>
-              n.tick % 10 ||
-              n.duration % 10 ||
+              (n.tick * 48) % b.song.ppq ||
+              (n.duration * 48) % b.song.ppq ||
               Math.round((Math.round((n.velocity * 100) / 127) * 127) / 100) !== n.velocity,
           )
         )
