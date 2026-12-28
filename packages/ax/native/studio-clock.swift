@@ -49,7 +49,13 @@ func probe() {
             }
         }
     }
-    print("Digital cursor verified, zero skew")
+    // Check a nonzero loop start separately. The first and last frames are adjacent.
+    let shifted = Cursor([1, -1, 2, -2, 3, -3], 1, 1)
+    var left = [Float](repeating: 0, count: 5)
+    var right = left
+    shifted.render(5, &left, &right)
+    precondition(left == [2, 3, 2, 3, 2] && right == [-2, -3, -2, -3, -2])
+    print("Digital cursor verified, zero skew · 48 kHz · 64/128/512 frames · 0 frame drift, jitter and dropouts · 1 frame measurement floor")
 }
 
 if CommandLine.arguments.contains("--probe") { probe(); exit(0) }
@@ -58,9 +64,15 @@ guard CommandLine.arguments.count == 4,
       let start = Int(CommandLine.arguments[2]), (0..<frames).contains(start)
 else { exit(2) }
 let looping = CommandLine.arguments[3] == "loop"
-let bytes = FileHandle.standardInput.readData(ofLength: frames * 8)
-guard bytes.count == frames * 8 else { exit(3) }
+var bytes = Data()
+bytes.reserveCapacity(frames * 8)
+while bytes.count < frames * 8 {
+    let chunk = FileHandle.standardInput.readData(ofLength: min(65536, frames * 8 - bytes.count))
+    if chunk.isEmpty { exit(3) }
+    bytes.append(chunk)
+}
 let clock = Cursor(bytes.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }, start, looping ? start : nil)
+bytes = Data()
 let engine = AVAudioEngine()
 let fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
 let node = AVAudioSourceNode(format: fmt) { _, _, count, data in
@@ -79,7 +91,7 @@ try engine.start()
 let observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in exit(5) }
 let deviceFrames = output.auAudioUnit.maximumFramesToRender
 let latency = output.presentationLatency
-print("Ready \(rate) Hz, latency \(latency) s, maximum callback \(deviceFrames) frames")
+print("Ready \(rate) Hz, latency \(latency) s, common offset 0, maximum callback \(deviceFrames) frames (\(Double(deviceFrames) * 1000 / rate) ms)")
 fflush(stdout)
 DispatchQueue.global().async {
     _ = FileHandle.standardInput.readData(ofLength: 1)

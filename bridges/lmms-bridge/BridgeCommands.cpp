@@ -2,6 +2,7 @@
 // Port of Jx9x Agent Bridge model and composition commands, Copyright (C) 2026 Jx9x.
 // 2026-12-18: adapt the live-tool subset to LMMS 1.3, with project-scoped controls.
 #include "BridgeCommands.h"
+#include <QFile>
 #include "CommandSchema.h"
 #include "Engine.h"
 #include "LiveSchema.h"
@@ -12,6 +13,7 @@
 #include "Instrument.h"
 #include "InstrumentTrack.h"
 #include "MidiClip.h"
+#include "MidiPort.h"
 #include "Mixer.h"
 #include "PatternStore.h"
 #include "PluginFactory.h"
@@ -142,6 +144,13 @@ Json trackInfo(Track* track, int index, bool details = false) {
         auto* it = instrument(track);
         if (it->instrument()) result["instrument"] = it->instrument()->descriptor()->name;
         result["instrument_name"] = it->instrumentName();
+        QJsonArray inputs;
+        if (auto* port = it->midiPort(); port && port->isReadable()) {
+            const auto& ports = port->readablePorts();
+            for (auto input = ports.cbegin(); input != ports.cend(); ++input)
+                if (input.value()) inputs.append(input.key());
+        }
+        result["midi_inputs"] = inputs;
         result["fx_channel"] = it->mixerChannelModel()->value();
     }
     for (auto key : {"volume","panning"}) {
@@ -292,6 +301,7 @@ Json Commands::run(const QString& cmd, const Json& a) try {
     auto status = [&] {
         out["playing"] = song->isPlaying();
         out["paused"] = song->isPaused();
+        out["cycle"] = song->getTimeline(Song::PlayMode::Song).loopEnabled();
         out["position"] = int(song->getPlayPos(Song::PlayMode::Song));
         out["tempo"] = int(song->getTempo());
         out["ticks_per_bar"] = song->ticksPerBar();
@@ -311,6 +321,8 @@ Json Commands::run(const QString& cmd, const Json& a) try {
         out["recording"] = !song->isStopped() && song->isRecording();
         out["audio_device"] = Engine::audioEngine()->audioDevName();
         out["midi_device"] = Engine::audioEngine()->midiClientName();
+        out["studio_protocol"] = 2;
+        out["tempo_controlled"] = song->tempoModel().isAutomatedOrControlled();
         out["qt_version"] = qVersion();
         if (cmd == "get_arrangement") {
             QJsonArray tracks, lanes, mixer;
@@ -324,6 +336,31 @@ Json Commands::run(const QString& cmd, const Json& a) try {
             out["bb_tracks"] = lanes;
             out["mixer"] = mixer;
         }
+    } else if (cmd == "studio_open") {
+        require(song->isStopped() && !song->isModified() && song->projectFileName().isEmpty(),
+            "Open is limited to a clean untitled song");
+        const auto name = a["file"].toString();
+        const QFileInfo root(qEnvironmentVariable("LMMS_WORKSPACE"));
+        require(root.isAbsolute() && root.isDir() && !root.isSymLink()
+            && QRegularExpression("^studio-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-f0-9]{12}\\.mmp$").match(name).hasMatch(),
+            "Expected a new studio project in LMMS_WORKSPACE");
+        const QFileInfo file(root.canonicalFilePath() + "/" + name);
+        require(file.isFile() && !file.isSymLink() && file.canonicalPath() == root.canonicalFilePath()
+            && file.size() > 0 && file.size() <= 32 * 1024 * 1024, "Invalid MMP target");
+        QFile data(file.canonicalFilePath());
+        require(data.open(QIODevice::ReadOnly) && QCryptographicHash::hash(data.readAll(),
+            QCryptographicHash::Sha256).toHex() == a["sha256"].toString().toLatin1(), "MMP changed since review");
+        data.close();
+        song->loadProject(file.canonicalFilePath());
+        require(QFileInfo(song->projectFileName()).canonicalFilePath() == file.canonicalFilePath(),
+            "Inspect LMMS before retrying");
+        out["name"] = name;
+    } else if (cmd == "studio_tempo") {
+        require(song->isStopped() && !song->tempoModel().isAutomatedOrControlled(), "Stop and check tempo automation first");
+        require(int(song->getTempo()) == a["expected"].toInt(), "Tempo changed since review");
+        song->tempoModel().setValue(a["tempo"].toInt());
+        out["tempo"] = int(song->getTempo());
+        edit = true;
     } else if (cmd == "transport") {
         auto action = a["action"].toString();
         require((action == "seek") == a.contains("position"), "Only seek requires a position");

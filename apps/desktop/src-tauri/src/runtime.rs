@@ -250,6 +250,8 @@ mod tests {
         let id = "a".repeat(64);
         for (method, path) in [
             ("GET", "/v1/tools"),
+            ("GET", "/v1/studio"),
+            ("POST", "/v1/studio"),
             ("POST", "/v1/chat"),
             ("POST", "/v1/models/home/probe"),
             ("POST", "/v1/models/home/rotate"),

@@ -344,6 +344,8 @@ test("save a beat, edit a copy, revisit history and prepare capture", async ({ p
   await expect(page.getByRole("dialog").locator("pre").last()).toContainText("snoop_export");
   await click(page, "Close");
   await click(page, "New chat");
+  await expect(page.getByText("Summer night · Revision 2")).toBeVisible();
+  await click(page, "Remove song context");
   await click(page, "Record MIDI");
   await page
     .getByRole("main")

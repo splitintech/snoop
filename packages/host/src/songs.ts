@@ -71,7 +71,7 @@ const noLink = async (path: string) => {
   });
   if (stat?.isSymbolicLink()) throw new Error("Symbolic link in song folder");
 };
-import { bindingFile, invalidate, readStudio, type Access } from "./studio/repository.js";
+import { bindingFile, invalidate, playback, readStudio, type Access } from "./studio/repository.js";
 export function songTools(
   roots: Roots,
   vault: Vault,
@@ -80,7 +80,7 @@ export function songTools(
   apps: Tool[],
   music: import("./music.js").Music,
   now = Date.now,
-  register?: (access:Access)=>void,
+  register?: (access: Access) => void,
 ) {
   const tools: Tool[] = music.tools();
   const songsDir = roots.songs;
@@ -169,8 +169,8 @@ export function songTools(
     checkAudio(song, base, files);
     if (base && !files.some((f) => f.path === linkPath || f.path === "session/disconnected.json")) {
       const state = await readStudio(base);
-      if(state?.version===2) files.push(bindingFile(invalidate(base,song,state)));
-      else if(state) files.push(linkFile(state.source));
+      if (state?.version === 2) files.push(bindingFile(invalidate(base, song, state)));
+      else if (state) files.push(linkFile(state.source));
     }
     for (const part of song.parts) {
       if (part.kind === "midi") files.push({ path: "parts/" + part.id + ".mid", data: songToMidi(song, [part.id]) });
@@ -301,7 +301,10 @@ export function songTools(
         const base = (await current(q.songId, q.revision))!;
         const dest =
           target === "export" ? z.enum(["midi", "mix", "stems"]).parse("format" in q ? q.format : undefined) : target;
-        const state = await readLink(base);
+        const binding = await readStudio(base);
+        if (binding?.version === 2 && dest !== "garageband" && dest !== "midi")
+          q.partIds = playback(base.song, binding, q.partIds);
+        const state = binding?.version === 1 ? binding.source : null;
         if (state && dest !== "garageband" && dest !== "midi") q.partIds = playbackParts(base.song, state, q.partIds);
         return transfer(roots, call, base, q, dest, () => recheck(base));
       },
@@ -580,9 +583,15 @@ export function songTools(
     },
     true,
   );
-  register?.({inspect,commit,create:async (song)=>{
-    const plan=await tools.find(t=>t.name==="snoop_plan")!.run({song,baseRevision:null}) as {planId:string}
-    return tools.find(t=>t.name==="snoop_apply_to_copy")!.run({planId:plan.planId})
-  }})
+  register?.({
+    inspect,
+    commit,
+    create: async (song) => {
+      const plan = (await tools.find((t) => t.name === "snoop_plan")!.run({ song, baseRevision: null })) as {
+        planId: string;
+      };
+      return tools.find((t) => t.name === "snoop_apply_to_copy")!.run({ planId: plan.planId });
+    },
+  });
   return tools;
 }

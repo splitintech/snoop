@@ -1,32 +1,193 @@
-.productionActions,.unifiedLine,.unifiedTop,.unifiedField{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.productionActions{justify-content:center;margin:14px 0}
-.studioLaunch,.studioStop,.productionActions button,.unified button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border:1px solid var(--edge);background:var(--raised);color:inherit;border-radius:9px;min-height:36px;white-space:normal}
-.studioLaunch,.studioStop{padding:5px 9px;font-size:13px;flex:none}
-.studioStop,.studioLaunch svg,.unified small{color:var(--accent)}
-.unified button:hover,.productionActions button:hover,.productionActions [aria-pressed=true]{background:var(--control);border-color:var(--accent)}
-dialog.unified{padding:0;margin:auto;width:min(740px,95vw);max-height:90vh;border:1px solid var(--edge);background:var(--muted);color:inherit;border-radius:18px;overflow:auto;overscroll-behavior:contain}
-.unified::backdrop{background:#000b}
-.unifiedTop{padding:18px 24px;position:sticky;top:0;background:var(--panel);z-index:1;border-bottom:1px solid var(--edge);flex-wrap:nowrap}
-.unifiedTop div{flex:1;min-width:0;overflow-wrap:anywhere}
-.unifiedTop h2{font-size:23px;margin:3px 0}
-.unifiedBody{padding:14px 24px 24px;overflow-wrap:anywhere;line-height:1.55}
-.unified fieldset,.unified section{border:0;padding:0;min-width:0;display:grid;gap:14px;margin:14px 0}
-.unified label{display:grid;gap:6px;font-size:14px;min-width:0}
-.unified label:has(input[type=checkbox]){display:flex;align-items:center}
-.unified input:not([type=checkbox]),.unified select{width:100%;min-width:0;height:40px;padding:6px 10px;background:var(--field);border:1px solid var(--edge);border-radius:8px;color:inherit}
-.unified input[type=checkbox]{width:18px;height:18px;accent-color:var(--brand)}
-.unified p,.unified pre{margin:4px 0;color:var(--dim);font-size:14px}
-.unified pre{max-height:190px;overflow:auto}
-.unified h3{margin:10px 0 0}
-.unified details{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px;min-width:0}
-.unified details[open]>*+*{margin:12px 8px 0 0}
-.unified summary{cursor:pointer;font-weight:600}
-.unifiedGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}
-.unifiedField{justify-content:space-between;font-size:13px}
-.unified button.primary{background:#c52129;color:white;font-weight:600;border-color:transparent}
-.unified :focus-visible,.productionActions button:focus-visible,.studioLaunch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.unified :disabled{opacity:.65}
-.unified [role=alert]{color:var(--accent-soft)}
-@media(max-width:1140px){.bar:has(.studioLaunch) .pills button:nth-last-child(-n+2){display:none}}
-@media(max-width:900px){.bar:has(.studioLaunch) .pills button{display:none}.studioLaunch{max-width:110px}}
-@media(prefers-reduced-motion:reduce){.unified *,.productionActions *{transition:none;animation:none}}
+.productionActions,
+.unifiedLine,
+.unifiedTop,
+.unifiedField {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.productionActions {
+  justify-content: center;
+  margin: 14px 0;
+}
+.studioLaunch,
+.studioStop,
+.productionActions button,
+.unified button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--edge);
+  background: var(--raised);
+  color: inherit;
+  border-radius: 9px;
+  min-height: 36px;
+  white-space: normal;
+}
+.studioLaunch,
+.studioStop {
+  padding: 5px 9px;
+  font-size: 13px;
+  flex: none;
+}
+.studioStop,
+.studioLaunch svg,
+.unified small {
+  color: var(--accent);
+}
+.unified button:hover,
+.productionActions button:hover,
+.productionActions [aria-pressed="true"] {
+  background: var(--control);
+  border-color: var(--accent);
+}
+dialog.unified {
+  padding: 0;
+  margin: auto;
+  width: min(740px, 95vw);
+  max-height: 90vh;
+  border: 1px solid var(--edge);
+  background: var(--muted);
+  color: inherit;
+  border-radius: 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.unified::backdrop {
+  background: #000b;
+}
+.unifiedTop {
+  padding: 18px 24px;
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+  border-bottom: 1px solid var(--edge);
+  flex-wrap: nowrap;
+}
+.unifiedTop div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.unifiedTop h2 {
+  font-size: 23px;
+  margin: 3px 0;
+}
+.unifiedBody {
+  padding: 14px 24px 24px;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.unified fieldset,
+.unified section {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  margin: 14px 0;
+}
+.unified label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  min-width: 0;
+}
+.unified label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.unified input:not([type="checkbox"]),
+.unified select {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 6px 10px;
+  background: var(--field);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  color: inherit;
+}
+.unified input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand);
+}
+.unified p,
+.unified pre {
+  margin: 4px 0;
+  color: var(--dim);
+  font-size: 14px;
+}
+.unified pre {
+  max-height: 190px;
+  overflow: auto;
+}
+.unified h3 {
+  margin: 10px 0 0;
+}
+.unified details {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+}
+.unified details[open] > * + * {
+  margin: 12px 8px 0 0;
+}
+.unified summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.unifiedGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 12px;
+}
+.unifiedField {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.unified button.primary {
+  background: #c52129;
+  color: white;
+  font-weight: 600;
+  border-color: transparent;
+}
+.unified :focus-visible,
+.productionActions button:focus-visible,
+.studioLaunch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.unified :disabled {
+  opacity: 0.65;
+}
+.unified [role="alert"] {
+  color: var(--accent-soft);
+}
+@media (max-width: 1140px) {
+  .bar:has(.studioLaunch) .pills button:nth-last-child(-n + 2) {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .bar:has(.studioLaunch) .pills button {
+    display: none;
+  }
+  .studioLaunch {
+    max-width: 110px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .unified *,
+  .productionActions * {
+    transition: none;
+    animation: none;
+  }
+}

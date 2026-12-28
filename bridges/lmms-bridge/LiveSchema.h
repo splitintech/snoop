@@ -22,6 +22,10 @@ inline QHash<QString, QJsonObject> liveSchemas() {
     QHash<QString, QJsonObject> schemas;
     schemas["get_project_info"] = schemas["get_arrangement"] = object();
     schemas["get_notes"] = object({{"track_index", index}, {"pattern_index", index}}, {"track_index", "pattern_index"});
+    schemas["studio_open"] = object({{"project_token", text({}, 64)}, {"file", text({}, 64)},
+        {"sha256", text({}, 64)}}, {"project_token", "file", "sha256"});
+    schemas["studio_tempo"] = object({{"project_token", text({}, 64)}, {"expected", number(1, 999, true)},
+        {"tempo", number(45, 240, true)}}, {"project_token", "expected", "tempo"});
     schemas["transport"] = object({{"action", text({"play","pause","stop","seek"})}, {"position", pos}, {"project_token", text({}, 64)}}, {"action"});
     auto add = [&](QString cmd, QJsonObject props, QStringList required, bool track = false, bool clip = false) {
         props["project_token"] = text({}, 64);

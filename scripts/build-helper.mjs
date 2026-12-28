@@ -19,10 +19,12 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HELPERS = [
   {
     name: "packages/ax/bin/studio-clock",
-    sources: [join(root,"packages","ax","native","studio-clock.swift")],
-    output: join(root,"packages","ax","bin","studio-clock"),
-    identifier:"dev.snoop.studio-clock",
-    check(output){ return execFileSync(output,["--probe"],{encoding:"utf8"}).trim() }
+    sources: [join(root, "packages", "ax", "native", "studio-clock.swift")],
+    output: join(root, "packages", "ax", "bin", "studio-clock"),
+    identifier: "dev.snoop.studio-clock",
+    check(output) {
+      return execFileSync(output, ["--probe"], { encoding: "utf8" }).trim();
+    },
   },
   {
     name: "packages/garageband-mcp/bin/gm-render",
