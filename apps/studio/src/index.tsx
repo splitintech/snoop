@@ -83,9 +83,11 @@ const shortcuts = [
   ["/capabilities", "Check available providers"],
   ["/help", "Show all commands"],
 ];
+import { UnifiedStudio } from "./UnifiedStudio"
 const initial: Models = { active: null, profiles: [], presets: {} };
 
 function App() {
+  const [production, showProduction] = useState<"New"|"Resume"|"Open"|"Session">()
   const [page, go] = useState<Page>("Studio"),
     [sheet, open] = useState<Sheet>(),
     [narrow, collapse] = useState(false);
@@ -196,7 +198,6 @@ function App() {
   function reset() {
     if (busy || changing) return;
     generation.current++;
-    select(undefined);
     setInstrument(undefined);
     showChangeError("");
     go("Studio");
@@ -373,13 +374,13 @@ function App() {
         </div>
         <button
           className="new"
-          title="New session"
-          aria-label="New session"
+          title="Start a new chat · ⌘ N · Keep your song open"
+          aria-label="New chat"
           onClick={reset}
           disabled={busy || changing}
         >
           <Plus />
-          <span>New session</span>
+          <span>New chat</span>
           <kbd>⌘ N</kbd>
         </button>
         <nav aria-label="Workspace">
@@ -472,6 +473,7 @@ function App() {
               </button>
             ))}
           </div>
+          <UnifiedStudio profile={active?.model} mode={production} show={showProduction} selected={(id,n)=>{void choose(id,n);void refreshSongs().catch(fail)}} transfers={()=>{showProduction(undefined);go("Songs")}} />
           <button
             className="instrumentTrigger"
             aria-haspopup="dialog"
@@ -540,6 +542,9 @@ function App() {
                 <Signal />
                 <h1>What are we making?</h1>
                 <p>Describe a sound, start a song, or run a studio command.</p>
+                <div className="productionActions" role="group" aria-label="Production">
+                  {(["New","Resume","Open"] as const).map(action=><button key={action} onClick={()=>showProduction(action)}>{action}</button>)}
+                </div>
               </div>
             )}
             <form
@@ -784,7 +789,7 @@ function App() {
                 next model messages. Changes that require your approval are listed in Activity.
               </p>
               {[
-                ["New session", "⌘ N"],
+                ["New chat · keep the current song", "⌘ N"],
                 ["Commands", "⌘ K"],
                 ["Model settings", "⌘ ,"],
                 ["Send", "Return"],

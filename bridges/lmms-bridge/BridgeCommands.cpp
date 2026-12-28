@@ -307,6 +307,8 @@ Json Commands::run(const QString& cmd, const Json& a) try {
     if (cmd == "get_project_info" || cmd == "get_arrangement") {
         status();
         out["name"] = QFileInfo(song->projectFileName()).fileName();
+        out["project_path"] = song->projectFileName().isEmpty() ? QString{} : QFileInfo(song->projectFileName()).canonicalFilePath();
+        out["recording"] = !song->isStopped() && song->isRecording();
         out["audio_device"] = Engine::audioEngine()->audioDevName();
         out["midi_device"] = Engine::audioEngine()->midiClientName();
         out["qt_version"] = qVersion();

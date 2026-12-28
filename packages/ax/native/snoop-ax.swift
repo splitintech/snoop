@@ -434,6 +434,10 @@ func windows(_ request: Request) throws -> Any {
   let list = (attr(app, "AXWindows") as? [AXUIElement] ?? []).map { w -> [String: Any] in
     var entry = describe(w, path: [], includeActions: false)
     if let index = kids.firstIndex(where: { CFEqual($0, w) }) { entry["path"] = [index] } else { entry.removeValue(forKey: "path") }
+    if request["document"] as? Bool == true {
+      entry["document"] = text(w, "AXDocument")
+      entry["edited"] = flag(w, "AXEdited")
+    }
     entry["main"] = flag(w, "AXMain") ?? false
     entry["minimized"] = flag(w, "AXMinimized") ?? false
     return entry

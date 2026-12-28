@@ -76,7 +76,7 @@ async function install(name) {
     } else {
       await copy("dist");
       if (["@snoop/ax", "@snoop/garageband-mcp"].includes(name))
-        for (const bin of name === "@snoop/ax" ? ["snoop-ax"] : ["gb-helper", "tab-ocr", "gm-render"])
+        for (const bin of name === "@snoop/ax" ? ["snoop-ax", "studio-clock"] : ["gb-helper", "tab-ocr", "gm-render"])
           await copy("bin/" + bin);
       if (["@snoop/garageband-mcp", "@snoop/akai-mcp"].includes(name)) await copy("snoop/toolsets.json");
       if (name === "@snoop/akai-mcp") await copy("templates");
@@ -128,6 +128,7 @@ try {
   for (const file of [
     "node",
     "node_modules/@snoop/ax/bin/snoop-ax",
+    "node_modules/@snoop/ax/bin/studio-clock",
     "node_modules/@snoop/garageband-mcp/bin/gb-helper",
     "node_modules/@snoop/garageband-mcp/bin/gm-render",
     "node_modules/@snoop/garageband-mcp/bin/tab-ocr",
@@ -143,7 +144,7 @@ try {
   await verifyOfflineBundle(stage);
   await rm(output, { recursive: true, force: true });
   await rename(stage, output);
-  console.log("Staged Node " + process.version + " with " + copied.size + " packages and four Swift helpers.");
+  console.log("Staged Node " + process.version + " with " + copied.size + " packages and five Swift helpers.");
 } finally {
   await rm(stage, { recursive: true, force: true });
 }

@@ -134,6 +134,7 @@ async function prepareSigned(app, work, version, source, owner) {
   for (const addon of addons) sign(join(modules, addon), owner);
   for (const helper of [
     "ax/bin/snoop-ax",
+    "ax/bin/studio-clock",
     "garageband-mcp/bin/gb-helper",
     "garageband-mcp/bin/tab-ocr",
     "garageband-mcp/bin/gm-render",

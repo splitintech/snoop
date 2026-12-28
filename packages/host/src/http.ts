@@ -72,6 +72,10 @@ export async function serveLocal(
       return receipt;
     }
     if (!owner) throw new HttpError(403, "Owner only");
+    if (path === "/v1/studio" && d.studio) {
+      if(method==="GET")return d.studio.view();
+      if(method==="POST")return d.studio.command(await body(req));
+    }
     if (path === "/v1/music/settings" && method === "POST") return d.music.configure(await body(req));
     if (
       path &&

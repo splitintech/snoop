@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHost, serveLocal, type Tool } from "@snoop/host";
@@ -23,7 +23,7 @@ type Fixture = {
 };
 const test = base.extend<{ studio: Fixture }>({
   studio: async ({ page }, use) => {
-    const dir = await mkdtemp(join(tmpdir(), "studio-"));
+    const dir = await realpath(await mkdtemp(join(tmpdir(), "studio-")));
     const provider = await (await import(fixtureUrl.href)).fakeProvider();
     const s: Fixture = {
       baseUrl: provider.baseUrl,
@@ -343,7 +343,7 @@ test("save a beat, edit a copy, revisit history and prepare capture", async ({ p
   await page.getByRole("dialog").getByText("Technical details", { exact: true }).click();
   await expect(page.getByRole("dialog").locator("pre").last()).toContainText("snoop_export");
   await click(page, "Close");
-  await click(page, "New session");
+  await click(page, "New chat");
   await click(page, "Record MIDI");
   await page
     .getByRole("main")
@@ -628,7 +628,7 @@ test("Instruments browses every page, keeps a draft and requires review for a pa
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await send(page, "/help");
   await expect.poll(() => studio.chatMessages.at(-1)).toBe("/help");
-  await click(page, "New session");
+  await click(page, "New chat");
   await expect(page.getByLabel("Remove instrument")).toHaveCount(0);
 });
 test("Instruments switches libraries, loads Akai presets on request and supports keyboard dismissal", async ({
@@ -848,3 +848,22 @@ base("All standard and opt-in tools have searchable musician-facing entries", as
   await rows.first().click();
   await expect(page.getByRole("dialog").locator("pre,code").first()).toBeHidden();
 });
+test("Production chooser keeps chat separate and reconnects an empty Snoop song",async ({page,studio})=>{
+  await click(page,"New")
+  const dialog=page.getByRole("dialog")
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel("Song title").fill("Morning light")
+  await click(page,"Prepare new song")
+  await click(page,"Create production")
+  await expect(dialog.getByRole("status")).toContainText("Ready")
+  await expect(dialog).toContainText("Morning light")
+  await click(page,"End session and keep projects")
+  await page.keyboard.press("Escape")
+  await click(page,"New chat")
+  await click(page,"Resume")
+  await dialog.getByRole("button",{name:"Morning light"}).click()
+  await expect(dialog.getByRole("status")).toContainText("Revision 2")
+  await page.keyboard.press("Escape")
+  await click(page,"Stop")
+  expect(studio.writes).toEqual([])
+})

@@ -26,6 +26,8 @@ export interface Snapshot {
 
 export interface WindowInfo extends Omit<AxNode, "path"> {
   path?: number[];
+  document?: string;
+  edited?: boolean;
   main: boolean;
   minimized: boolean;
 }

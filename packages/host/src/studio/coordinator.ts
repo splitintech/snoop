@@ -1,0 +1,542 @@
+import {randomUUID} from "node:crypto"
+import {z} from "zod"
+import {digest} from "@splitin/spiderman-core"
+import {Slug,SongSchema,type Song} from "@snoop/song"
+import {checkedBytes} from "../transfers.js"
+import type {Spec} from "../tools.js"
+import {defaults,selection,link2,mapping,peer,capabilities,newSong,proposed,sameTarget,value,type Peer,type Settings,type Inventory,type Links,type Mapping,type Value} from "./model.js"
+import {invalidate,readStudio,type Journal,type Library,type Base} from "./repository.js"
+import {storage,type Adapter,type Plan} from "./native.js"
+import {changes,canonical,initialValues,mappedValues,destination,intervals,sustained,conduct,bounded,type Readings,type Change,type Command} from "./sync.js"
+import {endpoints,routeInput,Router} from "./routing.js"
+import {Player} from "./audio.js"
+
+const reviewed={review:z.string().length(64)}
+const fields=z.array(z.string().min(1).max(80)).min(1).max(64)
+const rev=z.int().positive()
+export const request=z.discriminatedUnion("action",[
+z.strictObject({action:z.literal("stop")}),
+z.strictObject({action:z.literal("cancel")}),
+z.strictObject({action:z.literal("skip")}),
+z.strictObject({action:z.literal("auto")}),
+z.strictObject({action:z.literal("retry")}),
+z.strictObject({action:z.literal("inspect")}),
+z.strictObject({action:z.literal("devices")}),
+z.strictObject({action:z.literal("recover")}),
+ z.strictObject({action:z.literal("settings"),settings:defaults}),
+ z.strictObject({action:z.literal("new"),settings:defaults,title:defaults.shape.pattern.removeDefault().optional()}),
+ z.strictObject({action:z.literal("open"),song:Slug,selected:selection,revision:rev.optional()}),
+ z.strictObject({action:z.literal("resume")}),
+ z.strictObject({action:z.literal("create"),...reviewed}),
+ z.strictObject({action:z.literal("attach"),...reviewed,links:z.array(mapping).max(128),replace:z.boolean().default(false)}),
+ z.strictObject({action:z.literal("disconnect"),...reviewed,peer:peer.optional()}),
+ z.strictObject({action:z.literal("restore"),...reviewed,revision:rev}),
+ z.strictObject({action:z.literal("resolve"),...reviewed,fields,source:peer.or(z.enum(["prior","current"])).optional()}),
+ z.strictObject({action:z.literal("alternative"),...reviewed,revision:rev,field:z.string().max(80),source:peer.or(z.enum(["prior","current"]))}),
+ z.strictObject({action:z.literal("edit"),...reviewed,field:z.string().max(80),value}),
+ z.strictObject({action:z.literal("rule"),...reviewed,fields:z.array(z.string().max(80)).max(32),limit:z.int().min(1).max(100)}),
+ z.strictObject({action:z.literal("route"),...reviewed,route:routeInput}),
+ z.strictObject({action:z.literal("transport"),...reviewed,command:z.enum(["play","seek"]),bar:rev,isolated:z.literal(true)}),
+ z.strictObject({action:z.literal("listen"),...reviewed,parts:z.array(Slug).min(1).max(128),voices:z.boolean(),start:z.int().nonnegative(),loop:z.boolean(),isolated:z.literal(true)})
+])
+type Input=z.infer<typeof request>
+type Run=Plan&{request:string,production:string,mode:"new"|"open"|"resume",automatic:boolean,launched:Peer[],attempted:Peer[],made:Links["peers"],songAttempted?:boolean,revision?:number,failed?:boolean,reason?:string}
+type State={settings:Settings,seq:number,last?:string,failures:number,pending?:Run,retained?:Run,rule?:{target:string,fields:string[],left:number}}
+type Stage="Idle"|"Preparing"|"Waiting for apps"|"Review creation"|"Creating projects"|"Verifying"|"Review links"|"Ready"|"Recovering"|"Closed"
+const suffix={garageband:".band",lmms:".mmp",mpc:".xpj"}
+const message=(e:unknown)=>e instanceof z.ZodError?"Invalid project or incomplete app response. Check the application version and permissions.":e instanceof Error?e.message.replace(/\/[\w .-]+\//g,"…/").slice(0,250):"Inspect the project before retrying."
+const target=(peers:Inventory[])=>Object.fromEntries(peers.map(p=>[p.peer,p.document!]))
+const day=()=>new Date().toISOString().slice(0,10)
+const equal=(a:unknown,b:unknown)=>digest(a??null)===digest(b??null)
+const clean=<T>(v:T):T=>JSON.parse(JSON.stringify(v))
+function meter(song:Song){const m=song.meters[0]!;return m.numerator+"/"+m.denominator}
+function revise(song:Song,l:Links,path:string,v:Value){
+ if(path==="tempo"&&typeof v==="number"&&song.tempos.length===1)song.tempos[0]!.bpm=v
+ else {
+ const [part,field]=path.split("/")
+ const p=song.parts.find(p=>p.id===part)
+ if(!l.links.some(x=>x.part===part)||!p)throw Error("Use a reviewed transfer for this field.")
+ if(field==="notes"&&p.kind==="midi"&&Array.isArray(v)&&!p.expression?.length)p.notes=v
+ else if(!(field==="volume"||field==="pan")||typeof v!=="number"||v<0||v>1)throw Error("Use a reviewed MIDI, audio or project transfer.")
+ }
+ l.base[path]=v
+}
+function match(p:Inventory,expected:Inventory){
+ if(p.status!=="ready"||!sameTarget(p.document,expected.document)||!p.token||p.token!==expected.token)throw Error("Reconfirm "+p.peer+" project and tracks.")
+}
+function stopped(p:Inventory){return p.playing===false&&p.recording===false}
+const evidence="session/alternatives.json"
+
+export class Studio{
+ private state:State={settings:defaults.parse({}),seq:0,failures:0}
+ private stage:Stage="Idle"
+ private run?:Run
+ private generation=randomUUID()
+ private starting=true
+ private timer?:NodeJS.Timeout
+ private flight?:Promise<void>
+ private since=0
+ private epoch=0
+ private shutdown=false
+ private base?:Base
+ private links?:Links
+ private prior?:Awaited<ReturnType<typeof readStudio>>
+ private suggestions:Mapping[]=[]
+ private apps:Inventory[]=[]
+ private history:Readings[]=[]
+ private delta:Change[]=[]
+ private receipt=""
+ private playing:Inventory[]=[]
+ private playEpoch?:number
+ private ports:Awaited<ReturnType<typeof endpoints>>=[]
+ private router=new Router()
+ private audio=new Player()
+ private eventCount=0
+ private interruptions=0
+ private reason=""
+ private warnings:string[]=[]
+ private stopping?:Promise<void>
+ constructor(private lib:Library,private journal:Journal,private adapter:Adapter){}
+ async init(){
+ const saved=await this.journal.read<State>("owner")
+ if(saved)this.state={...saved,settings:defaults.parse(saved.settings)}
+ if(this.state.pending){
+ this.run=this.state.pending
+ this.stage="Recovering"
+ this.reason=this.run.reason??"Interrupted session. Review the open projects before retrying."
+ this.starting=false
+ }
+ }
+ private save(){return this.journal.save("owner",clean(this.state))}
+ private preview(){return this.state.settings.pattern+" "+day()+" "+String(this.state.seq+1).padStart(3,"0")}
+ guard(t:Spec){
+ if(!this.run||t.risk==="read"&&!t.escalate)return
+ if(t.provider!=="song"||t.name.startsWith("snoop_session_")||t.name.startsWith("snoop_send")||t.name.startsWith("snoop_collect")||this.stage!=="Ready"||this.playing.length||this.audio.child)
+ throw Error("Finish or close the unified session before running independent operations.")
+ }
+ private ruleKey(){return digest([this.links?.id??null,this.links?.peers??null,this.links?.links??null])}
+ private signature(){
+ return digest(clean([this.stage,this.generation,this.base?.manifest,this.apps.map(({document,token,status,values,playing,recording,solo,cycle,fields})=>({document,token,status,values,playing,recording,solo,cycle,fields})),this.delta]))
+ }
+ async view(){
+ const r=this.run
+ const exposed=this.apps.map(p=>({...p,token:undefined,document:p.document&&{...p.document,locator:undefined},fields:capabilities(p),linked:!!this.links?.peers[p.peer]}))
+ return clean({stage:this.stage,busy:!!this.flight||!!this.stopping,settings:this.state.settings,last:this.state.last,preview:this.preview(),auto:this.starting&&this.state.settings.automatic,
+ canRecover:!!this.state.retained,reason:this.reason,warnings:this.warnings,run:r&&{id:r.id,title:r.title,request:r.request,mode:r.mode,selected:r.settings.selected,settings:r.settings,outputs:r.settings.selected.map(x=>r.id+suffix[x]),verified:Object.keys(r.made)},
+ review:this.receipt||undefined,apps:exposed,expected:this.prior&&Object.keys(this.prior.peers).map(p=>({peer:p,name:this.prior?.version===2?this.prior.peers[p as Peer]?.name:"Legacy project — review required"})),migration:this.prior?.version===1,
+ songs:!r?await this.lib.list():undefined,revision:this.base?.revision,parts:this.base?.song.parts.map(({id,name,kind})=>({id,name,kind})),links:this.links?.links??this.suggestions,values:this.links&&this.base?canonical(this.base.song,this.links):undefined,
+ changes:this.delta,rule:this.links&&this.state.rule?.target===this.ruleKey()?this.state.rule:undefined,
+ clock:this.history.at(-1),drift:sustained(this.history),started:this.playEpoch,playback:this.playing.length?"Native":this.audio.status,armed:false,route:this.router.active,destination:this.router.destination,routeError:this.router.error,events:this.eventCount,interruptions:this.interruptions,ports:this.ports})
+ }
+ private ensure(e:number){if(e!==this.epoch||this.shutdown)throw Error("Session operation cancelled. Inspect any open documents.")}
+ private async inspect(p:Peer,e:number){
+ let item:Inventory
+ try{item=await bounded(this.adapter.inspect(p),12000)}
+ catch(err){item={peer:p,status:"unknown",values:{},detail:p==="lmms"?"Check the private bridge and restart LMMS after saving work. "+message(err):message(err)}}
+ this.ensure(e)
+ if(item.peer!==p||item.observed!==undefined&&Math.abs(Date.now()-item.observed)>15000)throw Error("Stale app response. Retry.")
+ return {...item,observed:Date.now()}
+ }
+ private async scan(e:number){
+ const out:Inventory[]=[]
+ for(const p of this.run!.settings.selected)out.push(await this.inspect(p,e))
+ if(out.some(p=>Date.now()-p.observed!>15000))throw Error("App responses too far apart. Retry.")
+ return out
+ }
+ private async begin(q:Extract<Input,{action:"new"|"open"|"resume"}>|{action:"auto"}){
+ if(this.run)throw Error("Close this session first.")
+ const automatic=q.action==="auto"
+ if(automatic&&(!this.starting||!this.state.settings.automatic))throw Error("Automatic startup is disabled or already handled.")
+ this.starting=false
+ const request=randomUUID(),production=randomUUID()
+ const settings=q.action==="new"?q.settings:structuredClone(this.state.settings)
+ let id="studio-"+day()+"-"+production.slice(0,12),title=q.action==="new"&&q.title?q.title:this.preview()
+ const mode=automatic?"new":q.action
+ if(q.action==="open"||q.action==="resume"){
+ const song=q.action==="resume"?this.state.last:q.song
+ const b=song&&await this.lib.latest(song)
+ if(!b)throw Error("Song or volume missing. Select a saved song.")
+ if(q.action==="open"&&q.revision&&q.revision!==b.revision)throw Error("Song changed. Review the current revision.")
+ this.base=b;this.prior=await readStudio(b)
+ id=b.song.id;title=b.song.title
+ settings.selected=q.action==="open"?q.selected:selection.parse(Object.keys(this.prior?.peers??{}))
+ }else{
+ if(automatic||q.action==="new"&&!q.title)title=settings.pattern+" "+day()+" "+String(this.state.seq+1).padStart(3,"0")
+ newSong(settings,id,title)
+ this.state.seq++
+ }
+ this.generation=randomUUID()
+ this.run=this.state.pending={request,production:this.prior?.version===2?this.prior.id:production,mode,automatic,settings,id,title,attempted:[],launched:[],made:{},revision:this.base?.revision}
+ this.stage="Preparing";this.since=Date.now()
+ await this.save()
+ }
+ private async prepare(e:number,retry=false){
+ const r=this.run!
+ if(retry){this.since=Date.now();this.generation=randomUUID();r.automatic=false;this.state.pending=r;await this.save()}
+ this.ensure(e)
+ if(r.revision){
+ this.base=await this.lib.latest(r.id)??undefined
+ if(!this.base)throw Error("Missing song or volume. Choose Open to reconnect.")
+ this.prior=await readStudio(this.base)
+ if(this.base.revision!==r.revision){
+ if(this.prior?.version!==2||this.prior.id!==r.production)throw Error("Newer revision detected. Close and select Open.")
+ r.revision=this.base.revision
+ }
+ }
+ this.stage="Preparing";this.apps=await this.scan(e)
+ let wait=false
+ for(const p of this.apps){
+ const a=p.peer
+ if(r.mode==="new"&&!r.made[a]){
+ if(p.status==="closed"&&!r.launched.includes(a)&&!r.attempted.includes(a)){
+ r.launched.push(a);await this.save();this.ensure(e)
+ await bounded(this.adapter.launch(a),20000)
+ this.ensure(e);p.detail="Launching. Wait for the start screen."
+ }
+ if(r.attempted.includes(a)){
+ if(p.status!=="ready"||!p.document||p.document.name!==r.id+suffix[a]||!await this.adapter.owns?.(a,r.id,p.document))throw Error("Inspect "+a+" for the attempted save. Open the reserved file, or cancel and attach manually.")
+ this.checkSettings(p);r.made[a]=p.document;await this.save()
+ }else if(p.status!=="idle")wait=true
+ }else if(p.status!=="ready"||!p.document||!p.token||!stopped(p)||r.made[a]&&!sameTarget(r.made[a],p.document))wait=true
+ }
+ if(wait){
+ this.stage="Waiting for apps";this.receipt=""
+ this.reason="Open the expected saved projects for attachment. New requires an idle start screen in every selected app."
+ if(Date.now()-this.since>90000)throw Error("Timed out. Save unrelated work and retry this request.")
+ return
+ }
+ this.reason=""
+ if(r.mode==="new"&&(!r.revision||r.settings.selected.some(p=>!r.made[p]))){
+ await storage(this.lib.root)
+ for(const p of r.settings.selected)if(!r.made[p])await this.adapter.preflight?.(p,r)
+ this.ensure(e)
+ this.stage="Review creation";this.receipt=this.signature()
+ if(r.automatic)await this.create(e)
+ }else await this.reviewLinks(e)
+ }
+ private checkSettings(p:Inventory){
+ const s=this.run!.settings
+ if(!p.document||!p.token||!stopped(p)||p.values.tempo!==s.bpm||p.values.meter!==s.meter)throw Error("Confirm saved document, tempo, meter and stopped transport in "+p.peer)
+ if(p.values.key&&p.values.key!==s.key.tonic+" "+s.key.mode)throw Error("Check native key signature.")
+ }
+ private async create(e:number){
+ const r=this.run!
+ if(this.stage!=="Review creation")throw Error("Check all apps before creating.")
+ const review=this.receipt
+ this.apps=await this.scan(e)
+ if(this.signature()!==review)throw Error("Readiness changed. Retry.")
+ this.stage="Creating projects";this.receipt=""
+ const attempted=!!r.songAttempted
+ r.songAttempted=true;await this.save();this.ensure(e)
+ const song=newSong(r.settings,r.id,r.title)
+ this.base=r.revision?await this.lib.access.inspect(r.id,r.revision):await this.lib.create(song,attempted)
+ r.revision=this.base.revision;await this.save()
+ for(const p of r.settings.selected){
+ if(r.made[p])continue
+ this.ensure(e)
+ const scan=await this.scan(e)
+ if(scan.some(x=>r.made[x.peer]?!sameTarget(r.made[x.peer],x.document)||!stopped(x):x.status!=="idle"))throw Error("An app changed. Check all documents.")
+ if(r.attempted.includes(p))throw Error("Inspect the previous save before retrying.")
+ r.attempted.push(p);await this.save();this.ensure(e)
+ await bounded(this.adapter.create(p,r),60000)
+ this.ensure(e)
+ const result=await this.inspect(p,e)
+ if(result.status!=="ready"||!result.document||result.document.name!==r.id+suffix[p]||this.adapter.owns&&!await this.adapter.owns(p,r.id,result.document))throw Error("Inspect the new project in "+p+".")
+ this.checkSettings(result)
+ r.made[p]=result.document;await this.save()
+ }
+ this.apps=await this.scan(e)
+ await this.reviewLinks(e)
+ }
+ private async reviewLinks(e:number){
+ const r=this.run!,base=this.base!
+ this.ensure(e)
+ if(this.apps.some(p=>p.status!=="ready"||!p.document||!p.token||!stopped(p)||r.made[p.peer]&&!sameTarget(r.made[p.peer],p.document)))throw Error("Check project identity in every app.")
+ const docs=target(this.apps),prior=this.prior
+ const changed=prior&&(prior.version===1||!equal(prior.peers,docs))
+ this.warnings=changed?["Participants, project identities or tracks changed. Confirm the new mapping."]:[]
+ for(const p of this.apps){
+ if(p.values.tempo!==base.song.tempos[0]!.bpm||p.values.meter!==meter(base.song))this.warnings.push(p.peer+" timing differs. Native playback is blocked.")
+ if(!p.values.key)this.warnings.push(p.peer+" key unverified. Keep the Snoop signature.")
+ }
+ this.suggestions=prior?.version===2&&!changed?prior.links:proposed(base.song,docs)
+ this.stage="Review links";this.receipt=this.signature()
+ if(!this.apps.length||r.automatic&&(r.settings.layout==="blank"||this.suggestions.length===base.song.parts.length&&this.suggestions.every(x=>Object.keys(x.tracks).length===this.apps.length)))await this.attach(e,this.suggestions,false)
+ }
+ private async attach(e:number,rows:Mapping[],replace:boolean){
+ if(this.stage!=="Review links")throw Error("Review the selected projects first.")
+ const r=this.run!,b=this.base!,previous=this.prior
+ const fresh=await this.scan(e)
+ fresh.forEach((p,i)=>match(p,this.apps[i]!))
+ this.apps=fresh
+ if(this.signature()!==this.receipt||fresh.some(p=>!stopped(p)))throw Error("Project changed after review.")
+ const peers=target(fresh)
+ if(previous&&(!equal(previous.peers,peers)||previous.version===1)&&!replace)throw Error("Confirm the changed participants or legacy migration.")
+ if(rows.some(x=>!b.song.parts.some(p=>p.id===x.part)))throw Error("Unknown Snoop part.")
+ const same=previous?.version===2&&equal(previous.peers,peers)&&equal(previous.links,rows)
+ let links=same?previous:link2.parse({version:2,id:r.production,peers,links:rows,migration:previous?"Reviewed v"+previous.version+" from revision "+b.revision:undefined})
+ if(!same)links.base=initialValues(b.song,links,fresh)
+ this.stage="Verifying"
+ await this.verifyBase()
+ this.ensure(e)
+ if(!same)this.base=await this.lib.save(b,links,"Verified Studio participants and track mapping")
+ this.ensure(e)
+ r.revision=this.base!.revision;this.links=links
+ this.state.last=r.id;this.state.failures=0;delete this.state.pending
+ await this.save()
+ this.stage="Ready";this.reason=""
+ this.observe()
+ }
+ private async verifyBase(){
+ const b=this.base!,latest=await this.lib.latest(b.song.id)
+ if(!latest||!equal(latest.manifest,b.manifest))throw Error("Song revision changed. Recheck the mapping.")
+ }
+ private observe(){
+ const b=this.base!,l=this.links!
+ this.delta=changes(l.base,canonical(b.song,l),this.apps.map(p=>mappedValues(p,l)))
+ this.history=[...this.history.slice(-2),intervals(this.apps)]
+ this.receipt=this.signature()
+ }
+
+ private async refresh(e:number,requireSame=false){
+ const old=this.receipt,b=this.base!,latest=await this.lib.latest(b.song.id)
+ if(!latest)throw Error("Song volume unavailable.")
+ if(!equal(latest.manifest,b.manifest)){
+ const next=await readStudio(latest)
+ if(next?.version!==2||next.id!==this.links!.id||!equal(next.peers,this.links!.peers)||!equal(next.links,this.links!.links)||!equal(next.base,this.links!.base))throw Error("Link revision changed. Reopen the song.")
+ this.audio.stop();this.base=latest;this.links=next;this.run!.revision=latest.revision
+ }
+ const apps=await this.scan(e)
+ const previous=this.apps
+ apps.forEach((p,i)=>match(p,previous[i]!))
+ this.apps=apps
+ if(this.audio.child&&!apps.every(stopped))this.audio.stop()
+ await this.router.verify()
+ this.ensure(e)
+ this.observe()
+ if(requireSame&&old!==this.receipt)throw Error("Review the latest changes before continuing.")
+ }
+ private async resolve(e:number,q:Extract<Input,{action:"resolve"}>){
+ const b=this.base!,l=structuredClone(this.links!),song=structuredClone(b.song)
+ const chosen=this.delta.filter(c=>q.fields.includes(c.field))
+ if(!chosen.length||chosen.length!==q.fields.length)throw Error("Selection changed.")
+ if(!this.apps.every(stopped)||this.audio.child||this.router.active)throw Error("Stop playback, recording and monitoring before applying changes.")
+ const writes:{p:Inventory,field:string,path:string,v:Value}[]=[]
+ for(const c of chosen){
+ const v=!q.source?c.winner:q.source==="current"?c.current:q.source==="prior"?c.prior:c.edits[q.source]
+ if(v===undefined)throw Error("No alternative from this source.")
+ revise(song,l,c.field,v)
+ for(const p of this.apps){
+ const path=destination(c.field,p,l)
+ if(!path||p.values[path]===undefined){
+ if(mappedValues(p,l).values[c.field]!==undefined&&!equal(mappedValues(p,l).values[c.field],v))throw Error("Use a reviewed transfer to "+p.peer+". Live writing is unavailable.")
+ continue
+ }
+ if(!equal(p.values[path],v))writes.push({p,field:c.field,path,v})
+ }
+ }
+ const origin=randomUUID(),snapshot=clean({origin,production:l.id,from:b.revision,changes:chosen,sources:this.apps.map(p=>({peer:p.peer,identity:p.document!.identity,values:p.values}))})
+ this.ensure(e)
+ const next=await this.lib.save(b,invalidate(b,song,l),"Reconciled studio edits "+origin,SongSchema.parse(song),[{path:evidence,data:JSON.stringify(snapshot)}])
+ const record=next.manifest.files.find(f=>f.path===evidence)!
+ if(!equal(snapshot,JSON.parse((await checkedBytes(next.dir,evidence,record.sha256)).toString())))throw Error("Alternative recovery failed.")
+ this.base=next;this.links=l;this.run!.revision=next.revision
+ const receipts:{peer:Peer,field:string,status:string}[]=[]
+ const checkpoint=()=>this.journal.save("dispatch-"+origin,{origin,revision:next.revision,receipts})
+ const expected=structuredClone(this.apps)
+ for(const {p,field,path,v} of writes){
+ const receipt={peer:p.peer,field,status:"pending"}
+ receipts.push(receipt);await checkpoint()
+ const before=await this.inspect(p.peer,e),row=expected.find(x=>x.peer===p.peer)!
+ match(before,row)
+ if(!stopped(before)||!equal(before.values,row.values))throw Error("New destination edit. Compare the saved alternatives before retrying.")
+ await this.verifyBase();this.ensure(e)
+ await bounded(this.adapter.change(before,path,v),20000)
+ const readback=await this.inspect(p.peer,e)
+ match(readback,row)
+ const actual=readback.values[path]
+ if(!equal(actual,v))throw Error("Unexpected "+p.peer+" readback. Review revision "+next.revision+" before retry.")
+ row.values[path]=actual!
+ receipt.status="verified";await checkpoint()
+ }
+ await this.refresh(e)
+ }
+ private async edit(e:number,path:string,v:Value){
+ const b=this.base!,song=structuredClone(b.song),links=structuredClone(this.links!)
+ if(!this.apps.every(stopped)||this.audio.child||this.router.active)throw Error("Stop all playback and monitoring before editing.")
+ revise(song,links,path,v)
+ if(!["tempo","notes"].includes(path.split("/").at(-1)!))throw Error("Use a native mixer for this change.")
+ this.ensure(e)
+ this.base=await this.lib.save(b,invalidate(b,song,this.links!),"Edited "+path+" in Snoop",SongSchema.parse(song))
+ this.run!.revision=this.base.revision
+ this.observe()
+ }
+ private async transport(e:number,command:Command,bar:number){
+ const s=this.base!.song
+ if(!this.apps.length||s.tempos.length!==1||s.meters.length!==1||this.audio.child||this.playing.length||this.delta.length||this.apps.some(p=>p.fields?.transport!=="verified"||!p.clock||p.values.tempo!==s.tempos[0]!.bpm||p.values.meter!==meter(s)))throw Error("Verify constant, matching timing, native transport, playhead and edits first.")
+ if((bar-1)*s.ppq*4*s.meters[0]!.numerator/s.meters[0]!.denominator>=s.lengthTicks)throw Error("Bar outside song.")
+ this.playEpoch=performance.now()
+ const apps=this.playing=this.apps
+ this.history=[]
+ await conduct(apps,command,bar,(p,a,b)=>this.adapter.transport(p,a,b),()=>e===this.epoch&&!this.shutdown)
+ if(command==="seek")this.playing=[]
+ this.ensure(e)
+ }
+ private async stop(){
+ ++this.epoch
+ if(this.router.active)this.interruptions++
+ this.router.stop();this.audio.stop()
+ const active=this.playing
+ if(active.length){
+ await conduct(active,"stop",1,(p,a,b)=>this.adapter.transport(p,a,b),()=>true)
+ if(active===this.playing)this.playing=[]
+ }
+ this.playEpoch=undefined
+ }
+ private async freeze(err:unknown){
+ this.reason=message(err)
+ this.receipt=""
+ const r=this.run
+ if(!r)return
+ this.stage="Recovering"
+ try{await this.stop()}catch(e){this.reason=message(e)}
+ if(r.automatic&&!r.failed&&++this.state.failures>=2)this.state.settings.automatic=false
+ r.failed=true;r.reason=this.reason
+ this.state.pending=r
+ delete this.state.rule
+ await this.save()
+ }
+ private async perform(q:Input,e:number){
+ if(q.action==="skip"){this.starting=false;return}
+ if(q.action==="settings"){
+ if(this.run)throw Error("Close the session to change startup settings.")
+ this.starting=false;this.state.settings=q.settings;await this.save();return
+ }
+ if(q.action==="auto"||q.action==="new"||q.action==="open"||q.action==="resume"){
+ await this.begin(q)
+ await this.prepare(e)
+ return
+ }
+ if(q.action==="recover"&&this.state.retained&&!this.run){
+ this.run=this.state.retained;delete this.state.retained
+ this.starting=false;await this.prepare(e,true);return
+ }
+ if(!this.run)throw Error("Start or open a production first.")
+ if(q.action==="retry"||q.action==="inspect"){
+ if(this.stage==="Ready"){
+ await this.refresh(e)
+ const rule=this.state.rule
+ if(rule&&rule.target===this.ruleKey()&&rule.left>0&&this.apps.every(stopped)&&!this.audio.child&&!this.router.active&&this.delta.length&&!this.delta.some(c=>c.conflict||!rule.fields.includes(c.field))){
+ rule.left--;await this.save()
+ await this.resolve(e,{action:"resolve",fields:this.delta.map(c=>c.field),review:this.receipt})
+ }
+ }else await this.prepare(e,q.action==="retry")
+ return
+ }
+ if(!("review" in q)){
+ if(q.action==="devices"&&this.stage==="Ready"){this.ports=await endpoints();return}
+ throw Error("Review this session first.")
+ }
+ if(!this.receipt||q.review!==this.receipt)throw Error("Expired review. Inspect the latest state.")
+ if(q.action==="create"){await this.create(e);return}
+ if(q.action==="attach"){await this.attach(e,q.links,q.replace);return}
+ if(this.stage!=="Ready")throw Error("Wait for every selected app.")
+ await this.refresh(e,true)
+ const b=this.base!,l=this.links!
+ switch(q.action){
+ case "disconnect":{
+ await this.stop()
+ if(q.peer){
+ if(!l.peers[q.peer])throw Error("Unknown participant.")
+ const next=structuredClone(l)
+ delete next.peers[q.peer]
+ next.links=next.links.filter(x=>{delete x.tracks[q.peer!];if(x.player===q.peer)x.player=peer.options.find(p=>x.tracks[p])!;return !!x.player})
+ next.base={}
+ next.base=initialValues(b.song,next,this.apps.filter(x=>x.peer!==q.peer))
+ await this.lib.save(b,next,"Disconnected "+q.peer)
+ }else await this.lib.save(b,null,"Disconnected Studio")
+ await this.clear();break
+ }
+ case "restore":
+ await this.stop()
+ await this.lib.restore(b,q.revision)
+ await this.clear();break
+ case "edit":await this.edit(e,q.field,q.value);break
+ case "alternative":{
+ const old=await this.lib.access.inspect(b.song.id,q.revision)
+ const file=old.manifest.files.find(f=>f.path===evidence)
+ if(!file)throw Error("Choose a revision with saved alternatives.")
+ const record=JSON.parse((await checkedBytes(old.dir,evidence,file.sha256)).toString())
+ if(record.production!==l.id)throw Error("Alternative belongs to another production.")
+ const c=(record.changes as Change[]).find(x=>x.field===q.field)
+ if(!c)throw Error("Choose a saved field.")
+ const v=q.source==="prior"?c.prior:q.source==="current"?c.current:c.edits[q.source]
+ await this.edit(e,c.field,value.parse(v));break
+ }
+ case "resolve":await this.resolve(e,q);break
+ case "rule":{
+ if(q.fields.some(x=>!/^([a-z0-9-]+)\/(pan|volume)$/.test(x)||typeof l.base[x]!=="number"))throw Error("Rules require mapped mixer fields.")
+ this.state.rule={target:this.ruleKey(),fields:q.fields,left:q.fields.length?q.limit:0}
+ await this.save();break
+ }
+ case "listen":
+ if(this.playing.length||!this.apps.every(stopped)||this.router.active)throw Error("Stop native playback and monitoring first.")
+ await this.audio.play(b,q.parts,q.voices,q.start,q.loop,async()=>{await this.refresh(e,true);this.ensure(e)})
+ break
+ case "transport":await this.transport(e,q.command,q.bar);break
+ case "route":{
+ if(!this.apps.every(stopped)||this.audio.child)throw Error("Stop playback before switching routes.")
+ if(q.route.control!==undefined){
+ for(const p of this.apps)if(!await this.adapter.controlsFree?.(p))throw Error("Native controller ownership is unknown or active. Use native controls.")
+ }
+ this.ensure(e)
+ if(this.router.active)this.interruptions++
+ this.router.connect(q.route,l,await endpoints(),()=>{this.eventCount++},cmd=>{void this.command(cmd==="stop"?{action:"stop"}:{action:"transport",command:"play",review:this.receipt,bar:1,isolated:true}).catch(err=>{this.reason=message(err)})})
+ break
+ }
+ }
+ }
+ private async clear(){
+ if(this.state.pending)this.state.retained=this.state.pending
+ delete this.state.pending
+ this.starting=false;this.stage="Closed";this.run=undefined;this.apps=[];this.ports=[];this.history=[]
+ this.base=undefined;this.prior=undefined;this.links=undefined;this.suggestions=[];this.delta=[];this.reason="";this.receipt="";this.warnings=[]
+ await this.save()
+ }
+ private poll(){
+ clearTimeout(this.timer)
+ if(this.shutdown||this.stopping||!["Ready","Waiting for apps"].includes(this.stage)||!this.apps.length)return
+ const tick=()=>{void this.command({action:"inspect"}).catch(()=>{})}
+ const delay=this.stage==="Waiting for apps"?2500:this.playing.length||this.router.active?550:this.delta.length?2400:1400
+ this.timer=setTimeout(tick,delay);this.timer.unref()
+ }
+ async command(raw:unknown){
+ const q=request.parse(raw)
+ if(this.shutdown)throw Error("Host closing.")
+ clearTimeout(this.timer)
+ if(q.action==="stop"||q.action==="cancel"){
+ const cancel=q.action==="cancel"
+ this.stopping??=this.stop().then(async()=>{
+ await this.flight?.catch(()=>{})
+ if(cancel)await this.clear()
+ }).catch(async err=>{this.reason=message(err);this.stage="Recovering";throw err}).finally(()=>{this.stopping=undefined;this.poll()})
+ await this.stopping
+ }else{
+ if(this.flight||this.stopping)throw Error("Studio is already checking. Wait or press Stop.")
+ const e=this.epoch
+ this.flight=this.perform(q,e).catch(async err=>{
+ if(this.run&&!(q.action==="new"||q.action==="auto"||q.action==="resume"||q.action==="open")||this.stage==="Preparing"||this.stage==="Creating projects"||this.stage==="Verifying")await this.freeze(err)
+ throw Error(message(err))
+ }).finally(()=>{this.flight=undefined;this.poll()})
+ await this.flight
+ }
+ return this.view()
+ }
+ async close(){
+ this.shutdown=true;clearTimeout(this.timer)
+ await this.stop().catch(err=>{this.reason=message(err)})
+ await this.flight?.catch(()=>{})
+ await this.stopping?.catch(()=>{})
+ }
+}
+

@@ -71,6 +71,7 @@ const noLink = async (path: string) => {
   });
   if (stat?.isSymbolicLink()) throw new Error("Symbolic link in song folder");
 };
+import { bindingFile, invalidate, readStudio, type Access } from "./studio/repository.js";
 export function songTools(
   roots: Roots,
   vault: Vault,
@@ -79,6 +80,7 @@ export function songTools(
   apps: Tool[],
   music: import("./music.js").Music,
   now = Date.now,
+  register?: (access:Access)=>void,
 ) {
   const tools: Tool[] = music.tools();
   const songsDir = roots.songs;
@@ -166,8 +168,9 @@ export function songTools(
   async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = []) {
     checkAudio(song, base, files);
     if (base && !files.some((f) => f.path === linkPath || f.path === "session/disconnected.json")) {
-      const state = await readLink(base);
-      if (state) files.push(linkFile(state));
+      const state = await readStudio(base);
+      if(state?.version===2) files.push(bindingFile(invalidate(base,song,state)));
+      else if(state) files.push(linkFile(state.source));
     }
     for (const part of song.parts) {
       if (part.kind === "midi") files.push({ path: "parts/" + part.id + ".mid", data: songToMidi(song, [part.id]) });
@@ -577,5 +580,9 @@ export function songTools(
     },
     true,
   );
+  register?.({inspect,commit,create:async (song)=>{
+    const plan=await tools.find(t=>t.name==="snoop_plan")!.run({song,baseRevision:null}) as {planId:string}
+    return tools.find(t=>t.name==="snoop_apply_to_copy")!.run({planId:plan.planId})
+  }})
   return tools;
 }
