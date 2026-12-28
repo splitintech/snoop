@@ -20,6 +20,27 @@ function memory() {
   const db = new Map();
   return { db, read: async (id) => structuredClone(db.get(id)), save: async (id, v) => db.set(id, structuredClone(v)) };
 }
+test("Two package inventories retain loader commands, directory permissions and signed payload identity", async () => {
+  const { machPayload, compareBuilds } = await import("../scripts/unified-studio/build-manifest.mjs");
+  const macho = Buffer.alloc(112);
+  macho.writeUInt32LE(0xfeedfacf);
+  macho.writeUInt32LE(3, 16);
+  macho.writeUInt32LE(56, 20);
+  // UUID, build version and signature command, followed by program and signature bytes.
+  for (const [offset, value] of [[32, 0x1b], [36, 24], [56, 0x24], [60, 16], [72, 0x1d], [76, 16], [80, 104], [84, 8]])
+    macho.writeUInt32LE(value, offset);
+  const signed = Buffer.from(macho);
+  signed.fill(0x41, 40, 56);
+  signed.fill(0x52, 104);
+  assert.equal(machPayload(signed), machPayload(macho));
+  for (const offset of [64, 96]) {
+    const different = Buffer.from(signed);
+    different[offset]++;
+    assert.notEqual(machPayload(different), machPayload(macho));
+  }
+  const entry = { path: "Contents/MacOS", directory: true, mode: 0o755 };
+  assert.deepEqual(compareBuilds({ files: [entry] }, { files: [{ ...entry, mode: 0o700 }] }).changed, [entry.path]);
+});
 test("An hour of virtual time preserves stopped transport, held notes and expression across chunks", async () => {
   const store = memory();
   let time = 0;

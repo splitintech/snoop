@@ -4,36 +4,38 @@ import { join, resolve } from "node:path";
 
 const hash = (data) => createHash("sha256").update(data).digest("hex");
 
-// Include each file-backed arm64 Mach-O section. Keep the complete signed-file digest
-// separately since load commands, image UUIDs and embedded signatures may vary.
-function sectionHash(bytes) {
+// Both apps undergo strict signature verification during packaging. Compare every
+// byte of a thin Mach-O except its build UUID and the embedded signature payload.
+export function machPayload(bytes) {
   if (bytes.length < 32 || bytes.readUInt32LE() !== 0xfeedfacf) return;
-  const sections = [];
-  for (let index = 0, pos = 32; index < bytes.readUInt32LE(16); index++) {
-    const cmd = bytes.readUInt32LE(pos),
-      size = bytes.readUInt32LE(pos + 4);
-    if (size < 8 || pos + size > bytes.length) throw Error("Invalid Mach-O load command");
-    if (cmd === 0x19) {
-      const count = bytes.readUInt32LE(pos + 64);
-      if (72 + count * 80 > size) throw Error("Invalid Mach-O section table");
-      for (let i = 0; i < count; i++) {
-        const section = pos + 72 + i * 80,
-          offset = bytes.readUInt32LE(section + 48);
-        const length = Number(bytes.readBigUInt64LE(section + 40));
-        const kind = bytes.readUInt32LE(section + 64) & 255;
-        const name = bytes.subarray(section, section + 32).toString("hex");
-        if (!length || [1, 12, 18].includes(kind)) {
-          sections.push([name, length, kind]);
-          continue;
-        }
-        if (!offset || offset + length > bytes.length) throw Error("Invalid Mach-O section extent");
-        sections.push([name, length, kind, hash(bytes.subarray(offset, offset + length))]);
-      }
+  const commandsEnd = 32 + bytes.readUInt32LE(20);
+  if (commandsEnd > bytes.length) throw Error("Invalid Mach-O command table");
+  const excluded = [];
+  let pos = 32;
+  for (let i = 0; i < bytes.readUInt32LE(16); i++) {
+    if (pos + 8 > commandsEnd) throw Error("Truncated Mach-O command");
+    const command = bytes.readUInt32LE(pos), size = bytes.readUInt32LE(pos + 4);
+    if (size < 8 || pos + size > commandsEnd) throw Error("Invalid Mach-O command size");
+    if (command === 0x1b) {
+      if (size !== 24) throw Error("Invalid Mach-O UUID");
+      excluded.push([pos + 8, pos + size]);
+    } else if (command === 0x1d) {
+      if (size !== 16) throw Error("Invalid Mach-O signature command");
+      const at = bytes.readUInt32LE(pos + 8), end = at + bytes.readUInt32LE(pos + 12);
+      if (at < commandsEnd || end > bytes.length) throw Error("Invalid Mach-O signature extent");
+      excluded.push([at, end]);
     }
     pos += size;
   }
-  if (!sections.length) throw Error("Missing Mach-O sections");
-  return hash(JSON.stringify(sections));
+  if (pos !== commandsEnd) throw Error("Mach-O command count mismatch");
+  const digest = createHash("sha256");
+  let previous = 0;
+  for (const [start, end] of excluded.sort((a, b) => a[0] - b[0])) {
+    if (start < previous) throw Error("Overlapping Mach-O metadata");
+    digest.update(bytes.subarray(previous, start));
+    previous = end;
+  }
+  return digest.update(bytes.subarray(previous)).digest("hex");
 }
 export async function buildManifest(root, app) {
   const files = [];
@@ -44,12 +46,13 @@ export async function buildManifest(root, app) {
         absolute = join(app, path);
       const info = await lstat(absolute);
       if (info.isDirectory()) {
+        files.push({ path, directory: true, mode: info.mode & 0o777 });
         await walk(path);
         continue;
       }
       if (info.isSymbolicLink()) {
         const target = await readlink(absolute);
-        files.push({ path, sha: hash("link " + target), target });
+        files.push({ path, sha: hash("link " + target), mode: info.mode & 0o777, target });
         continue;
       }
       if (!info.isFile()) throw Error("Unexpected package entry " + path);
@@ -58,8 +61,8 @@ export async function buildManifest(root, app) {
         path,
         sha: hash(bytes),
         mode: info.mode & 0o777,
-        sections: sectionHash(bytes),
-        signature: path.split("/").includes("_CodeSignature") || undefined,
+        payload: machPayload(bytes),
+        signature: path.endsWith("/_CodeSignature/CodeResources") || undefined,
       });
     }
   }
@@ -86,13 +89,13 @@ export function compareBuilds(first, second) {
   for (const key of [...new Set([...a.keys(), ...b.keys()])].sort()) {
     const x = a.get(key),
       y = b.get(key);
-    if (!x || !y || x.mode !== y.mode || x.target !== y.target) {
+    if (!x || !y || x.directory !== y.directory || x.mode !== y.mode || x.target !== y.target) {
       changed.push(key);
       continue;
     }
     if (x.sha === y.sha) continue;
-    if ((x.signature && y.signature) || (x.sections && x.sections === y.sections))
-      metadata.push({ path: key, first: x.sha, second: y.sha });
+    if ((x.signature && y.signature) || (x.payload && x.payload === y.payload))
+      metadata.push({ path: key, first: x.sha, second: y.sha, kind: x.signature ? "resource signature" : "image UUID or embedded signature" });
     else changed.push(key);
   }
   return { first: first.inventory, second: second.inventory, changed, metadata };
