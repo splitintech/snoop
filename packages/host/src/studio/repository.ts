@@ -1,7 +1,7 @@
-import { readdir, lstat } from "node:fs/promises";
+import { readdir, lstat, mkdir, open, realpath, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { digest, type Store, type Vault } from "@splitin/spiderman-core";
-import { latestRevision, Slug, type RevisionFile, type Song, type readRevision } from "@snoop/song";
+import { latestRevision, listRevisions, Slug, type RevisionFile, type Song, type readRevision } from "@snoop/song";
 import { verifyReturns } from "./returns.js";
 import { renderKey } from "../sessions.js";
 import { checkedBytes } from "../transfers.js";
@@ -108,16 +108,31 @@ export class Library {
         out.push({
           id: d.name,
           revision: n,
+          revisions: await listRevisions(this.root,d.name),
           title: base.song.title,
           version: b?.version,
           peers: b ? Object.keys(b.peers) : [],
           available: true,
         });
       } catch {
-        out.push({ id: d.name, revision: n, title: d.name, peers: [], available: false });
+        out.push({ id: d.name, revision: n, title: d.name, revisions: [] as number[], peers: [], available: false });
       }
     }
     return out;
+  }
+  async reserve(id:string, request:string, plan:unknown) {
+    Slug.parse(id);
+    const dir=join(this.root,".studio-reservations");
+    await mkdir(dir,{recursive:true,mode:0o700});
+    if(await realpath(dir)!==dir) throw Error("Use a direct song library for reservations.");
+    const path=join(dir,id+".json");
+    const body=JSON.stringify({request,id,plan});
+    const f=await open(path,"wx",0o600).catch((e:NodeJS.ErrnoException)=>{
+      if(e.code!=="EEXIST")throw e;
+      return null;
+    });
+    if(f)try{await f.writeFile(body);await f.sync()}finally{await f.close()}
+    if(!(await lstat(path)).isFile() || (await readFile(path,'utf8'))!==body)throw Error("Another creation request reserved these project names.");
   }
   async create(song: Song, attempted: boolean) {
     const b = await this.latest(song.id);
