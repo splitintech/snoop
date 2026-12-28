@@ -208,7 +208,8 @@ export async function unifiedMaster(
   await mkdir(parent, { recursive: true, mode: 0o700 });
   if ((await lstat(parent)).isSymbolicLink()) throw Error("Unsafe master destination");
   const stage = await mkdtemp(join(parent, ".pending-")),
-    dir = join(parent, "master-" + randomUUID());
+    delivery = randomUUID(),
+    dir = join(parent, "master-" + delivery);
   const inventory: { path: string; sha256: string; bytes: number }[] = [];
   const save = async (path: string, bytes: Uint8Array) => {
     const f = await open(join(stage, path), "wx", 0o600);
@@ -267,7 +268,7 @@ export async function unifiedMaster(
     const path = join(dir, "master.wav"),
       receipt = join(dir, "master.json");
     const takes = b.manifest.files.filter((f) => f.path.startsWith("takes/"));
-    const report = { ...plan, takes, reconstruction, measured, sha256, duration: decoded.frames / RATE };
+    const report = { ...plan, delivery, takes, reconstruction, measured, sha256, duration: decoded.frames / RATE };
     await save("master.json", Buffer.from(JSON.stringify(report, null, 2)));
     await save(
       "transfer.json",

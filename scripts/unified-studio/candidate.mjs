@@ -94,7 +94,24 @@ async function identity(image, bridge) {
   const os = run("sw_vers", "-productVersion");
   assert(parseInt(os) >= 27);
   assert.equal(process.version.slice(1), (await readFile(".nvmrc", "utf8")).trim());
+  const versions = {};
+  for (const app of ["GarageBand", "LMMS", "MPC", "MPC Beats", "inMusic Software Center"]) {
+    try {
+      versions[app] = run(
+        "/usr/bin/plutil",
+        "-extract",
+        "CFBundleShortVersionString",
+        "raw",
+        "-o",
+        "-",
+        "/Applications/" + app + ".app/Contents/Info.plist",
+      );
+    } catch {
+      versions[app] = "unverified";
+    }
+  }
   const input = {
+    versions,
     head,
     source,
     os,

@@ -16,7 +16,14 @@ export function place(output: Float32Array, pcm: Buffer, offset: number, gain: n
 // internal voice, never represented as the sound of a native instrument.
 export async function render(base: Base, parts: string[], voices: boolean) {
   const { song } = base;
-  const frames = frame(song, song.lengthTicks);
+  let frames = frame(song, song.lengthTicks);
+  // Retain full printed tails on playback without changing the arrangement length.
+  for (const p of song.parts)
+    if (parts.includes(p.id) && p.kind === "audio") {
+      await checkedBytes(base.dir, p.file, p.sha256);
+      const decoded = await decodeAudio(join(base.dir, p.file));
+      frames = Math.max(frames, frame(song, p.startTick) + decoded.frames);
+    }
   if (frames <= 0 || frames > RATE * 600 || !parts.length || new Set(parts).size !== parts.length)
     throw Error("Choose distinct audible parts up to ten minutes.");
   const data = new Float32Array(frames * 2),

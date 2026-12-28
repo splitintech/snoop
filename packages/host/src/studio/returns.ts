@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { mkdir, readdir, lstat, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { digest } from "@splitin/spiderman-core";
@@ -44,6 +44,7 @@ export const returnInput = z.strictObject({
 });
 export async function available(root: string, id: string) {
   const dir = join(root, id, "returns");
+  if ((await lstat(join(root, id))).isSymbolicLink()) throw Error("Use a local song folder.");
   await mkdir(dir, { recursive: true, mode: 0o700 });
   if ((await lstat(dir)).isSymbolicLink()) throw Error("Use a local returns folder.");
   await contained(root, dir);
@@ -221,4 +222,21 @@ export async function collect(root: string, b: Base, links: Links, q: z.infer<ty
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
+}
+
+export async function masterPlayback(base: Base, id: string, sha256: string): Promise<Base> {
+  const dir = dirname(base.dir),
+    path = "masters/master-" + z.uuid().parse(id) + "/";
+  const report = JSON.parse((await checkedBytes(dir, path + "master.json")).toString("utf8"));
+  if (report.manifest !== digest(base.manifest) || report.sha256 !== sha256 || report.revision !== base.revision)
+    throw Error("Master identity changed.");
+  await checkedBytes(dir, path + "master.wav", Sha256.parse(sha256));
+  return {
+    ...base,
+    dir,
+    song: {
+      ...base.song,
+      parts: [{ id: "master", kind: "audio", name: "Master", file: path + "master.wav", sha256, startTick: 0 }],
+    },
+  };
 }

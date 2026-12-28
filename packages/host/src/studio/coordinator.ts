@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { digest } from "@splitin/spiderman-core";
 import { Slug, SongSchema, type Song } from "@snoop/song";
+import { masterPlayback } from "./returns.js";
 import { checkedBytes } from "../transfers.js";
 import type { Spec } from "../tools.js";
 import {
@@ -54,6 +55,13 @@ const rev = z.int().positive();
 export const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("scanReturns"), ...reviewed }),
   z.strictObject({ action: z.literal("collectReturns"), ...reviewed, selection: returnInput }),
+  z.strictObject({
+    action: z.literal("previewMaster"),
+    song: Slug,
+    revision: rev,
+    delivery: z.uuid(),
+    sha: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
   z.strictObject({ action: z.literal("markTake") }),
   z.strictObject({ action: z.literal("stopTransport") }),
   z.strictObject({ action: z.literal("pendingArm"), pending: z.boolean() }),
@@ -152,6 +160,7 @@ type State = {
   failures: number;
   pending?: Run;
   retained?: Run;
+  active?: Run;
   rule?: { target: string; fields: string[]; left: number; until: number };
 };
 type Stage =
@@ -262,6 +271,17 @@ export class Studio {
     if (this.recovery.view().unresolved.length) this.starting = false;
     const saved = await this.journal.read<State>("owner");
     if (saved) this.state = { ...saved, settings: defaults.parse(saved.settings) };
+    if (this.state.active && !this.state.pending) {
+      this.state.pending = {
+        ...this.state.active,
+        mode: "resume",
+        automatic: false,
+        made: {},
+        reason:
+          "Previous production ended unexpectedly. Inspect the take list and reopen the same projects. Capture is disarmed.",
+      };
+      delete this.state.rule;
+    }
     if (this.state.pending) {
       this.run = this.state.pending;
       this.stage = "Recovering";
@@ -282,6 +302,8 @@ export class Studio {
       t.name.startsWith("snoop_session_") ||
       t.name === "snoop_send_to_garageband" ||
       t.name.startsWith("snoop_collect") ||
+      this.capture.pending ||
+      this.router.active ||
       this.stage !== "Ready" ||
       this.playing.length ||
       this.audio.child
@@ -653,6 +675,7 @@ export class Studio {
     this.ensure(e);
     r.revision = this.base!.revision;
     this.links = links;
+    this.state.active = structuredClone(r);
     this.state.last = r.id;
     this.state.failures = 0;
     delete this.state.pending;
@@ -923,18 +946,21 @@ export class Studio {
     this.audio.stop();
     this.pendingArm = false;
     const active = this.playing;
-    if (active.length) {
-      await conduct(
-        active,
-        "stop",
-        1,
-        (p, a, b) => this.adapter.transport(p, a, b),
-        () => true,
-      );
-      if (active === this.playing) this.playing = [];
+    try {
+      if (active.length) {
+        await conduct(
+          active,
+          "stop",
+          1,
+          (p, a, b) => this.adapter.transport(p, a, b),
+          () => true,
+        );
+        if (active === this.playing) this.playing = [];
+      }
+    } finally {
+      this.playEpoch = undefined;
+      await this.capture.finish("emergency stop");
     }
-    this.playEpoch = undefined;
-    await this.capture.finish("emergency stop");
   }
   private async freeze(err: unknown) {
     this.reason = message(err);
@@ -970,6 +996,16 @@ export class Studio {
       if (!song) throw Error("Select a song first.");
       if (q.action === "cleanup") await this.recovery.clean(q.ids, song);
       this.disk = await this.recovery.inventory(song);
+      return;
+    }
+    if (q.action === "previewMaster") {
+      if (this.capture.pending || this.router.active || this.playing.length || !this.apps.every(stopped))
+        throw Error("Stop other playback first.");
+      const b = await this.lib.access.inspect(q.song, q.revision);
+      const preview = await masterPlayback(b, q.delivery, q.sha);
+      await this.audio.play(preview, ["master"], false, 0, false, async () => {
+        this.ensure(e);
+      });
       return;
     }
     if (q.action === "skip") {
@@ -1312,6 +1348,7 @@ export class Studio {
       this.state.retained = this.state.pending;
     delete this.state.pending;
     this.starting = false;
+    delete this.state.active;
     this.stage = "Closed";
     this.run = undefined;
     this.apps = [];
@@ -1421,5 +1458,10 @@ export class Studio {
     await this.flight?.catch(() => {});
     await this.stopping?.catch(() => {});
     await this.capture.finish();
+    if (this.state.active) {
+      delete this.state.active;
+      delete this.state.rule;
+      await this.save();
+    }
   }
 }

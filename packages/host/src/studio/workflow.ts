@@ -179,6 +179,13 @@ export class Workflows {
     }
     if (q.mode === "draft") {
       if (p && !["complete", "cancelled"].includes(p.status)) throw Error("Resolve the current plan first.");
+      if (
+        p?.status === "complete" &&
+        p.expected === fingerprint(c) &&
+        p.intent === q.intent &&
+        ((!q.manual && q.profile === p.profile) || (q.manual && json(q.manual.steps) === json(p.steps)))
+      )
+        return;
       const profile = await this.models?.planner();
       let raw: unknown = q.manual;
       if (!raw) {
@@ -260,6 +267,11 @@ export class Workflows {
         await this.persist();
         c.ensure();
         if (this.cancelled) throw Error("Plan cancelled");
+        if (
+          a.rule &&
+          (!this.rule || this.rule.id !== a.rule || this.rule.expires <= Date.now() || scope(c) !== this.rule.scope)
+        )
+          throw Error("Rule no longer authorizes this step.");
         if ("value" in s) c.b = await c.save(next, a.id + "/" + s.id);
         a.status = "verifying";
         await this.persist();

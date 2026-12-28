@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { digest } from "@splitin/spiderman-core";
@@ -119,6 +119,7 @@ for (const point of checkpoints)
   });
 test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed output package", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "snoop-print-"));
+  await mkdir(join(root, song.id));
   t.after(() => rm(root, { recursive: true, force: true }));
   const aliases = ["garageband", "lmms", "mpc"];
   const peers = Object.fromEntries(aliases.map((app) => [app, { identity: digest(app), name: app, tracks: [] }]));
@@ -194,6 +195,10 @@ test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed 
   const output = await master(plan.settings);
   assert.equal(hash(await readFile(output.path)), output.sha256);
   assert.equal(output.reconstruction.diagnostic.peak, 0);
+  const { masterPlayback } = await import("../packages/host/dist/studio/returns.js");
+  const preview = await masterPlayback(base, output.delivery, output.sha256);
+  assert.equal(preview.song.parts.length, 1);
+  await assert.rejects(masterPlayback(base, output.delivery, "0".repeat(64)), /identity/);
 });
 
 test("Local acceptance rejects mixed builds, missing or reused evidence, retries and release promotion", async () => {
@@ -240,5 +245,70 @@ test("Local acceptance rejects mixed builds, missing or reused evidence, retries
     const copy = structuredClone(modes);
     change(copy);
     assert.throws(() => validateLocal(copy, identity));
+  }
+});
+
+test("Local and Gemini planners are passive at boot and issue one scoped request only on consent", async () => {
+  const { StudioModels } = await import("@snoop/models");
+  const { graph } = await import("../packages/host/dist/studio/workflow.js");
+  const { z } = await import("zod");
+  for (const provider of ["lm-studio", "gemini"]) {
+    const profile = {
+      provider,
+      id: "fixture",
+      mode: "tools",
+      model: "test-model",
+      checkedAt: Date.now(),
+      ...(provider === "gemini" ? { credential: crypto.randomUUID() } : {}),
+    };
+    const calls = [];
+    let credential = "test-only";
+    const model = new StudioModels(
+      {},
+      { load: async () => ({ profiles: [profile], active: profile.id }) },
+      { get: () => credential },
+      async (url, options) => {
+        calls.push([url, JSON.parse(options.body)]);
+        return Response.json({
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: {
+                role: "assistant",
+                content: null,
+                tool_calls: [
+                  {
+                    id: "step1",
+                    type: "function",
+                    function: {
+                      name: "propose_steps",
+                      arguments: JSON.stringify({
+                        steps: [{ id: "test", op: "tempo", value: 110, after: [], optional: false }],
+                      }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        });
+      },
+    );
+    const p = await model.planner();
+    assert.equal(calls.length, 0);
+    assert.equal(p.local, provider === "lm-studio");
+    const propose = () => model.propose(p, "Change tempo", z.toJSONSchema(graph), new AbortController().signal);
+    assert.equal((await propose()).steps[0].value, 110);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][1].tools.length, 1);
+    assert.equal(calls[0][1].tools[0].function.name, "propose_steps");
+    if (profile.credential) {
+      credential = null;
+      await assert.rejects(propose(), /Reconnect/);
+    }
+    profile.mode = "chat-only";
+    await assert.rejects(propose(), /manual controls/);
+    assert.equal(calls.length, 1);
+    await model.close();
   }
 });

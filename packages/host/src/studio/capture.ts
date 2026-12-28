@@ -145,8 +145,8 @@ export class Capture {
     clearInterval(this.timer);
     this.accepting = false;
     // A queued drain may start on the very next microtask after Disarm.
-    await Promise.resolve()
-    while(this.busy)await this.busy;
+    await Promise.resolve();
+    while (this.busy) await this.busy;
     if (!this.head) return;
     this.error = undefined;
     while (this.events.length) {

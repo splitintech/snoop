@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { read, reference, type Revision, type Args, type Action, type Part } from "./api";
+import { request, read, reference, type Revision, type Args, type Action, type Part } from "./api";
 
 export type Send = (name: string, args?: Args) => Promise<unknown>;
 type Review = {
@@ -13,6 +13,7 @@ type Review = {
 type Receipt = {
   songId: string;
   revision: number;
+  delivery?: string;
   path: string;
   receipt: string;
   sha256: string;
@@ -150,6 +151,27 @@ export function Finish({
             {result.measured.integratedLufs} LUFS · {result.measured.truePeakDbfs} dBTP
           </strong>
           <p>{result.measured.clippedSamples} clipped samples</p>
+          {result.delivery && (
+            <>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void perform(() =>
+                    request("studio", {
+                      action: "previewMaster",
+                      song: r.song.id,
+                      revision: r.revision,
+                      delivery: result.delivery,
+                      sha: result.sha256,
+                    }),
+                  )
+                }
+              >
+                Listen to verified master
+              </button>
+              <button onClick={() => void perform(() => request("studio", { action: "stop" }))}>Stop listening</button>
+            </>
+          )}
           <small>WAV · {result.path}</small>
           <small>Receipt · {result.receipt}</small>
           <small>SHA-256 · {result.sha256}</small>
