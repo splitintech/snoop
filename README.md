@@ -2,6 +2,8 @@
 
 **Keep your GarageBand sound, edit a copy in LMMS and come back to the original take whenever you need it.**
 
+[Tour Snoop Studio](https://www.splitin.net/engineering/snoop#studio) · [How it works](https://www.splitin.net/engineering/snoop#how-it-works)
+
 [![Download for macOS — source ZIP](docs/assets/download-macos.svg)](https://github.com/splitintech/snoop/archive/refs/heads/main.zip)
 
 **Apple silicon · macOS 27 or later · Engineering preview**
@@ -309,6 +311,10 @@ Follow [Install on macOS](#install-on-macos) to build and check the desktop prev
 For development, `npm run desktop:dev` starts the native shell and Vite. Test the shell with `npm run desktop:test`. After the initial build, install the Playwright Chromium runtime with `npx playwright install chromium` and run `npm run studio:test`. See [qualification](docs/qualification.md#phase-8-desktop) for the scope of each check.
 
 ## Development and testing
+
+The [Redline source](landing/redline) includes the Studio tour and the audio and MIDI comparison on the [Snoop website](https://www.splitin.net/engineering/snoop). SplitIn serves the public page. This standalone preview needs only Node.js and the repository dependencies.
+
+From the repository root, run `npm ci` and `npm run landing:preview`, then open [the local preview](http://127.0.0.1:4188/engineering/snoop). To run the browser checks, stop the preview, install Chromium with `npx playwright install chromium` and run `npm run landing:test`.
 
 What runs today:
 
