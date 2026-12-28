@@ -128,6 +128,16 @@ export async function collect(root: string, b: Base, links: Links, q: z.infer<ty
     const mix = await read(q.mix);
     const song = structuredClone(b.song),
       l = structuredClone(links);
+    // Keep revoked audio out of later inventories, even after a rename,
+    // changed WAV metadata, different placement, or an intervening exclusion.
+    const retired = new Set(l.retiredAudio);
+    for (const row of l.returns?.rows ?? []) {
+      if (!l.invalidated.includes(row.part)) continue;
+      retired.add(row.original);
+      retired.add(row.hash);
+      if (row.pcm) retired.add(row.pcm);
+    }
+    if (retired.size) l.retiredAudio = [...retired];
     const old = new Set(l.returns?.rows.map((x) => x.print));
     song.parts = song.parts.filter((x) => !old.has(x.id));
     const selected = new Set(q.rows.map((x) => x.part));
@@ -169,7 +179,10 @@ export async function collect(root: string, b: Base, links: Links, q: z.infer<ty
         throw Error("Latency compensation would remove audio.");
       const bytes = wave(wav.pcm.subarray(x.latency * 4), frames, x.startFrames),
         sha = hash(bytes);
-      if (returns.rows.some((r) => r.hash === sha || r.original === wav.sha))
+      const pcm = hash(wav.pcm);
+      if ([pcm, sha, wav.sha].some((h) => retired.has(h)))
+        throw Error("This stem was invalidated by an edit. Export the changed track again before collecting it.");
+      if (returns.rows.some((r) => r.hash === sha || r.original === wav.sha || r.pcm === pcm))
         throw Error("Duplicate source or monitoring.");
       const print = "return-" + sha.slice(0, 20),
         file = "audio/" + print + ".wav";
@@ -198,6 +211,7 @@ export async function collect(root: string, b: Base, links: Links, q: z.infer<ty
         print,
         hash: sha,
         original: wav.sha,
+        pcm,
         startFrames: x.startFrames,
         latency: x.latency,
         frames: wav.frames,

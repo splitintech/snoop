@@ -157,6 +157,7 @@ export const contribution = z.strictObject({
   print: Slug,
   hash: Sha256,
   original: Sha256,
+  pcm: Sha256.optional(),
   startFrames: z.int(),
   latency: z.int(),
   frames: z.int(),
@@ -180,6 +181,7 @@ export const link2 = z
     sounds: z.array(sound).max(128).optional(),
     media: z.strictObject({ links: binding.shape.links, prints: binding.shape.prints }).optional(),
     migration: z.string().optional(),
+    retiredAudio: z.array(Sha256).optional(),
     invalidated: z.array(Slug).default([]),
     base: z.record(z.string(), value).default({}),
   })

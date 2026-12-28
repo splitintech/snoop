@@ -16,32 +16,43 @@ export function materialize(b: Song, t: Take) {
   // The router sends synthetic releases to the old monitor. Mirror those
   // boundaries in the editable copy without mutating the original event log.
   let terminated = 0;
-  const closeRoute = (tick:number, switching=true) => {
-    for(const list of held.values()) for(const item of list){
-      item.part.notes.push({tick:item.tick,pitch:item.pitch,velocity:item.velocity,duration:Math.max(1,tick-item.tick)});
-      terminated++;
-    }
+  const closeRoute = (tick: number, switching = true) => {
+    for (const list of held.values())
+      for (const item of list) {
+        item.part.notes.push({
+          tick: item.tick,
+          pitch: item.pitch,
+          velocity: item.velocity,
+          duration: Math.max(1, tick - item.tick),
+        });
+        terminated++;
+      }
     held.clear();
-    if(switching) for (const p of touched) {
-      if (sustain.has(p)) p.expression!.push({tick,type:"cc",controller:64,value:0});
-      if (bent.has(p)) p.expression!.push({tick,type:"bend",value:0});
-    }
-    touched.clear(); sustain.clear(); bent.clear();
+    if (switching)
+      for (const p of touched) {
+        if (sustain.has(p)) p.expression!.push({ tick, type: "cc", controller: 64, value: 0 });
+        if (bent.has(p)) p.expression!.push({ tick, type: "bend", value: 0 });
+      }
+    touched.clear();
+    sustain.clear();
+    bent.clear();
   };
-  const touched=new Set<MidiPart>(), sustain=new Set<MidiPart>(), bent=new Set<MidiPart>();
-  let previous:string|undefined;
+  const touched = new Set<MidiPart>(),
+    sustain = new Set<MidiPart>(),
+    bent = new Set<MidiPart>();
+  let previous: string | undefined;
   for (const e of t.events) {
     const tick = ticks(e.us);
     if (e.marker) markers.push({ tick, text: e.marker });
-    const route = JSON.stringify([e.route.device,e.route.source,e.route.part,e.route.lock]);
-    if((previous && previous!==route) || e.marker==="switch route") closeRoute(tick);
-    previous=route;
+    const route = JSON.stringify([e.route.device, e.route.source, e.route.part, e.route.lock]);
+    if ((previous && previous !== route) || e.marker === "switch route") closeRoute(tick);
+    previous = route;
     if (!e.bytes) continue;
     const [status = 0, n = 0, v = 0] = e.bytes,
       ch = status & 15,
       k = status & 240,
       id = e.route.part + "/" + ch;
-    const key = route + '/' + ch + '/' + n;
+    const key = route + "/" + ch + "/" + n;
     if (k === 128 || (k === 144 && !v)) {
       const item = held.get(key)?.shift();
       if (item)
@@ -69,8 +80,14 @@ export function materialize(b: Song, t: Take) {
       parts.set(id, p);
     }
     touched.add(p);
-    if(k===176 && n===64) { if(v>=64) sustain.add(p); else sustain.delete(p); }
-    if(k===224) { if(v===64 && n===0) bent.delete(p); else bent.add(p); }
+    if (k === 176 && n === 64) {
+      if (v >= 64) sustain.add(p);
+      else sustain.delete(p);
+    }
+    if (k === 224) {
+      if (v === 64 && n === 0) bent.delete(p);
+      else bent.add(p);
+    }
     if (k === 144) {
       const list = held.get(key) ?? [];
       list.push({ part: p, tick, pitch: n, velocity: v });
@@ -79,7 +96,7 @@ export function materialize(b: Song, t: Take) {
     if (k === 176) p.expression!.push({ tick, type: "cc", controller: n, value: v });
     if (k === 224) p.expression!.push({ tick, type: "bend", value: (v << 7) + n - 8192 });
   }
-  closeRoute(end,false);
+  closeRoute(end, false);
   const added = [...parts.values()].filter((p) => p.notes.length || p.expression?.length);
   if (!added.length) throw Error("Retained raw take. No playable events to publish.");
   song.parts.push(...added);
@@ -88,9 +105,24 @@ export function materialize(b: Song, t: Take) {
   const encode = (s: Song) => {
     const bytes = songToMidi(SongSchema.parse(s), ids, { markers });
     const parsed = midiToSong(bytes, { id: s.id });
-    const performance = (ps: Song["parts"]) => ps.flatMap(p => p.kind==="midi" ? [digest([p.channel,
-      p.notes.map(n=>[n.tick,n.pitch,n.velocity,n.duration].join("/")).sort(), p.expression??[]])] : []).sort();
-    if(parsed.ppq!==s.ppq || digest(performance(parsed.parts))!==digest(performance(s.parts.filter(p=>ids.includes(p.id)))))
+    const performance = (ps: Song["parts"]) =>
+      ps
+        .flatMap((p) =>
+          p.kind === "midi"
+            ? [
+                digest([
+                  p.channel,
+                  p.notes.map((n) => [n.tick, n.pitch, n.velocity, n.duration].join("/")).sort(),
+                  p.expression ?? [],
+                ]),
+              ]
+            : [],
+        )
+        .sort();
+    if (
+      parsed.ppq !== s.ppq ||
+      digest(performance(parsed.parts)) !== digest(performance(s.parts.filter((p) => ids.includes(p.id))))
+    )
       throw Error("MIDI round trip changed the performance");
     return bytes;
   };

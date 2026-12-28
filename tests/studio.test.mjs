@@ -458,7 +458,7 @@ test("MIDI capture stores only explicitly armed events with interruptions and a 
   await c.finish();
   const saved = await new Capture(journal).recover("song");
   assert.equal(saved.head.closed, false);
-  assert.equal(saved.head.incomplete,"interrupted");
+  assert.equal(saved.head.incomplete, "interrupted");
   assert.equal(saved.events.length, 133);
   assert.equal(saved.events[131].marker, "interrupted");
   assert.equal(saved.events[132].route.part, "drums");
@@ -548,94 +548,301 @@ test("Digital cursor verifies asymmetric stereo impulses at three buffer sizes i
   assert.match(execFileSync(binary, ["--probe"], { encoding: "utf8" }), /zero skew/);
 });
 
-test("Library readback binds to one player, audition and locked alternative",async t=>{
- const {start,act,adapter}=await rig(t)
- let path="Keys/Old"
- adapter.monitor=async()=>{}
- adapter.patch=async(_i,_t,next)=>path=next??path
- adapter.audition=async()=>.025
- let s=await start()
- const run=async(operation,extra={})=>s=await act("sound",{review:s.review,sound:{part:"keys",operation,confirm:true,...extra}})
- await run("prefer",{candidate:{app:"garageband",kind:"library",preset:"Keys/New"},locked:true})
- assert.equal(s.instruments[0].record.verified,false)
- await run("load")
- assert.equal(s.instruments[0].record.observed.preset,path)
- await run("measure")
- assert.equal(s.instruments[0].record.result,"audible")
- await run("accept")
- assert.equal(s.instruments[0].record.result,"accepted")
- await assert.rejects(run("prefer",{candidate:{app:"mpc",kind:"native",preset:"Keys/New"}}),/Unlock/)
-})
-test("A mismatched drum map cannot substitute an MPC kit",async t=>{
- const {start,act}=await rig(t)
- const s=await start(all,"beat")
- await assert.rejects(act("sound",{review:s.review,sound:{part:"drums",operation:"prefer",map:["36 kick"],candidate:{app:"mpc",kind:"native",preset:"Kit",pads:["36 snare"]}}}),/pad assignments/)
-})
-test("Owner workflow verifies its dependency graph, pauses, resumes from receipts and expires a rule",async t=>{
- const {start,act,view}=await rig(t)
- let v=await start(all,"beat")
- const flow=async(mode,x={})=>v=await act("workflow",{review:v.review,flow:{mode,...x}})
- const velocity={op:"velocity",value:80,part:"drums",id:"velocity",optional:false,after:[]}
- const draft=(steps)=>flow("draft",{intent:"Even drums",manual:{steps}})
- await draft([{id:"wait",op:"wait",app:"mpc",optional:false,after:[]},{...velocity,after:["wait"]},{op:"tempo",id:"tempo",value:120,optional:true,after:["velocity"]}])
- const {approval}=v.workflow.active
- await flow("remove",{id:"tempo",approval})
- assert.notEqual(v.workflow.active.approval,approval)
- await flow("approve",{approval:v.workflow.active.approval})
- assert.equal(v.workflow.active.status,"waiting for peer")
- await flow("continue",{approval:v.workflow.active.approval})
- assert.equal(v.workflow.active.status,"complete")
- assert.equal(v.workflow.active.receipts.length,2)
- assert.equal(v.values["drums/notes"][0].velocity,80)
- assert.equal((await view()).recovery.last.at(-1).point,"complete")
-})
-test("A saved velocity rule is limited to a named part and use count",async t=>{
- const {start,act}=await rig(t)
- let v=await start(all,"beat")
- const run=async flow=>v=await act("workflow",{review:v.review,flow})
- await run({mode:"rule",rule:{name:"quiet drums",min:40,max:70,minutes:2,uses:1,part:"drums"}})
- await run({mode:"draft",intent:"velocity",manual:{steps:[{op:"velocity",value:50,part:"drums",id:"quiet",optional:false,after:[]}]}})
- assert.equal(v.workflow.rule.uses,0)
- assert.equal(v.workflow.active.status,"complete")
-})
-test("Mastering cannot get a standing policy",async t=>{
- const {host}=await rig(t)
- await assert.rejects(host.dispatcher.grant({tool:"snoop_master",resources:["song"],expiresAt:Date.now()+60000,maxActions:1}),/resource-scoped/)
-})
+test("Library readback binds to one player, audition and locked alternative", async (t) => {
+  const { start, act, adapter } = await rig(t);
+  let path = "Keys/Old";
+  adapter.monitor = async () => {};
+  adapter.patch = async (_i, _t, next) => (path = next ?? path);
+  adapter.audition = async () => 0.025;
+  let s = await start();
+  const run = async (operation, extra = {}) =>
+    (s = await act("sound", { review: s.review, sound: { part: "keys", operation, confirm: true, ...extra } }));
+  await run("prefer", { candidate: { app: "garageband", kind: "library", preset: "Keys/New" }, locked: true });
+  assert.equal(s.instruments[0].record.verified, false);
+  await run("load");
+  assert.equal(s.instruments[0].record.observed.preset, path);
+  await run("measure");
+  assert.equal(s.instruments[0].record.result, "audible");
+  await run("accept");
+  assert.equal(s.instruments[0].record.result, "accepted");
+  await assert.rejects(run("prefer", { candidate: { app: "mpc", kind: "native", preset: "Keys/New" } }), /Unlock/);
+});
+test("A mismatched drum map cannot substitute an MPC kit", async (t) => {
+  const { start, act } = await rig(t);
+  const s = await start(all, "beat");
+  await assert.rejects(
+    act("sound", {
+      review: s.review,
+      sound: {
+        part: "drums",
+        operation: "prefer",
+        map: ["36 kick"],
+        candidate: { app: "mpc", kind: "native", preset: "Kit", pads: ["36 snare"] },
+      },
+    }),
+    /pad assignments/,
+  );
+});
+test("Owner workflow verifies its dependency graph, pauses, resumes from receipts and expires a rule", async (t) => {
+  const { start, act, view } = await rig(t);
+  let v = await start(all, "beat");
+  const flow = async (mode, x = {}) => (v = await act("workflow", { review: v.review, flow: { mode, ...x } }));
+  const velocity = { op: "velocity", value: 80, part: "drums", id: "velocity", optional: false, after: [] };
+  const draft = (steps) => flow("draft", { intent: "Even drums", manual: { steps } });
+  await draft([
+    { id: "wait", op: "wait", app: "mpc", optional: false, after: [] },
+    { ...velocity, after: ["wait"] },
+    { op: "tempo", id: "tempo", value: 120, optional: true, after: ["velocity"] },
+  ]);
+  const { approval } = v.workflow.active;
+  await flow("remove", { id: "tempo", approval });
+  assert.notEqual(v.workflow.active.approval, approval);
+  await flow("approve", { approval: v.workflow.active.approval });
+  assert.equal(v.workflow.active.status, "waiting for peer");
+  await flow("continue", { approval: v.workflow.active.approval });
+  assert.equal(v.workflow.active.status, "complete");
+  assert.equal(v.workflow.active.receipts.length, 2);
+  assert.equal(v.values["drums/notes"][0].velocity, 80);
+  assert.equal((await view()).recovery.last.at(-1).point, "complete");
+});
+test("A saved velocity rule is limited to a named part and use count", async (t) => {
+  const { start, act } = await rig(t);
+  let v = await start(all, "beat");
+  const run = async (flow) => (v = await act("workflow", { review: v.review, flow }));
+  await run({ mode: "rule", rule: { name: "quiet drums", min: 40, max: 70, minutes: 2, uses: 1, part: "drums" } });
+  await run({
+    mode: "draft",
+    intent: "velocity",
+    manual: { steps: [{ op: "velocity", value: 50, part: "drums", id: "quiet", optional: false, after: [] }] },
+  });
+  assert.equal(v.workflow.rule.uses, 0);
+  assert.equal(v.workflow.active.status, "complete");
+});
+test("Mastering cannot get a standing policy", async (t) => {
+  const { host } = await rig(t);
+  await assert.rejects(
+    host.dispatcher.grant({ tool: "snoop_master", resources: ["song"], expiresAt: Date.now() + 60000, maxActions: 1 }),
+    /resource-scoped/,
+  );
+});
 
-const {wave,readRevision,tickToSeconds}=await import('@snoop/song');
-const {available,verifyReturns}=await import('../packages/host/dist/studio/returns.js');
-const {readStudio}=await import('../packages/host/dist/studio/repository.js');
-const {unifiedPlan}=await import('../packages/host/dist/master.js');
-const {writeFile}=await import('node:fs/promises');
-test('return after volume edit',async t=>{
- const {act,start,states,root}=await rig(t)
- let v=await start(['garageband','lmms','mpc'],'beat')
- const lib=join(root,'songs'); const b=await readRevision(lib,v.run.id,v.revision);
- const bytes=wave(Buffer.alloc(4*Math.ceil(48000*tickToSeconds(b.song,b.song.lengthTicks)),3));
- const list=()=>available(lib,v.run.id);const {dir}=await list();
- for(const f of ['stem.wav','ref.wav','mix.wav'])await writeFile(join(dir,f),bytes);
- v=await act('scanReturns',{review:v.review});v=await act('collectReturns',{review:v.review,selection:{rows:[{state:'include',app:'lmms',part:'drums',file:'stem.wav',startFrames:0,latency:0}],references:{lmms:'ref.wav'},mix:'mix.wav',inventory:(await list()).inventory,confirm:true}});
- const before=await readRevision(lib,v.run.id,v.revision);const a=await readStudio(before);
- assert.ok(unifiedPlan(before,a).review)
- states.lmms.values['1/volume']=0.25;v=await act('inspect');v=await act('resolve',{review:v.review,fields:['drums/volume']});
- const after=await readRevision(lib,v.run.id,v.revision), l=await readStudio(after);
-  assert.equal(l.base['drums/volume'],0.25)
- assert.throws(()=>unifiedPlan(after,l),'Old audio should require a fresh print')
-})
-test('reuse a saved rule',async t=>{
- const {act,start,restart}=await rig(t);let v=await start(['garageband','lmms','mpc'],'beat')
- v=await act("workflow",{review:v.review,flow:{mode:"rule",rule:{name:"quiet drums",min:40,max:70,minutes:2,uses:5,part:"drums"}}});assert.ok(v.workflow.rule);
- await restart();v=await act('resume');v=await act("attach",{review:v.review, links:v.links});assert.ok(v.workflow.rule,'Unexpired rule should be available for review after an owner reconnects')
- await act('workflow',{review:v.review,flow:{mode:"revoke"}})
- await restart();v=await act('resume');v=await act("attach",{review:v.review, links:v.links});assert.equal(v.workflow.rule,undefined)
-})
-for(const testCase of ['held note switch','expression on separate channel']) test(testCase,async()=>{
- const {newSong,defaults}=await import('../packages/host/dist/studio/model.js');const {materialize}=await import('../packages/host/dist/studio/takes.js');const song=newSong(defaults.parse({layout:'beat',bpm:120}),'example','Fixture');
- song.parts.push(...newSong(defaults.parse({layout:'keys',bpm:120}),'example','Fixture').parts);
- const t={head:{song:song.id,id:crypto.randomUUID(),closed:true,elapsed:2e6},events:[{route:{part:'drums'},us:0,bytes:[144,60,82]},{route:{part:'drums'},us:200000,bytes:[177,1,45]},{route:{part:'drums'},us:201000,bytes:[225,2,67]},{route:{part:'drums'},us:500000,marker:'switch route'},{route:{part:'keys'},us:600000,bytes:[144,60,90]},{route:{part:'keys'},us:1000000,bytes:[128,60,0]}]};
- const m=materialize(song,t); 
- if(testCase==='held note switch')assert.equal(m.song.parts.find(p=>p.name.startsWith('Take')&&p.notes[0]?.velocity===90).notes[0].duration,384)
- else assert.ok(m.song.parts.slice(song.parts.length).some(p=>p.channel===1&&p.expression.some(x=>x.controller===1&&x.value===45)&&p.expression.some(x=>x.type==='bend'&&x.value===386)), 'CC-only channel must survive publication')
-})
+const { wave, readRevision, tickToSeconds } = await import("@snoop/song");
+const { available, verifyReturns } = await import("../packages/host/dist/studio/returns.js");
+const { readStudio } = await import("../packages/host/dist/studio/repository.js");
+const { unifiedPlan } = await import("../packages/host/dist/master.js");
+const { writeFile } = await import("node:fs/promises");
+test("return after volume edit", async (t) => {
+  const { act, start, states, root } = await rig(t);
+  let v = await start(["garageband", "lmms", "mpc"], "beat");
+  const lib = join(root, "songs");
+  const b = await readRevision(lib, v.run.id, v.revision);
+  const bytes = wave(Buffer.alloc(4 * Math.ceil(48000 * tickToSeconds(b.song, b.song.lengthTicks)), 3));
+  const list = () => available(lib, v.run.id);
+  const { dir } = await list();
+  for (const f of ["stem.wav", "ref.wav", "mix.wav"]) await writeFile(join(dir, f), bytes);
+  v = await act("scanReturns", { review: v.review });
+  v = await act("collectReturns", {
+    review: v.review,
+    selection: {
+      rows: [{ state: "include", app: "lmms", part: "drums", file: "stem.wav", startFrames: 0, latency: 0 }],
+      references: { lmms: "ref.wav" },
+      mix: "mix.wav",
+      inventory: (await list()).inventory,
+      confirm: true,
+    },
+  });
+  const before = await readRevision(lib, v.run.id, v.revision);
+  const a = await readStudio(before);
+  assert.ok(unifiedPlan(before, a).review);
+  states.lmms.values["1/volume"] = 0.25;
+  v = await act("inspect");
+  v = await act("resolve", { review: v.review, fields: ["drums/volume"] });
+  const after = await readRevision(lib, v.run.id, v.revision),
+    l = await readStudio(after);
+  assert.equal(l.base["drums/volume"], 0.25);
+  assert.throws(() => unifiedPlan(after, l), "Old audio should require a fresh print");
+  assert.throws(() => verifyReturns(after.song, l));
+  const { collect } = await import("../packages/host/dist/studio/returns.js");
+  const repeat = async () =>
+    collect(lib, after, l, {
+      rows: [{ state: "include", app: "lmms", part: "drums", file: "stem.wav", startFrames: 0, latency: 0 }],
+      references: { lmms: "ref.wav" },
+      mix: "mix.wav",
+      inventory: (await list()).inventory,
+      confirm: true,
+    });
+  await assert.rejects(repeat(), /invalidated/);
+  const fresh = wave(Buffer.alloc(bytes.length - 44, 2));
+  for (const name of ["stem.wav", "ref.wav", "mix.wav"]) await writeFile(join(dir, name), fresh);
+  const accepted = await repeat();
+  assert.ok(verifyReturns(accepted.song, accepted.links).rows.length);
+});
+test("reuse a saved rule", async (t) => {
+  const { act, start, restart } = await rig(t);
+  let v = await start(["garageband", "lmms", "mpc"], "beat");
+  v = await act("workflow", {
+    review: v.review,
+    flow: { mode: "rule", rule: { name: "quiet drums", min: 40, max: 70, minutes: 2, uses: 5, part: "drums" } },
+  });
+  assert.ok(v.workflow.rule);
+  await restart();
+  v = await act("resume");
+  v = await act("attach", { review: v.review, links: v.links });
+  assert.ok(v.workflow.rule, "Unexpired rule should be available for review after an owner reconnects");
+  await act("workflow", { review: v.review, flow: { mode: "revoke" } });
+  await restart();
+  v = await act("resume");
+  v = await act("attach", { review: v.review, links: v.links });
+  assert.equal(v.workflow.rule, undefined);
+});
+for (const testCase of ["held note switch", "expression on separate channel"])
+  test(testCase, async () => {
+    const { newSong, defaults } = await import("../packages/host/dist/studio/model.js");
+    const { materialize } = await import("../packages/host/dist/studio/takes.js");
+    const song = newSong(defaults.parse({ layout: "beat", bpm: 120 }), "example", "Fixture");
+    song.parts.push(...newSong(defaults.parse({ layout: "keys", bpm: 120 }), "example", "Fixture").parts);
+    const t = {
+      head: { song: song.id, id: crypto.randomUUID(), closed: true, elapsed: 2e6 },
+      events: [
+        { route: { part: "drums" }, us: 0, bytes: [144, 60, 82] },
+        { route: { part: "drums" }, us: 200000, bytes: [177, 1, 45] },
+        { route: { part: "drums" }, us: 201000, bytes: [225, 2, 67] },
+        { route: { part: "drums" }, us: 500000, marker: "switch route" },
+        { route: { part: "keys" }, us: 600000, bytes: [144, 60, 90] },
+        { route: { part: "keys" }, us: 1000000, bytes: [128, 60, 0] },
+      ],
+    };
+    const m = materialize(song, t);
+    if (testCase === "held note switch")
+      assert.equal(
+        m.song.parts.find((p) => p.name.startsWith("Take") && p.notes[0]?.velocity === 90).notes[0].duration,
+        384,
+      );
+    else
+      assert.ok(
+        m.song.parts
+          .slice(song.parts.length)
+          .some(
+            (p) =>
+              p.channel === 1 &&
+              p.expression.some((x) => x.controller === 1 && x.value === 45) &&
+              p.expression.some((x) => x.type === "bend" && x.value === 386),
+          ),
+        "CC-only channel must survive publication",
+      );
+  });
 
+for (const trigger of ["stop", "cancel", "explicit revoke", "restart"]) {
+  test("future authorization after " + trigger, async (t) => {
+    const { act, start, restart } = await rig(t);
+    let v = await start(["garageband", "lmms", "mpc"], "beat");
+    const flow = async (flow) => (v = await act("workflow", { review: v.review, flow }));
+    await flow({ mode: "rule", rule: { name: "quiet drums", min: 40, max: 70, minutes: 2, uses: 2, part: "drums" } });
+    if (trigger === "explicit revoke") {
+      await flow({ mode: "revoke" });
+      await restart();
+    } else if (trigger === "restart") await restart();
+    else v = await act(trigger);
+    if (trigger !== "stop") {
+      v = await act("resume");
+      v = await act("attach", { review: v.review, links: v.links });
+    }
+
+    await flow({
+      mode: "draft",
+      intent: "quiet",
+      manual: { steps: [{ id: "one", op: "velocity", part: "drums", value: 55, after: [], optional: false }] },
+    });
+    if (trigger === "restart") assert.equal(v.workflow.active.status, "complete");
+    else assert.equal(v.workflow.active.status, "waiting for user");
+  });
+}
+const { materialize } = await import("../packages/host/dist/studio/takes.js");
+const { newSong } = await import("../packages/host/dist/studio/model.js");
+const { midiToSong } = await import("@snoop/midi");
+test("mixer rule persists after orderly disconnect and never exceeds limit", async (t) => {
+  const { start, restart, act, states } = await rig(t);
+  let v = await start();
+  v = await act("rule", { review: v.review, fields: ["keys/volume"], limit: 1 });
+  await restart();
+  v = await act("resume");
+  v = await act("attach", { review: v.review, links: v.links });
+  states.lmms.values["1/volume"] = 0.4;
+  v = await act("inspect");
+  assert.equal(states.mpc.values["1/volume"], 0.4);
+  assert.equal(v.rule.left, 0);
+  states.lmms.values["1/volume"] = 0.7;
+  v = await act("inspect");
+  assert.equal(states.mpc.values["1/volume"], 0.4);
+});
+test("switch closes old note, bend, sustain and isolates destination", async () => {
+  const song = newSong(defaults.parse({ layout: "keys", bpm: 120 }), "fixture", "Test");
+  const events = [
+    [0, [144, 50, 95]],
+    [10000, [176, 64, 127]],
+    [50000, [224, 64, 69]],
+    [500000, null],
+    [600000, [144, 50, 100]],
+    [1000000, [128, 50, 0]],
+  ].map(([us, bytes], i) => ({
+    seq: i,
+    route: { device: 1, source: 2, part: "keys", lock: i <= 3 ? "garageband" : "lmms" },
+    us,
+    ...(bytes ? { bytes } : { marker: "switch route" }),
+  }));
+  const m = materialize(song, {
+    head: { id: crypto.randomUUID(), song: song.id, elapsed: 2000000, closed: true },
+    events,
+  });
+  const x = m.song.parts.at(-1);
+  assert.deepEqual(
+    x.notes.map((n) => n.duration),
+    [480, 384],
+  );
+  assert.deepEqual(
+    x.expression.slice(-2).map((y) => [y.type, y.tick, y.value]),
+    [
+      ["cc", 480, 0],
+      ["bend", 480, 0],
+    ],
+  );
+  assert.deepEqual(JSON.parse(m.files[0].data).events, events);
+});
+test("controller only capture, no note, 16 channels, both MIDI files", async () => {
+  const song = newSong(defaults.parse({ layout: "keys", bpm: 120 }), "fixture", "Test");
+  const events = Array.from({ length: 16 }, (_, i) => [
+    [176 + i, 64, 127],
+    [224 + i, 0, 0],
+    [176 + i, 64, 0],
+    [224 + i, 127, 127],
+  ])
+    .flat()
+    .map((bytes, seq) => ({ bytes, seq, us: seq * 1000, route: { device: 1, source: 2, part: "keys" } }));
+  const x = materialize(song, {
+    head: { id: crypto.randomUUID(), song: song.id, elapsed: 2000000, closed: true },
+    events,
+  });
+  for (const file of x.files.slice(1)) {
+    const parsed = midiToSong(file.data, { id: "test" });
+    assert.equal(parsed.parts.length, 16);
+    for (const p of parsed.parts) {
+      assert.equal(p.expression.length, 4);
+      assert.equal(p.expression[1].value, -8192);
+      assert.equal(p.expression[3].value, 8191);
+    }
+  }
+});
+test("bounded mixer rule queues latest while playing, then applies once", async (t) => {
+  const { start, act, states } = await rig(t);
+  let v = await start();
+  v = await act("rule", { review: v.review, fields: ["keys/volume"], limit: 1 });
+  states.lmms.playing = true;
+  states.lmms.values["1/volume"] = 0.4;
+  v = await act("inspect");
+  assert.equal(states.mpc.values["1/volume"], 0.5);
+  states.lmms.values["1/volume"] = 0.35;
+  states.lmms.playing = false;
+  v = await act("inspect");
+  assert.equal(states.mpc.values["1/volume"], 0.35);
+  assert.equal(v.rule.left, 0);
+});

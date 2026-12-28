@@ -209,7 +209,7 @@ function revise(song: Song, l: Links, path: string, v: Value) {
   if (!equal(l.base[path], v) && /\/(volume|pan)$/.test(path)) {
     const id = path.split("/")[0]!;
     if (!l.invalidated.includes(id)) l.invalidated.push(id);
-    const sound = l.sounds?.find(s => s.part === id);
+    const sound = l.sounds?.find((s) => s.part === id);
     if (sound) delete sound.printed;
   }
   l.base[path] = v;
@@ -392,7 +392,11 @@ export class Studio {
       playback: this.playing.length ? "Native" : this.audio.status,
       recovery: this.recovery.view(),
       disk: this.disk,
-      workflow: await this.workflows.view(this.stage === "Ready" && this.links && this.base ? {b:this.base,l:this.links,apps:this.apps} : undefined),
+      workflow: await this.workflows.view(
+        this.stage === "Ready" && this.links && this.base
+          ? { b: this.base, l: this.links, apps: this.apps }
+          : undefined,
+      ),
       capture: this.capture.status,
       folder: this.folder,
       returns: this.links?.returns,
@@ -1403,8 +1407,15 @@ export class Studio {
     if (q.action === "stop" || q.action === "cancel") {
       const cancel = q.action === "cancel";
       this.stopping ??= this.stop()
-        .then(async () => {
+        .finally(async () => {
+          // An explicit owner Stop revokes standing authority even if a peer
+          // loses its stop acknowledgement. Closing the app is a separate path.
           await this.flight?.catch(() => {});
+          delete this.state.rule;
+          await this.workflows.revoke();
+          await this.save();
+        })
+        .then(async () => {
           if (cancel) await this.clear();
         })
         .catch(async (err) => {

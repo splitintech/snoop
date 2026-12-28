@@ -74,7 +74,7 @@ type Plan = {
 };
 type Rule = z.infer<typeof rule> & { scope: string; id: string; expires: number; last?: number };
 const json = (v: unknown) => digest(JSON.parse(JSON.stringify(v)));
-type Session = Pick<Context, "l"|"b"|"apps">;
+type Session = Pick<Context, "l" | "b" | "apps">;
 const scope = (c: Session) =>
   json([c.l.id, c.b.song.id, c.l.links, c.l.peers, c.apps.map((x) => [x.peer, x.version, x.fields])]);
 const fingerprint = (c: Context) =>
@@ -124,7 +124,7 @@ export class Workflows {
   async init() {
     const data = await this.journal.read<{ active?: Plan; history: Plan[]; rule?: Rule }>("workflows");
     this.history = data?.history ?? [];
-    if(data?.rule && data.rule.expires > Date.now() && data.rule.uses > 0) this.rule=data.rule;
+    if (data?.rule && data.rule.expires > Date.now() && data.rule.uses > 0) this.rule = data.rule;
     this.active = data?.active;
     if (this.active && !["cancelled", "complete"].includes(this.active.status)) {
       const uncertain = ["running", "verifying"].includes(this.active.status);
@@ -136,9 +136,12 @@ export class Workflows {
     }
   }
   private async persist() {
-    await this.journal.save("workflows", JSON.parse(JSON.stringify({ active: this.active, history: this.history, rule:this.rule })));
+    await this.journal.save(
+      "workflows",
+      JSON.parse(JSON.stringify({ active: this.active, history: this.history, rule: this.rule })),
+    );
   }
-  async view(c?:Session) {
+  async view(c?: Session) {
     const m = await this.models?.planner();
     return {
       profile: m ? { ...m, key: json(m) } : null,
@@ -151,6 +154,10 @@ export class Workflows {
   stop() {
     this.cancelled = true;
     this.abort?.abort();
+  }
+  async revoke() {
+    this.rule = undefined;
+    await this.persist();
   }
   async abandon() {
     this.stop();
@@ -165,8 +172,7 @@ export class Workflows {
     const p = this.active,
       apps = Object.keys(c.l.peers);
     if (q.mode === "revoke") {
-      this.rule = undefined;
-      await this.persist();
+      await this.revoke();
       return;
     }
     if (q.mode === "rule") {
