@@ -275,6 +275,17 @@ test("Cancel while a peer is delayed fences late responses and leaves apps untou
   assert.deepEqual(events, []);
   assert.equal((await view()).stage, "Closed");
 });
+test("Physical MPK aliases identify music, control, DIN and virtual ports in both directions", () => {
+  const endpoint = { device: "Akai", model: "MPK mini IV", deviceBacked: true, online: true, deviceId: -13 };
+  const inputs = ["MIDI Port", "DAW Control", "DIN MIDI Port", "Plugin MIDI Port", "Snoop loop"].map(
+    (alias, i) => ({ ...endpoint, name: "USB Endpoint", endpointName: alias, id: i + 1, entityId: 10 + i }),
+  );
+  const [music, control, din, plugin, out] = inventory(inputs, [
+    { ...endpoint, name: "MPK mini IV MIDI Port", id: -5, entityId: 28 },
+  ]);
+  assert.deepEqual([music.role, control.role, din.role, plugin.role, out.role], ["music", "daw", "din", "plugin", "music"]);
+  assert.deepEqual([music.direction, music.id, out.direction, out.id, out.entityId], ["input", 1, "output", -5, 28]);
+});
 test("Stop releases owned voices on every switch, retains input and rejects feedback", () => {
   const config = { source: 7, device: 11, channels: [0], part: "keys", isolated: true, control: 9, nativeOff: true };
   const links = { links: [{ part: "keys", player: "garageband", tracks: { garageband: {}, lmms: {}, mpc: {} } }] };

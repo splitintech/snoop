@@ -8,7 +8,7 @@ import { wave, createRevision, readRevision } from "@snoop/song";
 import { Capture } from "../packages/host/dist/studio/capture.js";
 import { materialize } from "../packages/host/dist/studio/takes.js";
 import { link2, defaults, newSong } from "../packages/host/dist/studio/model.js";
-import { validateGraph } from "../packages/host/dist/studio/workflow.js";
+import { validateGraph, Workflows } from "../packages/host/dist/studio/workflow.js";
 import { Recovery, checkpoints } from "../packages/host/dist/studio/recovery.js";
 import { available, collect, verifyReturns } from "../packages/host/dist/studio/returns.js";
 import { playback } from "../packages/host/dist/studio/repository.js";
@@ -100,6 +100,78 @@ test("An armed native capture persists its clock, keeps pre-roll and pressure, a
   const placed = output.song.parts.filter((p) => output.ids.includes(p.id)).flatMap((p) => p.notes);
   assert.deepEqual(placed.map((n) => [n.tick, n.duration]), [[960,192],[1920,96]]);
   assert.equal(JSON.parse(output.files[0].data).rawOnly, 2);
+});
+test("Pressure and pre-roll-only takes preserve interleaved wire order and zero-velocity release", async () => {
+  const store = memory();
+  let time = 0;
+  const capture = new Capture(store, () => time);
+  await capture.arm(song.id, 1, route, { startTick: 0, preRollMs: 100 });
+  const bytes = [[0xd2, 44], [0xc1, 17], [0xb2, 64, 127], [0x91, 55, 0], [0xe2, 5, 66], [0xa1, 60, 91]];
+  for (const message of bytes) capture.tap(route, message);
+  time = 250000;
+  await capture.finish();
+  const output = materialize(song, await capture.recover(song.id));
+  assert.deepEqual(output.ids, []);
+  const { parseMidi } = await import("midi-file");
+  const messages = parseMidi(output.files[1].data).tracks[1].slice(0, -1);
+  assert.deepEqual(messages.map((event) => event.channel), [2, 1, 2, 1, 2, 1]);
+  assert.equal(messages[3].byte9, true);
+  assert.equal(messages[4].value, (66 << 7) + 5 - 8192);
+  assert.deepEqual(parseMidi(output.files[2].data).tracks.flat().filter((event) => "channel" in event), []);
+});
+test("A workflow with a lost commit response survives two restarts and verifies the exact child once", async () => {
+  const journal = memory();
+  const base = { song, revision: 1, manifest: { parent: null } };
+  let published;
+  let writes = 0;
+  const context = {
+    b: base, l: { id: "session", peers: {}, links: [] }, apps: [], ensure() {},
+    revision: async () => base,
+    save: async (next, id) => {
+      writes++;
+      published = { song: next, revision: 2, manifest: { parent: 1, note: "Studio plan " + id } };
+      throw Error("Lost acknowledgement");
+    },
+  };
+  let workflows = new Workflows(journal);
+  const steps = [{ op: "tempo", id: "tempo", after: [], optional: false, value: 104 }];
+  await workflows.perform({ mode: "draft", intent: "Change tempo", manual: { steps } }, context);
+  const { approval } = (await workflows.view()).active;
+  await assert.rejects(workflows.perform({ mode: "approve", approval }, context), /acknowledgement/);
+  for (let restart = 0; restart < 2; restart++) {
+    workflows = new Workflows(journal);
+    await workflows.init();
+    assert.equal((await workflows.view()).active.status, "unknown");
+    await assert.rejects(workflows.perform({ mode: "approve", approval }, context), /Review/);
+  }
+  await assert.rejects(workflows.perform({ mode: "reconcile", approval }, context), /could not be verified/);
+  context.b = published;
+  await workflows.perform({ mode: "reconcile", approval }, context);
+  const { active } = await workflows.view();
+  assert.equal(active.status, "complete");
+  assert.deepEqual(active.receipts.map((receipt) => receipt.revision), [2]);
+  assert.equal(writes, 1);
+});
+test("Workflow job checks enforce the approved destination, budget, deadline and final digest", async () => {
+  const step = { op: "musicStatus", id: "job", job: crypto.randomUUID(), requestDigest: digest("request"),
+    destination: "queue/approved", costLimitCents: 8, after: [], optional: false, timeoutMs: 250 };
+  let result = { ...step, state: "running" };
+  let read = async () => result;
+  const workflows = new Workflows(memory(), undefined, () => read());
+  const context = { b: { song, revision: 1, manifest: {} }, l: { id: "session", peers: {}, links: [] },
+    apps: [], ensure() {}, save: () => assert.fail("A job check must never dispatch a new job or edit the song") };
+  await workflows.perform({ mode: "draft", intent: "Check authorized music job", manual: { steps: [step] } }, context);
+  const { approval } = (await workflows.view()).active;
+  const advance = () => workflows.perform({ mode: "approve", approval }, context);
+  await advance();
+  assert.equal((await workflows.view()).active.status, "waiting for job");
+  result = { ...result, costLimitCents: 9 };
+  await assert.rejects(advance(), /scope changed/);
+  read = () => new Promise(() => {});
+  await assert.rejects(advance(), /Timed out/);
+  read = async () => ({ ...step, state: "complete", sha256: digest("verified output") });
+  await advance();
+  assert.equal((await workflows.view()).active.receipts[0].readback, digest("verified output"));
 });
 test("A plan cannot contain unknown commands, foreign apps, invalid dependency order or repeated IDs", () => {
   const one = { id: "one", op: "inspect", app: "lmms", after: [], optional: false };

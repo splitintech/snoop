@@ -19,26 +19,49 @@ export function nativeInput(route: Route, events: Events): InputStream {
   const binary = fileURLToPath(new URL("../../bin/studio-midi", import.meta.resolve("@snoop/ax")));
   const child = spawn(binary, [String(route.source), String(route.device)], { stdio: ["pipe", "pipe", "ignore"] });
   const marks = new Map<number, { text: string; route: Route }>();
-  let next = 0, serial = 0, armed = false, ending = false, ended = false;
+  let next = 0,
+    serial = 0,
+    armed = false,
+    ending = false,
+    ended = false;
   let start!: () => void, failStart!: (error: Error) => void;
-  const ready = new Promise<void>((resolve, reject) => { start = resolve; failStart = reject; });
+  const ready = new Promise<void>((resolve, reject) => {
+    start = resolve;
+    failStart = reject;
+  });
   const lost = () => {
     if (!armed) failStart(Error("The selected physical MIDI source could not be armed."));
     events.lost();
   };
-  const startup = setTimeout(() => { lost(); child.kill(); }, 5000);
+  const startup = setTimeout(() => {
+    lost();
+    child.kill();
+  }, 5000);
   const lines = createInterface({ input: child.stdout });
   lines.on("line", (line) => {
     const [type, ...fields] = line.split(" ");
-    if (fields.some((x) => !/^\d+$/.test(x))) { lost(); child.kill(); return; }
+    if (fields.some((x) => !/^\d+$/.test(x))) {
+      lost();
+      child.kill();
+      return;
+    }
     const [a = -1, b = -1, c = -1, d = -1, e = -1] = fields.map(Number);
     if (type === "ready" && fields.length === 3 && !armed && b > 0 && c > 0) {
       armed = true;
       clearTimeout(startup);
       events.ready(fields[0]!, b, c);
       start();
-    } else if (type === "event" && armed && fields.length === 5 && a === serial && Number.isSafeInteger(b)
-        && c >= 128 && c <= 239 && d <= 127 && e <= 127) {
+    } else if (
+      type === "event" &&
+      armed &&
+      fields.length === 5 &&
+      a === serial &&
+      Number.isSafeInteger(b) &&
+      c >= 128 &&
+      c <= 239 &&
+      d <= 127 &&
+      e <= 127
+    ) {
       serial++;
       events.message(a, b, (c & 0xe0) === 0xc0 ? [c, d] : [c, d, e]);
     } else if (type === "mark" && armed && fields.length === 2 && marks.has(a)) {
@@ -53,7 +76,9 @@ export function nativeInput(route: Route, events: Events): InputStream {
       child.kill();
     }
   });
-  child.stdin.on("error", () => { if (!ending) lost(); });
+  child.stdin.on("error", () => {
+    if (!ending) lost();
+  });
   const closed = new Promise<void>((resolve) => {
     child.once("error", lost);
     child.once("close", () => {
@@ -65,7 +90,10 @@ export function nativeInput(route: Route, events: Events): InputStream {
   return {
     ready,
     mark(text, target) {
-      if (ending || marks.size >= 128) { lost(); return; }
+      if (ending || marks.size >= 128) {
+        lost();
+        return;
+      }
       marks.set(++next, { text, route: structuredClone(target) });
       child.stdin.write(next + "\n");
     },
@@ -75,7 +103,11 @@ export function nativeInput(route: Route, events: Events): InputStream {
         child.stdin.end("stop\n");
       }
       const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
-      try { await closed; } finally { clearTimeout(timer); }
+      try {
+        await closed;
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

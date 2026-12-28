@@ -1239,9 +1239,10 @@ export class Studio {
           revision: (n: number) => this.lib.access.inspect(b.song.id, n),
           inspect: (p: Inventory) => this.inspect(p.peer, e),
           ensure: () => this.ensure(e),
-          save: async (song: Song, id: string) => {
+          save: async (song: Song, id: string, deadline: number) => {
             await this.refresh(e, true);
             this.ensure(e);
+            if (Date.now() >= deadline) throw Error("Workflow step expired before saving.");
             const updated = invalidate(this.base!, song, this.links!);
             this.base = await this.lib.save(this.base!, updated, "Studio plan " + id, song);
             this.links = updated;

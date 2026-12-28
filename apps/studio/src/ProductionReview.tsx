@@ -250,6 +250,8 @@ function Plans({ v, send }: Props) {
               <li key={s.id}>
                 {s.op === "wait" ? "Open the project in" : s.op} {"part" in s && s.part}{" "}
                 {"value" in s ? s.value : "app" in s ? s.app : s.job}
+                {" · "}{(s.timeoutMs ?? v.workflow.limits.stepTimeoutMs) / 1000}s limit
+                {s.after.length > 0 && <> · after {s.after.join(", ")}</>}
                 {s.op === "musicStatus" && <> · {s.destination} · previously authorized limit {s.costLimitCents}¢</>}
                 {p.receipts[i] && (
                   <details>

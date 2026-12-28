@@ -6,7 +6,14 @@ import type { StudioModels } from "@snoop/models";
 import type { Journal, Base } from "./repository.js";
 import type { Links, Inventory } from "./model.js";
 import { peer } from "./model.js";
-const common = { id: Slug, after: z.array(Slug).max(4), optional: z.boolean() };
+import { bounded } from "./sync.js";
+const maxStepMs = 45000;
+const common = {
+  id: Slug,
+  after: z.array(Slug).max(4),
+  optional: z.boolean(),
+  timeoutMs: z.int().min(250).max(maxStepMs).optional(),
+};
 const step = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("velocity"), part: Slug, value: z.int().min(1).max(127) }),
   z.strictObject({ ...common, op: z.literal("transpose"), part: Slug, value: z.int().min(-12).max(12) }),
@@ -50,7 +57,7 @@ type Context = {
   l: Links;
   apps: Inventory[];
   ensure: () => void;
-  save: (s: Song, id: string) => Promise<Base>;
+  save: (s: Song, id: string, deadline: number) => Promise<Base>;
   revision: (n: number) => Promise<Base>;
   inspect: (p: Inventory) => Promise<Inventory>;
 };
@@ -138,7 +145,9 @@ export class Workflows {
     if (data?.rule && data.rule.expires > Date.now() && data.rule.uses > 0) this.rule = data.rule;
     this.active = data?.active;
     if (this.active && !["cancelled", "complete"].includes(this.active.status)) {
-      const uncertain = ["running", "verifying"].includes(this.active.status);
+      const unfinished = this.active.steps[this.active.index];
+      const uncertain = ["running", "verifying", "unknown"].includes(this.active.status) &&
+        (!unfinished || "value" in unfinished);
       this.active.status = uncertain ? "unknown" : "blocked";
       this.active.reason = uncertain
         ? "Inspect the last revision before abandoning this plan. No automatic retry."
@@ -159,8 +168,8 @@ export class Workflows {
       rule: c && this.rule?.scope === scope(c) && this.rule.expires > Date.now() ? this.rule : undefined,
       active: this.active,
       history: this.history.slice(-10),
-      timeout: 45000,
-      limits: { localEditCostCents: 0, stepTimeoutMs: 45000, nativeReadTimeoutMs: 12000 },
+      timeout: maxStepMs,
+      limits: { localEditCostCents: 0, stepTimeoutMs: maxStepMs, nativeReadTimeoutMs: 12000 },
     };
   }
   stop() {
@@ -295,7 +304,7 @@ export class Workflows {
         c.ensure();
         if (this.cancelled || a.expected !== fingerprint(c)) throw Error("Session changed. Inspect the new revision.");
         const s = a.steps[a.index]!;
-        const deadline = Date.now() + 45000;
+        const deadline = Date.now() + (s.timeoutMs ?? maxStepMs);
         let readback: string | undefined;
         if (s.op === "wait" && !proceed) {
           a.status = "waiting for peer";
@@ -305,7 +314,8 @@ export class Workflows {
         proceed = false;
         if (s.op === "musicStatus") {
           if (!this.musicStatus) throw Error("Music queue unavailable");
-          const job = await this.musicStatus(s.job);
+          const job = await bounded(this.musicStatus(s.job), deadline - Date.now());
+          c.ensure();
           if (job.requestDigest !== s.requestDigest || job.costLimitCents !== s.costLimitCents ||
               job.destination !== s.destination) throw Error("Music job scope changed. Review the queue.");
           if (job.state === "queued" || job.state === "running") {
@@ -319,7 +329,7 @@ export class Workflows {
         if ("app" in s) {
           const expected = c.apps.find((p) => p.peer === s.app);
           if (!expected?.document) throw Error("Open the reviewed project first.");
-          const actual = await c.inspect(expected);
+          const actual = await bounded(c.inspect(expected), Math.min(12000, deadline - Date.now()));
           c.ensure();
           if (actual.status !== "ready" || actual.document?.identity !== expected.document.identity ||
               actual.token !== expected.token || json(actual.values) !== json(expected.values))
@@ -341,7 +351,8 @@ export class Workflows {
           (!this.rule || this.rule.id !== a.rule || this.rule.expires <= Date.now() || scope(c) !== this.rule.scope)
         )
           throw Error("Rule no longer authorizes this step.");
-        if ("value" in s) c.b = await c.save(next, a.id + "/" + s.id);
+        if (Date.now() >= deadline) throw Error("Step timed out before dispatch.");
+        if ("value" in s) c.b = await c.save(next, a.id + "/" + s.id, deadline);
         a.status = "verifying";
         await this.persist();
         if (Date.now() > deadline || json(next) !== json(c.b.song)) throw Error("Verify the interrupted revision.");
@@ -355,7 +366,9 @@ export class Workflows {
         if (this.cancelled) return;
       }
     } catch (err) {
-      a.status = ["verifying", "running"].includes(a.status) ? "unknown" : "blocked";
+      const unfinished = a.steps[a.index];
+      a.status = unfinished && "value" in unfinished && ["running", "verifying"].includes(a.status)
+        ? "unknown" : "blocked";
       a.reason = "Check the last receipt and destination before continuing.";
       await this.persist();
       throw err;

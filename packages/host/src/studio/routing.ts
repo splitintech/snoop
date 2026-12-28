@@ -15,6 +15,16 @@ export interface Endpoint {
   device: string;
   name: string;
 }
+function endpointRole(endpoint: Endpoint) {
+  const labels = aliases(endpoint).map((value) => value.toLowerCase().replace(/[^a-z0-9]/g, ""));
+  if (labels.some((name) => name.includes("din"))) return "din";
+  if (labels.some((name) => name.includes("softwarecontrol"))) return "control";
+  if (labels.some((name) => name.includes("daw"))) return "daw";
+  if (labels.some((name) => name.includes("plug"))) return "plugin";
+  if (labels.some((name) => /ctrl|control/.test(name))) return "control";
+  if (labels.some((name) => /(?:midi(?:port)?|music|keys|mpkmini(?:iv|4))$/.test(name))) return "music";
+  return "unknown";
+}
 export function inventory(inputs: Endpoint[], outputs: Endpoint[] = []) {
   return [...inputs.map((e) => ({ ...e, direction: "input" as const })),
     ...outputs.map((e) => ({ ...e, direction: "output" as const }))]
@@ -24,21 +34,10 @@ export function inventory(inputs: Endpoint[], outputs: Endpoint[] = []) {
         e.deviceId !== 0 &&
         e.online &&
         e.deviceBacked &&
-        !/snoop/i.test(e.name) &&
+        !aliases(e).some((name) => /snoop/i.test(name)) &&
         /mpkmini(?:iv|4)(?![0-9])/i.test([e.device, e.model, e.name].join(" ").replace(/[^a-z0-9]/gi, "")),
     )
-    .map((e) => ({
-      ...e,
-      role: /din/i.test(e.name + " " + (e.endpointName ?? ""))
-        ? "din"
-        : /software|ctrl|control/i.test(e.name)
-          ? "control"
-          : /daw/i.test(e.name)
-            ? "daw"
-            : /plug/i.test(e.name)
-              ? "plugin"
-              : /(?:midi|music|keys|mini\s*(?:iv|4))\s*$/i.test(e.name) || /^(midi|music|keys)$/i.test(e.endpointName ?? "") ? "music" : "unknown",
-    }));
+    .map((e) => ({ ...e, role: endpointRole(e) }));
 }
 export async function endpoints() {
   const ports = await callHelper<{ inputs: Endpoint[]; outputs: Endpoint[] }>({ command: "midiEndpoints" });
