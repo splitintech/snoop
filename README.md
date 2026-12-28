@@ -312,7 +312,7 @@ For development, `npm run desktop:dev` starts the native shell and Vite. Test th
 
 ## Development and testing
 
-The [Redline source](landing/redline) includes the Studio tour and the audio and MIDI comparison on the [Snoop website](https://www.splitin.net/engineering/snoop). SplitIn serves the public page. This standalone preview needs only Node.js and the repository dependencies.
+The [Redline source](landing/redline) includes the Studio tour and the audio and MIDI comparison on the [Snoop website](https://www.splitin.net/engineering/snoop). SplitIn serves the public page. The interactive console lets you seek through one loop and compare the original audio with editable notes. The Studio tour advances every 3.5 seconds. The Mac buttons check the latest stable GitHub release for its matching Apple silicon DMG. If it is unavailable, the page shows release information or a retry link. Run the Vite preview server below for the download route.
 
 From the repository root, run `npm ci` and `npm run landing:preview`, then open [the local preview](http://127.0.0.1:4188/engineering/snoop). To run the browser checks, stop the preview, install Chromium with `npx playwright install chromium` and run `npm run landing:test`.
 

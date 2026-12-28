@@ -88,7 +88,6 @@ nav,
 .get,
 .menu,
 footer,
-.guide,
 .motion {
   display: flex;
   align-items: center;
@@ -120,8 +119,7 @@ nav {
 .head-actions {
   gap: 24px;
 }
-.get,
-.guide {
+.get {
   justify-content: center;
   gap: 10px;
   font-size: 16px;
@@ -175,56 +173,6 @@ footer .logo {
 }
 footer a .up {
   width: 14px;
-}
-dialog {
-  margin: auto;
-  background: var(--paper, var(--bg));
-  color: inherit;
-  border: 1px solid var(--line);
-  width: min(466px, 92vw);
-  padding: clamp(26px, 4vw, 44px);
-  border-radius: var(--panel, 20px);
-  box-shadow: 0 30px 120px #0004;
-}
-html:has(dialog[open]) {
-  overflow: hidden;
-}
-dialog::backdrop {
-  background: rgba(5, 5, 10, 0.74);
-  backdrop-filter: blur(8px);
-}
-dialog button {
-  position: absolute;
-  right: 16px;
-  top: 16px;
-  width: 42px;
-  height: 42px;
-  font-size: 22px;
-}
-dialog .mark {
-  color: var(--accent);
-  font-size: 38px;
-}
-dialog h2 {
-  font-size: 34px;
-  letter-spacing: -0.05em;
-  margin: 16px 0 8px;
-}
-dialog strong {
-  font-size: 14px;
-}
-dialog p {
-  margin: 22px 0;
-  font:
-    16px/1.55 DM,
-    sans-serif;
-}
-.guide {
-  background: none;
-  color: inherit;
-  font-size: 15px;
-  padding: 0;
-  margin: 12px 0 -10px;
 }
 [hidden] {
   display: none !important;
@@ -411,6 +359,25 @@ em {
   color: #bcbabc;
   letter-spacing: -0.018em;
 }
+.intro .download-note {
+  display: none;
+  max-width: 100%;
+  margin-top: 18px;
+  font-size: 14px;
+  line-height: 1.65;
+  text-wrap: balance;
+  outline: none;
+}
+.download-note:target {
+  display: block;
+  scroll-margin-top: 40vh;
+}
+.download-note a {
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--fg);
+}
 .actions,
 .tour,
 .tour span {
@@ -469,36 +436,100 @@ em {
   height: auto;
   display: block;
 }
-.lights {
+.panel {
   position: absolute;
   inset: 0;
+  width: 100%;
   pointer-events: none;
 }
-.lights i {
+.level-ring {
+  filter: drop-shadow(0 0 7px #ff3219);
+}
+.pads,
+.transport {
   position: absolute;
-  width: 12%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse, #ff6347a8, #ff211177 28%, #ff220800 69%);
+  transform: matrix(1, -0.381, 0.656, 1, 0, 0);
+  transform-origin: 0 0;
+  display: grid;
+  touch-action: manipulation;
+}
+.pads {
+  left: 15.45%;
+  top: 53.75%;
+  width: 34.44%;
+  height: 25.32%;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+}
+.pads button,
+.transport button {
+  position: relative;
+  border-radius: 14%;
+  outline-offset: -2px;
+}
+.pads button::before,
+.pads button span,
+.transport button::before {
+  content: '';
+  position: absolute;
+  inset: 10% 6%;
+  border-radius: 13%;
+  pointer-events: none;
+}
+.pads button::before {
+  background: linear-gradient(135deg, #30070918, #0a00042b);
+}
+.pads button span {
+  background: linear-gradient(135deg, #ff6945, #ffdac0 62%, #ff6945);
+  box-shadow:
+    inset 0 0 0 2px #ffe3bc,
+    0 0 12px #ff4527,
+    0 3px 25px #ff341caa;
   mix-blend-mode: screen;
-  opacity: 0;
-  animation: chase 5.6s ease-in-out infinite;
 }
-@keyframes chase {
-  0%,
-  20%,
-  100% {
-    opacity: 0;
-  }
-  6% {
-    opacity: 0.9;
+.pads button:focus-visible,
+.transport button:focus-visible {
+  outline: 3px solid white;
+}
+.pads button:active span {
+  translate: 0 5%;
+}
+.transport {
+  left: 59.1%;
+  top: 51.65%;
+  width: 18.63%;
+  height: 4.78%;
+  grid-template-columns: repeat(3, 1fr);
+}
+.transport button::before {
+  inset: 9% 10%;
+}
+.gear[data-hero-motion='playing'] .transport button:last-child::before,
+.paused .transport button:first-child::before {
+  background: #ff482384;
+  box-shadow:
+    inset 0 0 0 1px #ffb591,
+    0 0 10px #ff4823;
+  mix-blend-mode: screen;
+}
+@media (hover: hover) {
+  .pads button:hover::before,
+  .transport button:hover::before {
+    box-shadow: inset 0 0 0 2px #ffdcc5;
+    background: #ffad7638;
   }
 }
-.motion {
+.deck-controls {
   position: absolute;
   bottom: 6%;
   right: 7%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font: var(--mono);
+  color: #c9bcb9;
+}
+.motion {
   width: 38px;
   height: 38px;
   background: #0005;
@@ -619,7 +650,7 @@ main .shell:not(.hero, .lineup) .eyebrow,
   transform-origin: top;
 }
 .automatic .views button[aria-pressed='true']::before {
-  animation: studio-progress 6.5s linear both paused;
+  animation: studio-progress 3.5s linear both paused;
 }
 .automatic.in-view .views button[aria-pressed='true']::before {
   animation-play-state: running;
@@ -709,7 +740,7 @@ main .shell:not(.hero, .lineup) .eyebrow,
   aspect-ratio: 1.525;
   object-fit: contain;
   background: #101010;
-  transition: opacity 0.45s ease;
+  transition: opacity 0.25s ease;
 }
 .screen img[aria-hidden='true'] {
   opacity: 0;
@@ -779,13 +810,41 @@ main .shell:not(.hero, .lineup) .eyebrow,
   border-color: #ffffff34;
   background: #ffffff09;
 }
-.clip span {
-  display: block;
-  padding: 7px 10px;
+.clip-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding-inline: 10px 2px;
   font: var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   background: #ffffff09;
+}
+.clip-motion {
+  width: 32px;
+  height: 32px;
+  color: inherit;
+  border: 0;
+  background: none;
+}
+.clip-label button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+.edit-note {
+  padding: 8px;
+  color: #ff9a81;
+  border-radius: 5px;
+}
+.edit-note:hover {
+  background: #ffffff12;
+}
+.editable {
+  transition: transform 0.32s cubic-bezier(0.2, 0.75, 0.3, 1);
+}
+.moved .editable {
+  transform: translate(16px, -14px);
 }
 .track-art {
   display: block;
@@ -1046,7 +1105,11 @@ details[open] .more {
   .motion {
     width: 36px;
     height: 36px;
-    bottom: 9%;
+  }
+  .deck-controls {
+    bottom: 3%;
+    gap: 8px;
+    font-size: 11px;
   }
   .lineup > span {
     font-size: clamp(16px, 4.5vw, 21px);
@@ -1076,8 +1139,8 @@ details[open] .more {
   .menu {
     display: none;
   }
-  .lights {
-    animation: none;
+  .panel,
+  .sweep {
     display: none;
   }
   .views button {

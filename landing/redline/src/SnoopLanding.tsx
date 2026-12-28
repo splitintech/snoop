@@ -1,20 +1,10 @@
 import React from 'react';
+import { peaks } from './signal';
+import { downloadPath } from './download';
 
 const repo = 'https://github.com/splitintech/snoop';
 const manual = repo + '/blob/main/apps/studio/public/Snoop-Manual.pdf';
-const buildGuide = repo + '#install-on-macos';
-
-// Pad centres in animation order, projected through the Redline Blender camera.
-const padLights = [
-  [32.498, 74.062],
-  [28.886, 67.732],
-  [33.883, 57.629],
-  [30.271, 51.299],
-  [42.492, 53.858],
-  [46.104, 60.188],
-  [54.713, 56.416],
-  [58.325, 62.746],
-];
+const releases = repo + '/releases';
 
 function MarkIcon() {
   return (
@@ -273,14 +263,118 @@ function StudioTour() {
   );
 }
 
-// Decorative track shapes, drawn inline so the comparison also works without JS.
-const waveform = [
-  4, 6, 15, 27, 17, 20, 14, 8, 11, 5, 4, 3, 5, 14, 20, 17, 10, 9, 6, 9, 5, 4, 3, 16, 25, 29, 17, 21,
-  10, 13, 9, 14, 6, 5, 3, 3, 11, 18, 15, 7, 10, 6, 4, 3, 7, 20, 27, 19, 9, 15, 13, 8, 12, 9, 5, 4,
-  3, 6, 14, 19, 13, 8, 12, 7, 4, 3, 11, 21, 29, 23, 15, 11, 13, 7, 6, 7, 4, 3, 2, 2,
-]
-  .map((height, i) => `M${2 + i * 4} ${33 - height}v${height * 2}`)
-  .join(' ');
+const waveform = peaks.map((height, i) => `M${2 + i * 4} ${33 - height}v${height * 2}`).join(' ');
+
+// The screen, pads and meters share the Blender camera's projection. The outer
+// viewBox scales with the original image, including on narrow touch screens.
+function Deck() {
+  return (
+    <div className="art">
+      <img
+        src="/engineering-assets/snoop/console.webp"
+        width="1600"
+        height="1392"
+        alt="3D illustration of Snoop as a black control deck with illuminated red pads"
+      />
+      <svg className="panel" viewBox="0 0 1600 1392" aria-hidden="true" fill="none">
+        <defs>
+          <linearGradient id="trace">
+            <stop stopColor="#ff4b2d" stopOpacity="0" />
+            <stop offset="1" stopColor="#ff8057" stopOpacity=".72" />
+          </linearGradient>
+          <clipPath id="display">
+            <rect width="508" height="104" rx="5" />
+          </clipPath>
+          <clipPath id="levels">
+            {Array.from({ length: 13 }, (_, i) => (
+              <rect key={i} x="-10" y={i * 11.3 - 4.3} width="20" height="8.6" rx="2.5" />
+            ))}
+          </clipPath>
+          <linearGradient id="led" x2="0" y2="1">
+            <stop stopColor="#ffe5c7" />
+            <stop offset=".4" stopColor="#ff8465" />
+            <stop offset="1" stopColor="#ff3d25" />
+          </linearGradient>
+        </defs>
+        <path transform="matrix(1 -.381 .656 1 176.44 620)" d="M140 1V-10H370V1Z" fill="#0e0304" />
+        <g transform="matrix(1 -.381 .656 1 176.44 620)" clipPath="url(#display)">
+          <rect width="508" height="86" fill="#0e0304" />
+          <path
+            d={waveform}
+            transform="translate(1 7) scale(1.58 1)"
+            stroke="#ff725d"
+            strokeWidth="2.5"
+          />
+          <g className="sweep">
+            <rect width="508" height="80" fill="#170305" opacity=".44" />
+            <rect x="-68" width="68" height="80" fill="url(#trace)" />
+            <path d="M0 0V103" stroke="#fff3d7" strokeWidth="5" />
+            <path d="M-9 0H9L0 10Z" fill="#fff3d7" />
+          </g>
+        </g>
+        <path
+          className="level-ring"
+          d="M1057 507C1060 545 1098 569 1142 569S1225 543 1228 507"
+          pathLength="1"
+          stroke="#ffad83"
+          strokeWidth="6"
+          strokeDasharray="1 1"
+          strokeLinecap="round"
+        />
+        <g transform="matrix(1 -.381 .656 1 874.5 517)">
+          <rect x="-12" y="-6" width="50" height="149" rx="5" fill="#1d191b" />
+          {[0, 25.5].map((x) => (
+            <g key={x} transform={`translate(${x} 0)`} clipPath="url(#levels)">
+              <rect x="-10" y="-5" width="20" height="146" fill="#090709" />
+              <g className="meter">
+                <rect x="-10" y="-5" width="20" height="146" fill="url(#led)" />
+                <rect x="-10" y="-5" width="20" height="9" fill="#fff3d4" />
+              </g>
+            </g>
+          ))}
+        </g>
+      </svg>
+      <div
+        className="pads"
+        role="group"
+        aria-label="Silent loop. Use arrow keys to choose a step and Enter to jump."
+        hidden
+      >
+        {Array.from({ length: 16 }, (_, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-label={`Jump to step ${i + 1} of 16`}
+            tabIndex={i === 0 ? 0 : -1}
+          >
+            <span />
+          </button>
+        ))}
+      </div>
+      <div className="transport" hidden>
+        <button type="button" aria-label="Pause loop" />
+        <button type="button" aria-label="Stop and rewind loop" />
+        <button type="button" aria-label="Play loop" />
+      </div>
+    </div>
+  );
+}
+
+function MotionButton({ clip = false }: { clip?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={clip ? 'motion clip-motion' : 'motion'}
+      title="Pause motion"
+      aria-label="Pause motion"
+      data-motion={clip ? undefined : ''}
+      hidden
+    >
+      <PauseIcon />
+      <PlayIcon />
+    </button>
+  );
+}
 
 function TrackIllustration({ audio }: { audio: boolean }) {
   return (
@@ -296,12 +390,16 @@ function TrackIllustration({ audio }: { audio: boolean }) {
           <path d={waveform} strokeWidth="2.5" />
         </g>
       ) : (
-        <path
-          d="M6 49h25 M34 36h36 M34 23h20 M74 36h12 M90 16h35 M90 49h57 M128 29h19 M152 36h23 M178 23h40 M178 43h27 M222 16h13 M239 29h36 M239 49h53 M280 36h33"
-          stroke="currentColor"
-          strokeWidth="6"
-        />
+        <g stroke="currentColor" strokeWidth="6">
+          <path d="M6 49h25 M34 36h36 M34 23h20 M74 36h12 M90 16h35 M90 49h57 M128 29h19 M152 36h23 M178 43h27 M222 16h13 M239 29h36 M239 49h53 M280 36h33" />
+          <path className="editable" d="M178 23h40" stroke="#ff725d" />
+        </g>
       )}
+      <g className="sweep">
+        <rect width="320" height="66" fill="#171313" opacity=".55" />
+        <rect x="-36" width="36" height="66" fill="url(#trace)" opacity=".46" />
+        <path d="M0 0V66" stroke="white" strokeWidth="2.5" />
+      </g>
     </svg>
   );
 }
@@ -338,7 +436,10 @@ function HowItWorks() {
             </p>
           </div>
           <div className="clip">
-            <span>Audio</span>
+            <div className="clip-label">
+              Audio
+              <MotionButton clip />
+            </div>
             <TrackIllustration audio />
           </div>
         </div>
@@ -351,7 +452,12 @@ function HowItWorks() {
             </p>
           </div>
           <div className="clip">
-            <span>MIDI</span>
+            <div className="clip-label">
+              MIDI
+              <button type="button" className="edit-note" hidden>
+                Move note
+              </button>
+            </div>
             <TrackIllustration audio={false} />
           </div>
         </div>
@@ -385,9 +491,9 @@ export function SnoopLanding() {
           <a className="gh" href={repo} aria-label="Snoop on GitHub">
             <GithubIcon />
           </a>
-          <a className="get small" data-get="" href={buildGuide}>
+          <a className="get small" data-get="" href={downloadPath}>
             Get Snoop
-            <UpIcon />
+            <DownIcon />
           </a>
           <button
             className="menu"
@@ -416,7 +522,7 @@ export function SnoopLanding() {
               one workspace on your Mac.
             </p>
             <div className="actions">
-              <a className="get" data-get="" href={buildGuide}>
+              <a className="get" data-get="" href={downloadPath}>
                 <AppleIcon />
                 Get Snoop for Mac
               </a>
@@ -427,37 +533,21 @@ export function SnoopLanding() {
                 See inside
               </a>
             </div>
+            <p className="download-note" id="mac-release" tabIndex={-1}>
+              The Mac installer isn’t available yet.{' '}
+              <a href={releases}>Check GitHub Releases <UpIcon /></a>
+            </p>
+            <p className="download-note" id="mac-retry" tabIndex={-1}>
+              We couldn’t check the latest release.{' '}
+              <a href={downloadPath}>Try again</a> or <a href={releases}>check GitHub Releases</a>.
+            </p>
           </div>
           <div className="gear">
-            <div className="art">
-              <img
-                src="/engineering-assets/snoop/console.webp"
-                width="1600"
-                height="1392"
-                alt="3D illustration of Snoop as a black control deck with illuminated red pads"
-              />
-              <div className="lights" aria-hidden="true">
-                {padLights.map(([left, top], index) => (
-                  <i
-                    key={left}
-                    style={{
-                      left: left + '%',
-                      top: top + '%',
-                      animationDelay: (index - padLights.length) * 0.7 + 's',
-                    }}
-                  />
-                ))}
-              </div>
+            <Deck />
+            <div className="deck-controls" hidden>
+              <span>Tap a pad to jump</span>
+              <MotionButton />
             </div>
-            <button
-              className="motion"
-              title="Pause motion"
-              data-motion=""
-              aria-label="Pause motion"
-            >
-              <PauseIcon />
-              <PlayIcon />
-            </button>
           </div>
         </section>
         <section className="lineup shell" aria-label="Supported apps and hardware">
@@ -532,9 +622,9 @@ export function SnoopLanding() {
                 <MoreIcon />
               </summary>
               <p>
-                The engineering preview builds from source on an Apple silicon Mac with macOS 27 or
-                later. Install the music apps you want to use. Check the compatibility notes for
-                live workflows still being tested.{' '}
+                You need a Mac with Apple silicon and macOS 27 or later. Install the music apps
+                you want to use. You can also{' '}
+                <a href={repo + '#install-on-macos'}>build Snoop from source</a>.{' '}
                 <a href="https://github.com/splitintech/snoop/blob/main/docs/qualification.md">
                   Check compatibility <UpIcon />
                 </a>
@@ -574,7 +664,7 @@ export function SnoopLanding() {
         </section>
         <section className="end shell">
           <h2>Meet Snoop.</h2>
-          <a className="get" data-get="" href={buildGuide}>
+          <a className="get" data-get="" href={downloadPath}>
             <AppleIcon /> Get Snoop for Mac
           </a>
         </section>
@@ -592,24 +682,6 @@ export function SnoopLanding() {
         </a>
         <a href="https://www.splitin.net/engineering">SplitIn Engineering</a>
       </footer>
-      <dialog id="start" aria-labelledby="build">
-        <button aria-label="Close" autoFocus>
-          <CloseIcon />
-        </button>
-        <MarkIcon />
-        <h2 id="build">Get Snoop for Mac</h2>
-        <strong>Apple silicon · macOS 27 or later</strong>
-        <p>
-          Snoop is available as source code. Download the ZIP and follow the build guide to install
-          Studio. There’s no public Mac or Windows installer yet.
-        </p>
-        <a className="get" href="https://github.com/splitintech/snoop/archive/refs/heads/main.zip">
-          Download source ZIP <DownIcon />
-        </a>
-        <a className="guide" href={buildGuide}>
-          Open the Mac build guide <UpIcon />
-        </a>
-      </dialog>
     </>
   );
 }
