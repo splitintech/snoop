@@ -450,6 +450,7 @@ func apps(_ request: Request) throws -> Any {
     var entry: [String: Any] = ["pid": Int(app.processIdentifier), "active": app.isActive, "name": app.localizedName ?? ""]
     if let id = app.bundleIdentifier { entry["bundleId"] = id }
     if let url = app.bundleURL { entry["path"] = url.path }
+    if let date = app.launchDate { entry["launchedAt"] = date.timeIntervalSince1970 }
     return entry
   }
   return ["apps": list]

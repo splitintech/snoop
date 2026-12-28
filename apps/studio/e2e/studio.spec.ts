@@ -804,6 +804,8 @@ test("Tools runs read-only checks, prepares changes and preserves false and zero
 });
 
 base("All standard and opt-in tools have searchable musician-facing entries", async ({ page }) => {
+  // Axe checks all 395 catalogue entries before this test exercises the search dialogs.
+  base.slow();
   const { inventory } = await import(new URL("../../../scripts/manual/registry.mjs", import.meta.url).href);
   const { tools }: { tools: Tool[] } = await inventory();
   await page.addInitScript((registry) => {

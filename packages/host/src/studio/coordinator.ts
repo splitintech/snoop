@@ -370,7 +370,7 @@ export class Studio {
       token: undefined,
       document: p.document && { ...p.document, locator: undefined },
       fields: capabilities(p),
-      edition: p.peer==="mpc"? (p.status==="ready"?"MPC 3 Beats":"Check MPC 3 Beats edition"):p.peer==="lmms"?"LMMS":"GarageBand",
+      edition: p.edition ?? (p.peer === "mpc" ? "Unverified MPC edition" : p.peer === "lmms" ? "LMMS" : "GarageBand"),
       location: p.document && (r?.made[p.peer]?.identity === p.document.identity
         ? "Snoop " + p.peer + " workspace / " + p.document.name : "Attached document / " + p.document.name),
       relocation: this.prior?.version === 2 && this.prior.peers[p.peer] &&

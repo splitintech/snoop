@@ -275,6 +275,48 @@ test("Cancel while a peer is delayed fences late responses and leaves apps untou
   assert.deepEqual(events, []);
   assert.equal((await view()).stage, "Closed");
 });
+test("Edition and activation require product-scoped readback", async () => {
+  const { mpcEdition, beatsActivation } = await import("../packages/akai-mcp/dist/snoop/software.js");
+  const label = (value) => ({ role: "AXStaticText", value });
+  const active = label("MPC 3 Beats — Activation status: Active");
+  assert.equal(mpcEdition([active]), "beats");
+  assert.equal(beatsActivation([active]), "active");
+  assert.equal(beatsActivation([label("Other product: Activated")]), "unknown");
+  assert.equal(beatsActivation([active, label("MPC 3 Beats: Expired")]), "unknown");
+  assert.equal(mpcEdition([active, label("MPC 3 Desktop")]), "unknown");
+});
+test("MPC activation must be observed and expires on relaunch or an explicit negative status", async (t) => {
+  const { Native } = await import("../packages/host/dist/studio/native.js");
+  const root = await realpath(await mkdtemp(join(tmpdir(), "snoop-mpc-status-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let facts = { installed: true, running: true, version: "3.7", bundleId: "com.akai.mpc",
+    edition: "beats", activation: "unknown", instance: { pid: 24, launchedAt: 100 } };
+  const peer = new Native(async (name) => {
+    assert.equal(name, "mpc3_detect_edition");
+    return { ...facts };
+  }, { akai: root }, join(root, "socket"), join(root, "bridge"));
+  const check = () => peer.preflight("mpc", { id: "studio-test", settings: defaults.parse({}) });
+  assert.equal((await peer.inspect("mpc")).status, "unknown");
+  await assert.rejects(check(), /activation/);
+  facts.activation = "active";
+  await check();
+  facts.activation = "unknown";
+  await check();
+  facts.activationConflict = true;
+  await assert.rejects(check(), /activation/);
+  facts.activationConflict = false;
+  facts.activation = "active";
+  await check();
+  facts.activation = "unknown";
+  facts.instance = { ...facts.instance, launchedAt: 110 };
+  await assert.rejects(check(), /activation/);
+  facts.activation = "active";
+  await check();
+  facts.activation = "inactive";
+  assert.equal((await peer.inspect("mpc")).status, "denied");
+  facts.activation = "unknown";
+  await assert.rejects(check(), /activation/);
+});
 test("Physical MPK aliases identify music, control, DIN and virtual ports in both directions", () => {
   const endpoint = { device: "Akai", model: "MPK mini IV", deviceBacked: true, online: true, deviceId: -13 };
   const inputs = ["MIDI Port", "DAW Control", "DIN MIDI Port", "Plugin MIDI Port", "Snoop loop"].map(

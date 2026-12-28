@@ -97,6 +97,8 @@ export type Inventory = {
   document?: Target;
   token?: string;
   version?: string;
+  edition?: string;
+  activation?: "active" | "inactive" | "unknown";
   playing?: boolean;
   recording?: boolean;
   cycle?: boolean;
@@ -148,7 +150,7 @@ export function capabilities(p: Inventory) {
       operations: { observe: active ? op.read : undefined, write: write ? op.write : undefined,
         verify: verify ? op.readback : undefined },
       source: active ? "poll" : "reviewed transfer",
-      edition:p.peer==="mpc"?"MPC 3 Beats":p.peer,
+      edition: p.edition ?? (p.peer === "mpc" ? "Unverified" : p.peer === "lmms" ? "LMMS" : "GarageBand"),
       qualification:"unqualified" as const,
       notification:false,
       precision: field === "playhead" ? p.clock?.width : field === "notes" && p.peer === "lmms" ? 48 : undefined,

@@ -82,7 +82,9 @@ const beats = z.object({
   version: str.nullish(),
   bundleId: str.nullish(),
   edition: str.optional(),
+  instance: z.object({ pid: z.int().positive(), launchedAt: z.number().positive() }).optional(),
   activation: z.enum(["active", "inactive", "unknown"]).optional(),
+  activationConflict: z.boolean().optional(),
 });
 const arrangement = z.object({
   project_token: str.min(1),
@@ -168,6 +170,7 @@ export async function verifyBridge(plugin: string) {
     .digest("hex");
 }
 export class Native implements Adapter {
+  private activatedMpc?: string;
   private ppq = 480;
   timebase(ppq: number) {
     this.ppq = ppq;
@@ -226,7 +229,7 @@ export class Native implements Adapter {
         throw Error("Enable Snoop lmms on the assigned instrument track only.");
     } else {
       const app = await this.mpc();
-      if (!app.bundleId || app.edition !== "beats") throw Error("Check MPC 3 Beats.");
+      if (!app.bundleId || app.edition !== "beats" || app.activation !== "active") throw Error("Verify MPC 3 Beats activation.");
       const s = await readMpc(app.bundleId);
       const selected = s.nodes.filter(
         (n) => n.selected && n.role === "AXRow" && n.identifier && /track/i.test(n.identifier),
@@ -312,7 +315,7 @@ export class Native implements Adapter {
     }
     if (inv.peer === "mpc") {
       const app = await this.mpc();
-      if (app.edition !== "beats" || !app.bundleId) return false;
+      if (app.edition !== "beats" || app.activation !== "active" || !app.bundleId) return false;
       const state = await readMpc(app.bundleId);
       return state.file === inv.document?.locator && mpcControlsDisabled(state.nodes);
     }
@@ -331,6 +334,11 @@ export class Native implements Adapter {
     await storage(this.roots[p === "mpc" ? "akai" : p]);
     if ((p === "mpc" || (p === "lmms" && settings.layout === "beat")) && settings.meter !== "4/4")
       throw Error("Use 4/4 for this starter or attach matching projects manually.");
+    if (p === "mpc") {
+      const app = await this.mpc();
+      if (!app.installed || !app.running || app.conflict || !app.bundleId || app.edition !== "beats" || app.activation !== "active")
+        throw Error("Confirm the running MPC 3 Beats edition and its activation before creation.");
+    }
     if (p === "lmms") {
       if (settings.bpm < 45) throw Error("LMMS project creation needs at least 45 BPM.");
       if (settings.layout === "keys") await fresh(join(this.roots.lmms, id + "-empty.mmp"));
@@ -347,7 +355,17 @@ export class Native implements Adapter {
     await fresh(p === "mpc" ? dirname(path) : path);
   }
   private async mpc() {
-    return beats.parse(await this.call("mpc3_detect_edition", {}));
+    const app = beats.parse(await this.call("mpc3_detect_edition", {}));
+    const instance = app.installed && app.running && !app.conflict && app.bundleId && app.version && app.instance
+      ? JSON.stringify([app.bundleId, app.version, app.instance.pid, app.instance.launchedAt])
+      : undefined;
+    if (app.edition !== "beats" || app.activation === "inactive" || app.activationConflict || this.activatedMpc !== instance)
+      this.activatedMpc = undefined;
+    if (instance && app.edition === "beats" && !app.activationConflict) {
+      if (app.activation === "active") this.activatedMpc = instance;
+      else if (this.activatedMpc === instance) app.activation = "active";
+    }
+    return app;
   }
   private async bridge(action: "studio_open" | "studio_tempo", data: Record<string, unknown>) {
     const entry: string = "@snoop/lmms-mcp/snoop/live.mjs";
@@ -425,11 +443,17 @@ export class Native implements Adapter {
       if (!app.running) return no(peer, "closed", "Open MPC 3 Beats.");
       if (!app.bundleId || app.edition !== "beats")
         return no(peer, "incompatible", "Verify MPC 3 Beats edition and Accessibility.");
-      if (app.activation === "inactive") return no(peer, "denied", "Activate MPC 3 Beats before creating or linking a project.");
+      const identity = { edition: "MPC 3 Beats", version: app.version ?? undefined, activation: app.activation ?? "unknown" } as const;
+      if (app.activation !== "active") return {
+        ...no(peer, app.activation === "inactive" ? "denied" : "unknown",
+          app.activation === "inactive" ? "Activate MPC 3 Beats before creating or linking a project."
+            : "Show the MPC 3 Beats activation status and retry. Use a reviewed file transfer if activation is unavailable."),
+        ...identity,
+      };
       const s = await readMpc(app.bundleId);
       if (!s.file)
         return s.w.edited === false && /^MPC 3 Beats$|^Welcome|^Home/i.test(s.w.title ?? "")
-          ? no(peer, "idle", "MPC start screen")
+          ? { ...no(peer, "idle", "MPC start screen"), ...identity }
           : no(peer, "busy", "Save the project and expose its XPJ identity.");
       if (
         !/\.xpj$/i.test(s.file) ||
@@ -448,7 +472,7 @@ export class Native implements Adapter {
         document: doc,
         token: digest([doc.identity, s.sequence]),
         detail: "Sequence " + s.sequence + " · bank " + (s.bank ?? "unknown") + " · program " + (s.program ?? "unverified") + " · activation " + (app.activation ?? "unknown"),
-        version: app.version ?? "3",
+        ...identity,
         values: { tempo: s.bpm, meter: s.meter },
         clock:
           Number.isFinite(s.bar) && Number.isFinite(s.beat) && s.meter.endsWith("/4")
@@ -578,7 +602,7 @@ export class Native implements Adapter {
     await storage(this.roots[p === "mpc" ? "akai" : p]);
     if (p === "mpc") {
       const app = await this.mpc();
-      if (app.edition !== "beats" || !app.bundleId || s.meter !== "4/4")
+      if (app.edition !== "beats" || app.activation !== "active" || !app.bundleId || s.meter !== "4/4")
         throw Error("Check MPC edition and 4/4 support.");
       await createMpc(app.bundleId, this.roots.akai, id, s.bpm, s.layout);
     } else if (p === "garageband") {
