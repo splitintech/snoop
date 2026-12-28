@@ -272,10 +272,10 @@ try {
   const log = await readFile(out, "utf8");
   const launchPid = Number(log.match(/Snoop smoke PID (\d+)/)?.[1]);
   assert.ok(launchPid > 0, "No confirmation of app launch");
-  assert.ok(
-    log.includes("Snoop WebView connected to " + result.tools + " tools"),
-    "Packaged studio did not confirm readiness",
-  );
+  const visibleTools = log.match(/Snoop WebView connected to (\d+) tools/)?.[1];
+  const timeout = (await readFile(err, "utf8")).includes("readiness timed out");
+  assert(visibleTools !== undefined, "Packaged WebView did not acknowledge startup" + (timeout ? " before its deadline" : ""));
+  assert.equal(Number(visibleTools), result.tools, "Packaged WebView and sidecar must expose the same tool count");
   console.log(
     JSON.stringify(
       {

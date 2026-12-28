@@ -15,7 +15,7 @@
     "node": ">=24.13.0 <25"
   },
   "dependencies": {
-    "@julusian/midi": "^3.9.0",
+    "@julusian/midi": "3.9.0-snoop.1",
     "@snoop/song": "0.0.0",
     "@tonejs/midi": "^2.0.28",
     "midi-file": "^1.2.4"

@@ -437,6 +437,15 @@ after(() => {
   }
 });
 
+test("A refused CoreMIDI client remains distinguishable from an empty USB device inventory", async () => {
+  const {detect} = await import("../packages/akai-mcp/dist/snoop/live.js");
+  const unavailable = detect({inputs() { throw Error("Failed to initialise RtMidi"); }});
+  assert.equal(unavailable.service, "unavailable");
+  assert.equal(unavailable.musicReady, false);
+  assert.ok(unavailable.ports.every(port => !port.inputs.length && !port.outputs.length));
+  assert.equal(detect({inputs: () => [], outputs: () => []}).service, "available");
+  assert.throws(() => detect({inputs() { throw Error("bad driver installation"); }}), /bad driver installation/);
+});
 test("MPK reserved inputs cannot be recorded, and bound buttons fire once per press", async (t) => {
   const { backend, call, fail, watch, clock } = await setup(t);
   backend.inputs = () => [software, din, prefix + "DAW Port", prefix + "Plugin Port"];
