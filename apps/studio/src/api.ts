@@ -167,7 +167,12 @@ export async function checkDevices(permission: Permissions | undefined): Promise
       ];
     }),
     device("MPK mini", async () => {
-      const r = await read<{ found: boolean; musicReady: boolean }>("akai_detect_mpk");
+      const r = await read<{ found: boolean; musicReady: boolean; service?: "available" | "unavailable" }>(
+        "akai_detect_mpk",
+      );
+      if (r.service === "unavailable") {
+        return [false, "MIDI unavailable", "Snoop could not open CoreMIDI. Check Audio MIDI Setup and refresh devices."];
+      }
       return [
         !!r.musicReady,
         r.musicReady ? "Ready" : r.found ? "Check ports" : "Offline",
