@@ -126,12 +126,58 @@ export function capabilities(p: Inventory) {
 }
 export const mapping = z.strictObject({ part: Slug, player: peer, tracks: z.partialRecord(peer, track) });
 export type Mapping = z.infer<typeof mapping>;
+const patchName = z.string().trim().min(1).max(200);
+export const patch = z.strictObject({
+  app: peer,
+  kind: z.enum(["library", "unit", "native"]),
+  preset: patchName,
+  pads: z.array(patchName).max(128).optional(),
+});
+export const sound = z.strictObject({
+  part: Slug,
+  desired: patchName,
+  original: z.string(),
+  presets: z.partialRecord(peer, patchName),
+  previous: patch.optional(),
+  choice: patch,
+  observed: patch.optional(),
+  locked: z.boolean(),
+  verified: z.boolean(),
+  result: z.enum(["found", "selected", "manual", "sent", "audible", "silent", "accepted"]),
+  route: Sha256,
+  peak: z.number().optional(),
+  printed: Sha256.optional(),
+});
+export const contribution = z.strictObject({
+  part: Slug,
+  app: peer,
+  track: z.string(),
+  project: Sha256,
+  source: Sha256,
+  print: Slug,
+  hash: Sha256,
+  original: Sha256,
+  startFrames: z.int(),
+  latency: z.int(),
+  frames: z.int(),
+  reference: Sha256,
+});
 export const link2 = z
   .strictObject({
     version: z.literal(2),
     id: z.uuid(),
     peers: z.partialRecord(peer, target),
     links: z.array(mapping).max(128),
+    returns: z
+      .strictObject({
+        mix: Sha256,
+        frames: z.int(),
+        excluded: z.array(z.strictObject({ part: Slug, reason: z.enum(["muted", "not soloed", "unused"]) })),
+        rows: z.array(contribution),
+        source: Sha256,
+      })
+      .optional(),
+    sounds: z.array(sound).max(128).optional(),
     media: z.strictObject({ links: binding.shape.links, prints: binding.shape.prints }).optional(),
     migration: z.string().optional(),
     invalidated: z.array(Slug).default([]),

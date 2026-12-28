@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { join, dirname } from "node:path";
-import { writeFile } from "node:fs/promises";
+import { writeFile, mkdir, mkdtemp, rename, chmod, lstat, open } from "node:fs/promises";
+import { verifyReturns, strictCheck } from "./studio/returns.js";
+import type { Links } from "./studio/model.js";
+import { songToMidi } from "@snoop/midi";
 import { digest } from "@splitin/spiderman-core";
 import { z } from "zod";
 import { decodeAudio, RATE, Sha256, type readRevision } from "@snoop/song";
@@ -9,7 +12,7 @@ import { expect, type Binding } from "./session-native.js";
 import { playbackParts } from "./sessions.js";
 
 type Base = Awaited<ReturnType<typeof readRevision>>;
-const print = z.strictObject({
+export const print = z.strictObject({
   targetLufs: z.number().min(-36).max(-6).default(-16),
   ceilingDb: z.number().min(-12).max(-0.1).default(-1),
   fadeOutSeconds: z.number().min(0).max(20).default(0),
@@ -92,7 +95,7 @@ export async function finalMaster(
             gaps: z.array(z.unknown()).length(0),
             silentStems: z.array(z.unknown()).length(0),
             clipped: z.literal(0),
-            peak: z.number(),
+            peak: z.number().max(4),
           }),
         }),
       }),
@@ -161,4 +164,124 @@ export async function finalMaster(
   await verify();
   await writeFile(receipt, JSON.stringify(report, null, 2) + "\n", { flag: "wx" });
   return report;
+}
+
+export function unifiedPlan(base: Base, links: Links, settings = print.parse({})) {
+  const r = verifyReturns(base.song, links);
+  const lanes = r.rows.map((row) => ({
+    ...row,
+    id: row.print,
+    name: base.song.parts.find((p) => p.id === row.part)!.name,
+    kind: "audio",
+    player: row.app,
+    reason: "Verified additive return",
+  }));
+  const body = {
+    songId: base.song.id,
+    revision: base.revision,
+    manifest: digest(base.manifest),
+    mix: r.mix,
+    frames: r.frames,
+    sampleRate: RATE,
+    lanes,
+    excluded: r.excluded,
+    settings,
+    rebuild: [],
+  };
+  return { ...body, review: digest(body) };
+}
+export async function unifiedMaster(
+  roots: Roots,
+  call: Call,
+  b: Base,
+  l: Links,
+  q: z.infer<typeof masterInput>,
+  verify: () => Promise<void>,
+) {
+  const plan = unifiedPlan(b, l, q.settings);
+  expect(
+    plan.review === q.review && !q.allowInstrumentRebuild,
+    "Review these exact sources and output settings first.",
+  );
+  await verify();
+  const parent = join(dirname(b.dir), "masters");
+  await mkdir(parent, { recursive: true, mode: 0o700 });
+  if ((await lstat(parent)).isSymbolicLink()) throw Error("Unsafe master destination");
+  const stage = await mkdtemp(join(parent, ".pending-")),
+    dir = join(parent, "master-" + randomUUID());
+  const inventory: { path: string; sha256: string; bytes: number }[] = [];
+  const save = async (path: string, bytes: Uint8Array) => {
+    const f = await open(join(stage, path), "wx", 0o600);
+    try {
+      await f.writeFile(bytes);
+      await f.sync();
+    } finally {
+      await f.close();
+    }
+    const sha256 = hash(bytes);
+    await checkedBytes(stage, path, sha256);
+    inventory.push({ path, sha256, bytes: bytes.length });
+    return join(stage, path);
+  };
+  try {
+    const stems = [];
+    const mix = await checkedBytes(b.dir, "returns/mix.wav", plan.mix);
+    const mixPath = await save("mix.wav", mix);
+    for (const lane of plan.lanes) {
+      const p = b.song.parts.find((a) => a.id === lane.id);
+      if (p?.kind !== "audio") throw Error("Missing printed audio");
+      stems.push(await save("stem-" + lane.part + ".wav", await checkedBytes(b.dir, p.file, lane.hash)));
+    }
+    const reconstruction = await strictCheck(mixPath, stems);
+    await save("editable.mid", songToMidi(b.song));
+    const audio = "pre-" + randomUUID() + ".wav",
+      output = "master-" + randomUUID() + ".wav";
+    await mkdir(roots.lmms, { recursive: true });
+    await writeFile(join(roots.lmms, audio), mix, { flag: "wx", mode: 0o600 });
+    await verify();
+    z.object({ file: z.literal(output) }).parse(
+      await call("lmms_master_audio", { audio, output, ...q.settings, trimTail: false }),
+    );
+    await checkedBytes(roots.lmms, audio, plan.mix);
+    const bytes = await checkedBytes(roots.lmms, output),
+      sha256 = hash(bytes);
+    const measured = z
+      .object({
+        audio: z.literal(output),
+        sampleRate: z.literal(RATE),
+        channels: z.literal(2),
+        clippedSamples: z.literal(0),
+        truePeakDbfs: z.number().max(q.settings.ceilingDb + 0.01),
+        integratedLufs: z.number(),
+      })
+      .parse(await call("lmms_analyze_audio", { audio: output }));
+    await checkedBytes(roots.lmms, output, sha256);
+    const decoded = await decodeAudio(await save("master.wav", bytes));
+    expect(
+      decoded.frames === plan.frames &&
+        decoded.info.channels === 2 &&
+        decoded.info.sampleRate === RATE &&
+        decoded.pcm.some((x) => x !== 0),
+      "Master length, rate or channels changed.",
+    );
+    const path = join(dir, "master.wav"),
+      receipt = join(dir, "master.json");
+    const takes = b.manifest.files.filter((f) => f.path.startsWith("takes/"));
+    const report = { ...plan, takes, reconstruction, measured, sha256, duration: decoded.frames / RATE };
+    await save("master.json", Buffer.from(JSON.stringify(report, null, 2)));
+    await save(
+      "transfer.json",
+      Buffer.from(JSON.stringify({ revision: b.revision, review: q.review, files: inventory }, null, 2)),
+    );
+    for (const item of inventory) {
+      await checkedBytes(stage, item.path, item.sha256);
+      await chmod(join(stage, item.path), 0o400);
+    }
+    await verify();
+    await rename(stage, dir);
+    return { ...report, path, receipt };
+  } catch (e) {
+    await rename(stage, join(parent, ".quarantine-" + randomUUID())).catch(() => {});
+    throw e;
+  }
 }

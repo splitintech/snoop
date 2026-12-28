@@ -188,6 +188,7 @@ export async function createHost(options: Options = {}) {
       new Library(roots.songs, access),
       new Journal(store, vault),
       options.studioAdapter ?? new Native(call, roots, socket, join(state, "Bridge")),
+      dispatcher.models,
     ));
     await dispatcher.init();
     await studio.init();

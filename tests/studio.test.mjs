@@ -457,7 +457,8 @@ test("MIDI capture stores only explicitly armed events with interruptions and a 
   c.tap({ ...r, part: "drums" }, [128, 60, 0]);
   await c.finish();
   const saved = await new Capture(journal).recover("song");
-  assert.equal(saved.head.closed, true);
+  assert.equal(saved.head.closed, false);
+  assert.equal(saved.head.incomplete,"interrupted");
   assert.equal(saved.events.length, 133);
   assert.equal(saved.events[131].marker, "interrupted");
   assert.equal(saved.events[132].route.part, "drums");
@@ -546,3 +547,58 @@ test("Digital cursor verifies asymmetric stereo impulses at three buffer sizes i
   if (process.platform !== "darwin" || !existsSync(binary)) return t.skip("Build the macOS audio helper first");
   assert.match(execFileSync(binary, ["--probe"], { encoding: "utf8" }), /zero skew/);
 });
+
+test("Library readback binds to one player, audition and locked alternative",async t=>{
+ const {start,act,adapter}=await rig(t)
+ let path="Keys/Old"
+ adapter.monitor=async()=>{}
+ adapter.patch=async(_i,_t,next)=>path=next??path
+ adapter.audition=async()=>.025
+ let s=await start()
+ const run=async(operation,extra={})=>s=await act("sound",{review:s.review,sound:{part:"keys",operation,confirm:true,...extra}})
+ await run("prefer",{candidate:{app:"garageband",kind:"library",preset:"Keys/New"},locked:true})
+ assert.equal(s.instruments[0].record.verified,false)
+ await run("load")
+ assert.equal(s.instruments[0].record.observed.preset,path)
+ await run("measure")
+ assert.equal(s.instruments[0].record.result,"audible")
+ await run("accept")
+ assert.equal(s.instruments[0].record.result,"accepted")
+ await assert.rejects(run("prefer",{candidate:{app:"mpc",kind:"native",preset:"Keys/New"}}),/Unlock/)
+})
+test("A mismatched drum map cannot substitute an MPC kit",async t=>{
+ const {start,act}=await rig(t)
+ const s=await start(all,"beat")
+ await assert.rejects(act("sound",{review:s.review,sound:{part:"drums",operation:"prefer",map:["36 kick"],candidate:{app:"mpc",kind:"native",preset:"Kit",pads:["36 snare"]}}}),/pad assignments/)
+})
+test("Owner workflow verifies its dependency graph, pauses, resumes from receipts and expires a rule",async t=>{
+ const {start,act,view}=await rig(t)
+ let v=await start(all,"beat")
+ const flow=async(mode,x={})=>v=await act("workflow",{review:v.review,flow:{mode,...x}})
+ const velocity={op:"velocity",value:80,part:"drums",id:"velocity",optional:false,after:[]}
+ const draft=(steps)=>flow("draft",{intent:"Even drums",manual:{steps}})
+ await draft([{id:"wait",op:"wait",app:"mpc",optional:false,after:[]},{...velocity,after:["wait"]},{op:"tempo",id:"tempo",value:120,optional:true,after:["velocity"]}])
+ const {approval}=v.workflow.active
+ await flow("remove",{id:"tempo",approval})
+ assert.notEqual(v.workflow.active.approval,approval)
+ await flow("approve",{approval:v.workflow.active.approval})
+ assert.equal(v.workflow.active.status,"waiting for peer")
+ await flow("continue",{approval:v.workflow.active.approval})
+ assert.equal(v.workflow.active.status,"complete")
+ assert.equal(v.workflow.active.receipts.length,2)
+ assert.equal(v.values["drums/notes"][0].velocity,80)
+ assert.equal((await view()).recovery.last.at(-1).point,"complete")
+})
+test("A saved velocity rule is limited to a named part and use count",async t=>{
+ const {start,act}=await rig(t)
+ let v=await start(all,"beat")
+ const run=async flow=>v=await act("workflow",{review:v.review,flow})
+ await run({mode:"rule",rule:{name:"quiet drums",min:40,max:70,minutes:2,uses:1,part:"drums"}})
+ await run({mode:"draft",intent:"velocity",manual:{steps:[{op:"velocity",value:50,part:"drums",id:"quiet",optional:false,after:[]}]}})
+ assert.equal(v.workflow.rule.uses,0)
+ assert.equal(v.workflow.active.status,"complete")
+})
+test("Mastering cannot get a standing policy",async t=>{
+ const {host}=await rig(t)
+ await assert.rejects(host.dispatcher.grant({tool:"snoop_master",resources:["song"],expiresAt:Date.now()+60000,maxActions:1}),/resource-scoped/)
+})

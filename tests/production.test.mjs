@@ -1,0 +1,244 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { digest } from "@splitin/spiderman-core";
+import { wave, createRevision, readRevision } from "@snoop/song";
+import { Capture } from "../packages/host/dist/studio/capture.js";
+import { materialize } from "../packages/host/dist/studio/takes.js";
+import { link2, defaults, newSong } from "../packages/host/dist/studio/model.js";
+import { validateGraph } from "../packages/host/dist/studio/workflow.js";
+import { Recovery, checkpoints } from "../packages/host/dist/studio/recovery.js";
+import { available, collect, verifyReturns } from "../packages/host/dist/studio/returns.js";
+import { playback } from "../packages/host/dist/studio/repository.js";
+import { unifiedPlan, unifiedMaster } from "../packages/host/dist/master.js";
+import { hash } from "../packages/host/dist/transfers.js";
+const song = newSong(defaults.parse({ layout: "beat", bars: 1, bpm: 120 }), "song", "Fixture");
+const route = { device: 1, source: 2, part: "drums" };
+function memory() {
+  const db = new Map();
+  return { db, read: async (id) => structuredClone(db.get(id)), save: async (id, v) => db.set(id, structuredClone(v)) };
+}
+test("An hour of virtual time preserves stopped transport, held notes and expression across chunks", async () => {
+  const store = memory();
+  let time = 0;
+  const c = new Capture(store, () => time);
+  c.tap(route, [144, 60, 80]);
+  await c.arm(song.id, 2, route);
+  c.tap(route, [144, 60, 100]);
+  time = 2000;
+  c.mark("stop transport");
+  for (let i = 0; i < 900; i++) {
+    time += 3;
+    c.tap(route, [176, 1, i % 128]);
+    if (i % 128 === 0) await new Promise((resolve) => setImmediate(resolve));
+  }
+  c.tap(route, [224, 12, 88]);
+  c.tap(route, [176, 64, 127]);
+  time = 3600000;
+  c.tap(route, [128, 60, 0]);
+  c.tap(route, [176, 64, 0]);
+  await c.finish();
+  c.tap(route, [144, 52, 127]);
+  const t = await c.recover(song.id);
+  assert.equal(t.events.length, 907);
+  assert.ok(t.head.chunks >= 2);
+  assert.equal(t.head.closed, true);
+  assert.equal(t.events.at(-1).us, 3600000000);
+  const m = materialize(song, t);
+  assert.equal(m.song.parts.at(-1).notes.length, 1);
+  assert.equal(m.song.parts.at(-1).expression.length, 903);
+  assert.equal(m.files.length, 3);
+  store.db.get("take-" + t.head.id + "-0").events[0].marker = "changed";
+  await assert.rejects(c.recover(song.id), /chunk|integrity/);
+});
+test("An interrupted take never becomes complete. A disk failure retains the buffer for a retry.", async () => {
+  const s = memory(),
+    save = s.save,
+    c = new Capture(s);
+  await c.arm(song.id, 2, route);
+  c.tap(route, [144, 62, 100]);
+  s.save = async () => {
+    throw Error("disk full");
+  };
+  await assert.rejects(c.finish(), /flush/);
+  s.save = save;
+  await c.finish();
+  const t = await c.recover(song.id);
+  assert.equal(t.head.closed, false);
+  assert.equal(t.events.length, 2);
+});
+test("A plan cannot contain unknown commands, foreign apps, invalid dependency order or repeated IDs", () => {
+  const one = { id: "one", op: "inspect", app: "lmms", after: [], optional: false };
+  for (const steps of [
+    [{ ...one, op: "snoop_master" }],
+    [{ ...one, app: "mpc" }],
+    [{ ...one, after: ["one"] }],
+    [one, one],
+    [{ ...one, command: "play" }],
+  ])
+    assert.throws(() => validateGraph({ steps }, song, ["lmms"]));
+});
+for (const point of checkpoints)
+  test("Restart after " + point + " cannot replay the original dispatch", async () => {
+    const db = memory(),
+      saved = db.save;
+    const base = { song, revision: 2, manifest: { revision: 2 } };
+    let current,
+      called = 0,
+      dead = false;
+    const lib = { access: { inspect: async () => base } };
+    db.save = async (k, v) => {
+      if (dead) throw Error("offline");
+      await saved(k, v);
+      if (v.recent.at(-1).point === point) {
+        dead = true;
+        throw Error("interrupted");
+      }
+    };
+    const r = new Recovery(db, lib, "old");
+    await assert.rejects(
+      r.track(
+        "edit",
+        {},
+        () => current,
+        async () => {
+          called++;
+          current = base;
+        },
+        () => {},
+      ),
+    );
+    db.save = saved;
+    const next = new Recovery(db, lib, "new");
+    await next.init();
+    assert.equal(called, ["prepared", "dispatched"].includes(point) ? 0 : 1);
+    assert.equal(next.view().unresolved.length, point === "complete" ? 0 : 1);
+    assert.equal(next.view().last.at(-1).point, point);
+  });
+test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed output package", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "snoop-print-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const aliases = ["garageband", "lmms", "mpc"];
+  const peers = Object.fromEntries(aliases.map((app) => [app, { identity: digest(app), name: app, tracks: [] }]));
+  const links = link2.parse({ version: 2, id: crypto.randomUUID(), peers, links: [] });
+  const s = { ...song, parts: aliases.map((id) => ({ ...song.parts[0], id })) };
+  const b = { song: s, revision: 1 };
+  const { dir } = await available(root, s.id);
+  const frames = 96000;
+  const sample = (f) => {
+    const pcm = Buffer.alloc(frames * 4);
+    for (let n = 0; n < frames; n++) for (let c = 0; c < 2; c++) pcm.writeInt16LE(f(n, c), (n * 2 + c) * 2);
+    return wave(pcm);
+  };
+  const tone = (n, c, i) => ((n % (21 + i)) + c + 1) * (i + 1);
+  const mix = sample((n, c) => aliases.reduce((a, _, i) => a + tone(n, c, i), 0));
+  const rows = [],
+    references = {};
+  for (const [i, app] of aliases.entries()) {
+    const file = app + ".wav",
+      wav = sample((n, c) => tone(n, c, i));
+    references[app] = app + "-mix.wav";
+    rows.push({ part: app, state: "include", file, app, startFrames: 0, latency: 0 });
+    await writeFile(join(dir, file), wav);
+    await writeFile(join(dir, references[app]), wav);
+  }
+  await writeFile(join(dir, "mix.wav"), mix);
+  const attempt = async () =>
+    collect(root, b, links, {
+      rows,
+      references,
+      mix: "mix.wav",
+      confirm: true,
+      inventory: (await available(root, s.id)).inventory,
+    });
+  const result = await attempt();
+  assert.equal(verifyReturns(result.song, result.links).rows.length, 3);
+  assert.equal(playback(result.song, result.links).length, 3);
+  assert.throws(() => playback(result.song, result.links, ["mpc", result.links.returns.rows[2].print]), /once/);
+  const stale = structuredClone(result.song);
+  stale.parts[0].notes[0].pitch++;
+  assert.throws(() => verifyReturns(stale, result.links), /fresh/);
+  await writeFile(
+    join(dir, "mpc.wav"),
+    sample((n, c) => tone(n, 1 - c, 2)),
+  );
+  await assert.rejects(attempt(), /Reconstruction/);
+  await createRevision({ songsDir: root, song: result.song, files: result.files });
+  const base = await readRevision(root, s.id, 1),
+    plan = unifiedPlan(base, result.links);
+  const master = (settings) =>
+    unifiedMaster(
+      { lmms: root },
+      async (name, args) => {
+        if (name === "lmms_master_audio") {
+          await writeFile(join(root, args.output), mix);
+          return { file: args.output };
+        }
+        return {
+          audio: args.audio,
+          channels: 2,
+          clippedSamples: 0,
+          truePeakDbfs: -2,
+          integratedLufs: -16,
+          sampleRate: 48000,
+        };
+      },
+      base,
+      result.links,
+      { settings, review: plan.review, allowInstrumentRebuild: false },
+      async () => {},
+    );
+  await assert.rejects(master({ ...plan.settings, ceilingDb: -3 }), /Review/);
+  const output = await master(plan.settings);
+  assert.equal(hash(await readFile(output.path)), output.sha256);
+  assert.equal(output.reconstruction.diagnostic.peak, 0);
+});
+
+test("Local acceptance rejects mixed builds, missing or reused evidence, retries and release promotion", async () => {
+  const { validateLocal } = await import("../scripts/unified-studio/candidate.mjs");
+  const { validateRun } = await import("../scripts/phase9/gate.mjs");
+  const id = () => crypto.randomUUID(),
+    h = () => digest(id());
+  const identity = { candidate: h(), inventory: h(), source: h() };
+  const modes = ["local", "api", "mcp"].map((mode) => {
+    const session = id();
+    return {
+      kind: "local-unified",
+      session,
+      mode,
+      ...identity,
+      screenshots: [h(), h(), h()],
+      steps: Array.from("ABCDEFGHI", (step) => ({ step, live: true, session, receipt: h(), reviewed: true })),
+      comparisons: Array.from({ length: 10 }, () => ({
+        id: id(),
+        mix: h(),
+        stems: [h()],
+        residualDb: -75,
+        peakDifference: 2,
+        frames: 768000,
+        rate: 48000,
+        aligned: true,
+        retries: 0,
+        silent: 0,
+        gaps: 0,
+        clipped: 0,
+      })),
+    };
+  });
+  assert.equal(validateLocal(modes, identity).comparisons, 30);
+  assert.throws(() => validateRun(modes[0], "local", identity.source));
+  for (const change of [
+    (a) => a.pop(),
+    (a) => (a[2].candidate = h()),
+    (a) => (a[0].comparisons[0].retries = 1),
+    (a) => (a[0].comparisons[1].peakDifference = 5),
+    (a) => a[0].steps.reverse(),
+    (a) => (a[2].screenshots = a[0].screenshots),
+  ]) {
+    const copy = structuredClone(modes);
+    change(copy);
+    assert.throws(() => validateLocal(copy, identity));
+  }
+});

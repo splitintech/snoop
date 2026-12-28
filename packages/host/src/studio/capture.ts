@@ -3,7 +3,14 @@ import { digest } from "@splitin/spiderman-core";
 import type { Journal } from "./repository.js";
 import type { Route } from "./routing.js";
 
-type Event = { us: number; route: Route; bytes?: number[]; marker?: string };
+export type Event = {
+  seq: number;
+  us: number;
+  sourceDeltaUs?: number;
+  route: Route;
+  bytes?: number[];
+  marker?: string;
+};
 type Head = {
   id: string;
   song: string;
@@ -12,47 +19,104 @@ type Head = {
   chunks: number;
   tail: string;
   closed: boolean;
+  origin?: number;
+  elapsed?: number;
+  incomplete?: string;
 };
 export class Capture {
   private head?: Head;
   private start = 0;
   private events: Event[] = [];
+  private serial = 0;
+  private lastUs = 0;
+  private fault?: string;
+  private route?: Route;
+  private takes = 0;
+  constructor(
+    private journal: Journal,
+    private clock = () => performance.now(),
+  ) {}
+  async list(song: string) {
+    return (await this.journal.read<string[]>("takes-" + song)) ?? [];
+  }
+  mark(marker: string) {
+    if (this.route) this.tap(this.route, undefined, marker);
+  }
+  get pending() {
+    return !!this.head;
+  }
   private busy?: Promise<void>;
   private timer?: NodeJS.Timeout;
   private accepting = false;
   error?: string;
-  constructor(private journal: Journal) {}
+
   get armed() {
     return this.accepting;
   }
   get status() {
-    return { armed: this.armed, recording: this.armed && this.count > 0, count: this.count, error: this.error };
+    return {
+      armed: this.armed,
+      elapsed: this.armed ? Math.max(0, this.clock() - this.start) : 0,
+      remaining: 500000 - this.serial,
+      takes: this.takes,
+      source: this.route?.source,
+      part: this.route?.part,
+      recording: this.armed && this.count > 0,
+      count: this.count,
+      error: this.error,
+    };
   }
   get count() {
-    return (this.head?.count ?? 0) + this.events.length;
+    return this.serial;
   }
   async arm(song: string, revision: number, route: Route) {
     if (this.head) throw Error("Finish the current take first.");
     const head = { id: randomUUID(), song, revision, count: 0, chunks: 0, tail: "", closed: false };
+    const list = await this.list(song);
     await this.journal.save("take-" + head.id, head);
+    await this.journal.save("takes-" + song, [...list, head.id]);
+    this.takes = list.length + 1;
     await this.journal.save("recent-take-" + song, { id: head.id });
     this.head = head;
     this.error = undefined;
-    this.start = performance.now();
+    this.serial = 0;
+    this.lastUs = 0;
+    this.fault = undefined;
+    this.route = route;
+    this.start = this.clock();
+    this.head.origin = Date.now();
     this.accepting = true;
     this.tap(route, undefined, "armed");
     this.timer = setInterval(() => this.pump(), 300);
     this.timer.unref();
   }
-  tap(route: Route, bytes?: number[], marker?: string) {
+  tap(route: Route, bytes?: number[], marker?: string, at = this.clock(), delta?: number) {
     if (!this.accepting) return;
     if (this.events.length >= 4096 || this.count >= 500000) {
+      this.fault = "sequence gap at " + this.serial;
       this.error = "Capture buffer full. Stop and retain the recorded prefix.";
       this.accepting = false;
       return;
     }
-    this.events.push({ us: Math.round((performance.now() - this.start) * 1000), route, bytes, marker });
-    if (this.events.length >= 128) this.pump();
+    const us = Math.round((at - this.start) * 1000);
+    if (us < 0) return;
+    if (us < this.lastUs || !Number.isSafeInteger(us)) {
+      this.error = this.fault = "Clock discontinuity";
+      this.accepting = false;
+      return;
+    }
+    this.lastUs = us;
+    if (marker && ["unplugged", "interrupted", "emergency"].includes(marker)) this.fault = marker;
+    this.route = route;
+    this.events.push({
+      seq: this.serial++,
+      us,
+      route,
+      bytes,
+      marker,
+      sourceDeltaUs: delta === undefined ? undefined : Math.round(delta * 1e6),
+    });
+    if (this.events.length === 128) queueMicrotask(() => this.pump());
   }
   private pump() {
     if (this.busy || !this.head || !this.events.length || this.error) return;
@@ -67,6 +131,7 @@ export class Capture {
     })()
       .catch(() => {
         this.events.unshift(...batch);
+        this.fault = "disk interruption";
         this.error = "Could not flush MIDI. Keep Snoop open and retry Finish take.";
         this.accepting = false;
       })
@@ -74,10 +139,14 @@ export class Capture {
         this.busy = undefined;
       });
   }
-  async finish() {
+  async finish(interruption?: string) {
+    if (interruption) this.fault = interruption;
+    const elapsed = Math.max(this.lastUs, Math.round((this.clock() - this.start) * 1000));
     clearInterval(this.timer);
     this.accepting = false;
-    await this.busy;
+    // A queued drain may start on the very next microtask after Disarm.
+    await Promise.resolve()
+    while(this.busy)await this.busy;
     if (!this.head) return;
     this.error = undefined;
     while (this.events.length) {
@@ -85,11 +154,16 @@ export class Capture {
       await this.busy;
       if (this.error) throw Error(this.error);
     }
-    await this.journal.save("take-" + this.head.id, { ...this.head, closed: true });
+    await this.journal.save("take-" + this.head.id, {
+      ...this.head,
+      elapsed,
+      closed: !this.fault,
+      ...(this.fault ? { incomplete: this.fault } : {}),
+    });
     this.head = undefined;
   }
-  async recover(song: string) {
-    const latest = await this.journal.read<{ id: string }>("recent-take-" + song);
+  async recover(song: string, id?: string) {
+    const latest = id ? { id } : await this.journal.read<{ id: string }>("recent-take-" + song);
     if (!latest) return null;
     const head = await this.journal.read<Head>("take-" + latest.id);
     if (!head || head.song !== song || head.id !== latest.id) throw Error("MIDI take is unavailable.");
@@ -102,6 +176,7 @@ export class Capture {
       tail = digest(data);
     }
     if (tail !== head.tail || events.length !== head.count) throw Error("MIDI take integrity check failed.");
+    if (events.some((x, i) => x.seq !== undefined && x.seq !== i)) throw Error("MIDI sequence gap");
     return { head, events };
   }
 }

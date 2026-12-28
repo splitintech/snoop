@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AudioLines, Square, X } from "lucide-react";
 import type { Host } from "@snoop/host";
 import { request, explain, type Args } from "./api";
+import { ProductionReview, RecoveryReview } from "./ProductionReview";
 import "./unified.css";
 
 type View = Awaited<ReturnType<NonNullable<Host["dispatcher"]["studio"]>["view"]>>;
@@ -344,6 +345,7 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
   const mixer = Object.keys(v.values ?? {}).filter((k) => /\/(pan|volume)$/.test(k));
   return (
     <>
+      <ProductionReview v={v} send={send} />
       <h3>Changes for review · {v.changes.length}</h3>
       {v.changes.map((c) => (
         <section key={c.field}>
@@ -542,7 +544,9 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
       {(v.capture.armed || v.capture.error) && (
         <div role="status">
           {v.capture.error ?? "MIDI armed · " + v.capture.count + " events"}{" "}
-          <button onClick={() => send("finishTake")}>Finish take</button>
+          <button onClick={() => send("stopTransport")}>Stop transport only</button>
+          <button onClick={() => send("markTake")}>Mark take</button>
+          <button onClick={() => send("finishTake")}>Disarm and save original</button>
         </div>
       )}
       <details>
@@ -648,6 +652,11 @@ export function UnifiedStudio({
       action,
       ...([
         "arm",
+        "sound",
+        "workflow",
+        "publishTake",
+        "scanReturns",
+        "collectReturns",
         "attach",
         "create",
         "listen",
@@ -690,6 +699,12 @@ export function UnifiedStudio({
     if (v?.auto) send("skip");
     show(undefined);
   };
+  const armed = v?.capture?.armed && (
+    <span role="status" className="armedBadge">
+      ● MIDI · {v.capture.source} → {v.capture.part} · {Math.floor(v.capture.elapsed / 1000)}s · Take {v.capture.takes}{" "}
+      · {v.capture.remaining} events left
+    </span>
+  );
   const stop = (
     <button className="studioStop" onClick={() => send("stop")}>
       <Square /> Stop
@@ -701,6 +716,7 @@ export function UnifiedStudio({
         <AudioLines />
         {v?.run ? v.stage : "Production"}
       </button>
+      {!mode && armed}
       {(v?.run || busy) && stop}
       {createPortal(
         <dialog
@@ -715,6 +731,7 @@ export function UnifiedStudio({
           <div className="unifiedTop">
             <div>
               <small>SNOOP STUDIO · {profile ?? "Model optional"}</small>
+              {armed}
               <h2 id="productionTitle">{v?.run?.title ?? "Your production"}</h2>
             </div>
             {(v?.run || busy) && stop}
@@ -733,6 +750,20 @@ export function UnifiedStudio({
                       .filter(Boolean)
                       .join(" · "))}
             </div>
+            {v && <RecoveryReview v={v} send={send} />}
+            {v?.run && v.stage !== "Ready" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={v.pendingArm ?? false}
+                  onChange={(e) => send("pendingArm", { pending: e.target.checked })}
+                />
+                Request MIDI arm when ready · confirmation required
+              </label>
+            )}
+            {v?.pendingArm && (
+              <p role="status">Arm pending. Confirm your MIDI route and arm capture after all apps are ready.</p>
+            )}
             {v?.auto && (
               <div>
                 <p>

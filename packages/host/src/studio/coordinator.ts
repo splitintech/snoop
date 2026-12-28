@@ -39,6 +39,12 @@ import {
   type Command,
 } from "./sync.js";
 import { endpoints, routeInput, Router, player } from "./routing.js";
+import { soundAction, describe, changeSound, checkSound } from "./sound.js";
+import { Recovery, space } from "./recovery.js";
+import { Workflows, flowInput } from "./workflow.js";
+import type { StudioModels } from "@snoop/models";
+import { available, collect, returnInput } from "./returns.js";
+import { publish } from "./takes.js";
 import { Capture } from "./capture.js";
 import { Player } from "./audio.js";
 
@@ -46,11 +52,23 @@ const reviewed = { review: z.string().length(64) };
 const fields = z.array(z.string().min(1).max(80)).min(1).max(64);
 const rev = z.int().positive();
 export const request = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("scanReturns"), ...reviewed }),
+  z.strictObject({ action: z.literal("collectReturns"), ...reviewed, selection: returnInput }),
+  z.strictObject({ action: z.literal("markTake") }),
+  z.strictObject({ action: z.literal("stopTransport") }),
+  z.strictObject({ action: z.literal("pendingArm"), pending: z.boolean() }),
+  z.strictObject({ action: z.literal("publishTake"), ...reviewed, id: z.uuid(), prefix: z.boolean() }),
+  z.strictObject({ action: z.literal("keep"), id: z.uuid() }),
+  z.strictObject({ action: z.literal("inventory") }),
+  z.strictObject({ action: z.literal("cleanup"), ids: z.array(z.uuid()).min(1).max(250) }),
+  z.strictObject({ action: z.literal("workflow"), ...reviewed, flow: flowInput }),
+  z.strictObject({ action: z.literal("abandon") }),
+  z.strictObject({ action: z.literal("sound"), ...reviewed, sound: soundAction }),
   z.strictObject({ action: z.literal("stop") }),
   z.strictObject({ action: z.literal("arm"), ...reviewed }),
   z.strictObject({ action: z.literal("finishTake") }),
   z.strictObject({ action: z.literal("release") }),
-  z.strictObject({ action: z.literal("take") }),
+  z.strictObject({ action: z.literal("take"), id: z.uuid().optional() }),
   z.strictObject({ action: z.literal("cancel") }),
   z.strictObject({ action: z.literal("skip") }),
   z.strictObject({ action: z.literal("auto") }),
@@ -217,7 +235,12 @@ export class Studio {
   private router = new Router();
   private audio = new Player();
   private capture: Capture;
-  private take?: { count: number; closed: boolean; revision: number };
+  private workflows: Workflows;
+  private recovery: Recovery;
+  private disk?: Awaited<ReturnType<Recovery["inventory"]>>;
+  private folder?: Awaited<ReturnType<typeof available>>;
+  private pendingArm = false;
+  private take?: { id: string; count: number; closed: boolean; revision: number };
   private eventCount = 0;
   private interruptions = 0;
   private reason = "";
@@ -227,10 +250,16 @@ export class Studio {
     private lib: Library,
     private journal: Journal,
     private adapter: Adapter,
+    models?: StudioModels,
   ) {
+    this.recovery = new Recovery(journal, lib, this.generation);
+    this.workflows = new Workflows(journal, models);
     this.capture = new Capture(journal);
   }
   async init() {
+    await this.workflows.init();
+    await this.recovery.init();
+    if (this.recovery.view().unresolved.length) this.starting = false;
     const saved = await this.journal.read<State>("owner");
     if (saved) this.state = { ...saved, settings: defaults.parse(saved.settings) };
     if (this.state.pending) {
@@ -323,6 +352,7 @@ export class Studio {
       migration: this.prior?.version === 1,
       songs: !r ? await this.lib.list() : undefined,
       revision: this.base?.revision,
+      instruments: this.links && this.base ? describe(this.base.song, this.links) : [],
       parts: this.base?.song.parts.map(({ id, name, kind }) => ({ id, name, kind })),
       links: this.links?.links ?? this.suggestions,
       values: this.links && this.base ? canonical(this.base.song, this.links) : undefined,
@@ -332,7 +362,14 @@ export class Studio {
       drift: sustained(this.history),
       started: this.playEpoch,
       playback: this.playing.length ? "Native" : this.audio.status,
+      recovery: this.recovery.view(),
+      disk: this.disk,
+      workflow: await this.workflows.view(),
       capture: this.capture.status,
+      folder: this.folder,
+      returns: this.links?.returns,
+      pendingArm: this.pendingArm,
+      takes: this.base ? await this.capture.list(this.base.song.id) : [],
       take: this.take,
       route: this.router.active,
       destination: this.router.destination,
@@ -692,12 +729,25 @@ export class Studio {
         false,
       );
     }
+    if (active) {
+      const destination = player(active, this.links!);
+      await checkSound(
+        this.links!,
+        active.part,
+        this.adapter,
+        apps.find((p) => p.peer === destination)!,
+        this.links!.links.find((x) => x.part === active.part)!.tracks[destination]!,
+      );
+    }
     await this.router.verify();
     if (active && !this.router.active) {
       this.capture.tap(active, undefined, "unplugged");
       this.interruptions++;
-      await this.capture.finish();
+      await this.capture.finish("device removed");
+      throw Error("Device disconnected. Reconnect and rearm.");
     }
+    if (this.capture.pending && (!this.router.active || this.capture.error))
+      throw Error(this.capture.error ?? "MIDI route lost");
     this.ensure(e);
     this.observe();
     if (requireSame && old !== this.receipt) throw Error("Review the latest changes before continuing.");
@@ -820,6 +870,7 @@ export class Studio {
       "Edited " + path + " in Snoop",
       SongSchema.parse(song),
     );
+    this.links = invalidate(b, song, this.links!);
     this.run!.revision = this.base.revision;
     this.observe();
   }
@@ -867,8 +918,10 @@ export class Studio {
   }
   private async stop() {
     ++this.epoch;
+    this.workflows.stop();
     this.releaseRoute();
     this.audio.stop();
+    this.pendingArm = false;
     const active = this.playing;
     if (active.length) {
       await conduct(
@@ -881,6 +934,7 @@ export class Studio {
       if (active === this.playing) this.playing = [];
     }
     this.playEpoch = undefined;
+    await this.capture.finish("emergency stop");
   }
   private async freeze(err: unknown) {
     this.reason = message(err);
@@ -907,6 +961,17 @@ export class Studio {
     await this.save();
   }
   private async perform(q: Input, e: number) {
+    if (q.action === "keep") {
+      await this.recovery.keep(q.id);
+      return;
+    }
+    if (q.action === "inventory" || q.action === "cleanup") {
+      const song = this.run?.id ?? this.state.last;
+      if (!song) throw Error("Select a song first.");
+      if (q.action === "cleanup") await this.recovery.clean(q.ids, song);
+      this.disk = await this.recovery.inventory(song);
+      return;
+    }
     if (q.action === "skip") {
       this.starting = false;
       return;
@@ -954,18 +1019,47 @@ export class Studio {
       } else await this.prepare(e, q.action === "retry");
       return;
     }
+    if (q.action === "pendingArm") {
+      this.pendingArm = q.pending;
+      return;
+    }
+    if (q.action === "markTake") {
+      if (!this.capture.armed) throw Error("Arm first.");
+      this.capture.mark("take");
+      return;
+    }
+    if (q.action === "stopTransport") {
+      if (this.playing.length)
+        await conduct(
+          this.playing,
+          "stop",
+          1,
+          (p, a, b) => this.adapter.transport(p, a, b),
+          () => e === this.epoch,
+        );
+      this.audio.stop();
+      this.playing = [];
+      this.playEpoch = undefined;
+      this.capture.mark("stop transport");
+      return;
+    }
     if (q.action === "release") {
+      if (this.capture.pending) await this.capture.finish("monitor disconnected");
       this.releaseRoute();
       return;
     }
     if (q.action === "finishTake") {
       await this.capture.finish();
+      if (this.base && this.links && this.stage === "Ready") {
+        const t = await this.capture.recover(this.base.song.id);
+        if (t) this.take = { id: t.head.id, count: t.head.count, closed: t.head.closed, revision: t.head.revision };
+      }
       return;
     }
     if (q.action === "take" && this.base) {
-      const saved = await this.capture.recover(this.base.song.id);
+      const saved = await this.capture.recover(this.base.song.id, q.id);
       this.take = saved
-        ? { count: saved.head.count, closed: saved.head.closed, revision: saved.head.revision }
+        ? { id: saved.head.id, count: saved.head.count, closed: saved.head.closed, revision: saved.head.revision }
         : undefined;
       return;
     }
@@ -990,9 +1084,94 @@ export class Studio {
     const b = this.base!,
       l = this.links!;
     switch (q.action) {
+      case "workflow": {
+        if (
+          this.router.active ||
+          this.audio.child ||
+          this.capture.armed ||
+          this.delta.length ||
+          !this.apps.every(stopped)
+        )
+          throw Error("Stop playback and resolve pending edits before starting a plan.");
+        const context = {
+          b,
+          l,
+          apps: this.apps,
+          ensure: () => this.ensure(e),
+          save: async (song: Song, id: string) => {
+            await this.refresh(e, true);
+            this.ensure(e);
+            const updated = invalidate(this.base!, song, this.links!);
+            this.base = await this.lib.save(this.base!, updated, "Studio plan " + id, song);
+            this.links = updated;
+            this.run!.revision = this.base.revision;
+            this.observe();
+            return this.base;
+          },
+        };
+        await this.workflows.perform(q.flow, context);
+        break;
+      }
+      case "sound": {
+        if (!this.apps.every(stopped) || this.router.active || this.audio.child || this.capture.armed)
+          throw Error("Stop monitoring, playback and capture first.");
+        const updated = await changeSound(b.song, structuredClone(l), this.apps, this.adapter, q.sound, () =>
+          this.ensure(e),
+        );
+        this.base = await this.lib.save(b, updated, "Sound review · " + q.sound.operation);
+        this.links = updated;
+        this.run.revision = this.base.revision;
+        this.observe();
+        break;
+      }
+      case "scanReturns": {
+        this.folder = await available(this.lib.root, b.song.id);
+        break;
+      }
+      case "collectReturns": {
+        if (
+          this.router.active ||
+          this.capture.pending ||
+          this.audio.child ||
+          !this.apps.every(stopped) ||
+          this.delta.length
+        )
+          throw Error("Resolve edits and stop monitoring first.");
+        const result = await collect(this.lib.root, b, l, q.selection);
+        await this.refresh(e, true);
+        this.ensure(e);
+        this.base = await this.lib.save(b, result.links, "Verified additive native returns", result.song, result.files);
+        this.links = result.links;
+        this.run.revision = this.base.revision;
+        this.observe();
+        this.folder = undefined;
+        break;
+      }
+      case "publishTake": {
+        if (
+          this.capture.pending ||
+          this.router.active ||
+          this.audio.child ||
+          this.playing.length ||
+          !this.apps.every(stopped)
+        )
+          throw Error("Disarm and stop monitoring first.");
+        const take = await this.capture.recover(b.song.id, q.id);
+        if (!take || this.take?.id !== q.id) throw Error("Inspect the take first.");
+        this.ensure(e);
+        this.base = await publish(this.lib, b, l, take, q.prefix);
+        this.run.revision = this.base.revision;
+        this.observe();
+        this.take = undefined;
+        break;
+      }
       case "arm": {
         if (!this.router.active || !this.apps.every(stopped) || this.audio.child)
           throw Error("Confirm the MPK route and stop playback before arming.");
+        if ((await space(b.dir)).low) throw Error("Less than 512 MiB free. Make space before arming.");
+        this.ensure(e);
+        this.pendingArm = false;
+        this.take = undefined;
         await this.capture.arm(b.song.id, b.revision, this.router.active);
         this.ensure(e);
         break;
@@ -1071,6 +1250,7 @@ export class Studio {
         break;
       case "transport":
         await this.transport(e, q.command, q.bar);
+        this.capture.mark(q.command + " bar " + q.bar);
         break;
       case "route": {
         if (!this.apps.every(stopped) || this.audio.child) throw Error("Stop playback before switching routes.");
@@ -1082,7 +1262,10 @@ export class Studio {
         const ports = await endpoints();
         this.ensure(e);
         if (!equal(ports, this.ports)) throw Error("USB ports changed. Recheck inputs.");
-        if (this.router.active) this.releaseRoute();
+        if (this.router.active) {
+          this.capture.mark("switch route");
+          this.router.stop();
+        }
         const dest = player(q.route, l);
         const inv = this.apps.find((p) => p.peer === dest)!;
         const track = l.links.find((x) => x.part === q.route.part)!.tracks[dest]!;
@@ -1094,14 +1277,14 @@ export class Studio {
           q.route,
           l,
           ports,
-          (_, data) => {
+          (time, data, delta) => {
             this.eventCount++;
-            this.capture.tap(q.route, data);
+            this.capture.tap(q.route, data, undefined, time, delta);
           },
           (cmd) => {
             void this.command(
               cmd === "stop"
-                ? { action: "stop" }
+                ? { action: "stopTransport" }
                 : { action: "transport", command: "play", review: this.receipt, bar: 1, isolated: true },
             ).catch((err) => {
               this.reason = message(err);
@@ -1111,13 +1294,19 @@ export class Studio {
         );
         if (this.adapter.monitor) await this.adapter.monitor(inv, track, false);
         this.ensure(e);
+        await checkSound(l, q.route.part, this.adapter, inv, track);
+        this.ensure(e);
         this.router.enable();
+        this.capture.tap(q.route, undefined, "route " + dest);
         break;
       }
     }
   }
   private async clear() {
     await this.capture.finish();
+    this.pendingArm = false;
+    this.folder = undefined;
+    this.disk = undefined;
     this.take = undefined;
     if (this.state.pending?.mode === "new" && this.state.pending.songAttempted)
       this.state.retained = this.state.pending;
@@ -1161,6 +1350,13 @@ export class Studio {
     const q = request.parse(raw);
     if (this.shutdown) throw Error("Host closing.");
     clearTimeout(this.timer);
+    if (q.action === "abandon") {
+      this.workflows.stop();
+      await this.flight?.catch(() => {});
+      await this.workflows.abandon();
+      this.poll();
+      return this.view();
+    }
     if (q.action === "stop" || q.action === "cancel") {
       const cancel = q.action === "cancel";
       this.stopping ??= this.stop()
@@ -1181,7 +1377,22 @@ export class Studio {
     } else {
       if (this.flight || this.stopping) throw Error("Studio is already checking. Wait or press Stop.");
       const e = this.epoch;
-      this.flight = this.perform(q, e)
+      const run = () => this.perform(q, e);
+      const track =
+        !(q.action === "auto" && !this.starting) &&
+        !["skip", "devices", "take", "inventory", "keep", "cleanup"].includes(q.action) &&
+        (q.action !== "inspect" || !!this.state.rule);
+      this.flight = (
+        track
+          ? this.recovery.track(
+              q.action,
+              q,
+              () => this.base,
+              run,
+              () => this.ensure(e),
+            )
+          : run()
+      )
         .catch(async (err) => {
           if (
             this.run &&

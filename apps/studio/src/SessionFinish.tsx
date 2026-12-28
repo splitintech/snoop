@@ -6,6 +6,9 @@ type Review = {
   review: string;
   lanes: { id: string; name: string; kind: string; player?: string }[];
   warning?: string;
+  settings?: { targetLufs: number; ceilingDb: number; fadeOutSeconds: number };
+  excluded?: { part: string; reason: string }[];
+  frames?: number;
 };
 type Receipt = {
   songId: string;
@@ -55,6 +58,18 @@ export function Finish({
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
+            const settings = {
+              targetLufs: Number(f.get("target")),
+              ceilingDb: Number(f.get("peak")),
+              fadeOutSeconds: Number(f.get("fade")),
+            };
+            if (
+              plan.settings &&
+              Object.entries(settings).some(([k, n]) => n !== plan.settings![k as keyof typeof settings])
+            ) {
+              void perform(async () => show(await read<Review>("snoop_master_review", { ...reference(r), settings })));
+              return;
+            }
             void send("master", {
               review: plan.review,
               allowInstrumentRebuild: f.has("allow"),
@@ -72,6 +87,17 @@ export function Finish({
               {l.player ? " · " + l.player : ""}
             </small>
           ))}
+          {plan.settings && (
+            <p>
+              Reviewed prints · 48 kHz stereo · {plan.frames} frames. Changing settings requests a fresh review before
+              approval.
+            </p>
+          )}
+          {plan.excluded?.map((x) => (
+            <p key={x.part}>
+              {x.part} · excluded · {x.reason}
+            </p>
+          ))}
           {plan.warning && (
             <label>
               <input type="checkbox" name="allow" required /> {plan.warning} Allow the MIDI rebuild.
@@ -79,15 +105,39 @@ export function Finish({
           )}
           <label>
             Target loudness (LUFS)
-            <input type="number" name="target" min="-36" max="-6" step="0.1" defaultValue="-16" required />
+            <input
+              type="number"
+              name="target"
+              min="-36"
+              max="-6"
+              step="0.1"
+              defaultValue={plan.settings?.targetLufs ?? -16}
+              required
+            />
           </label>
           <label>
             Peak ceiling (dBTP)
-            <input type="number" name="peak" min="-12" max="-0.1" step="0.1" defaultValue="-1" required />
+            <input
+              type="number"
+              name="peak"
+              min="-12"
+              max="-0.1"
+              step="0.1"
+              defaultValue={plan.settings?.ceilingDb ?? -1}
+              required
+            />
           </label>
           <label>
             Fade out (seconds)
-            <input type="number" name="fade" min="0" max="20" step="0.1" defaultValue="0" required />
+            <input
+              type="number"
+              name="fade"
+              min="0"
+              max="20"
+              step="0.1"
+              defaultValue={plan.settings?.fadeOutSeconds ?? 0}
+              required
+            />
           </label>
           <button className="primary" disabled={busy}>
             Request master

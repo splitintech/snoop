@@ -191,3 +191,46 @@ dialog.unified {
     animation: none;
   }
 }
+.productionReview {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.productionReview section {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.productionReview .unifiedLine label {
+  flex: 1 1 145px;
+  max-width: 100%;
+}
+.productionReview form {
+  display: grid;
+  gap: 10px;
+}
+.productionReview form.unifiedLine {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  align-items: end;
+}
+.productionReview a,
+.armedBadge {
+  font-size: 13px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.armedBadge {
+  max-width: 300px;
+  display: inline-block;
+  line-height: 1.25;
+}
+@media (max-width: 1050px) {
+  .armedBadge {
+    max-width: 170px;
+    font-size: 11px;
+  }
+}

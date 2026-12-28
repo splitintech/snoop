@@ -28,6 +28,8 @@ export interface Adapter {
   preflight?(p: Peer, plan: Plan): Promise<void>;
   owns?(p: Peer, id: string, target: Target): Promise<boolean>;
   controlsFree?(inv: Inventory): Promise<boolean>;
+  patch?(inv: Inventory, track: Track, load?: string): Promise<string | undefined>;
+  audition?(inv: Inventory, track: Track, measure: boolean): Promise<number | undefined>;
   monitor?(inv: Inventory, track: Track, select: boolean): Promise<void>;
   inspect(p: Peer): Promise<Inventory>;
   launch(p: Peer): Promise<void>;
@@ -212,6 +214,40 @@ export class Native implements Adapter {
       if (s.file !== inv.document?.locator || selected.length !== 1 || selected[0]?.identifier !== track.id)
         throw Error("Select and verify one MPC track.");
     }
+  }
+  async patch(inv: Inventory, t: Track, load?: string) {
+    if (inv.peer !== "garageband") return;
+    await this.guard(inv);
+    await this.monitor(inv, t, false);
+    if (load) {
+      const path = z.array(z.string().trim().min(1)).min(1).max(8).parse(load.split("/"));
+      await this.call("gb_set_sound", { track: Number(t.id), path });
+    }
+    const r = z
+      .object({
+        tracks: z.array(
+          z.object({ track: num, name: str, selected: z.boolean(), libraryPath: z.array(str).optional() }),
+        ),
+      })
+      .parse(await this.call("gb_list_tracks", {}));
+    const selected = r.tracks.filter((x) => x.selected);
+    if (selected.length !== 1 || String(selected[0]!.track) !== t.id || selected[0]!.name !== t.name)
+      throw Error("Confirm the track and its Library selection.");
+    return selected[0]!.libraryPath?.join("/");
+  }
+  async audition(inv: Inventory, t: Track, measure: boolean) {
+    if (inv.peer !== "garageband") throw Error("Audition this track in the native app.");
+    const play = async () => {
+      await this.guard(inv);
+      await this.monitor(inv, t, false);
+      try {
+        await this.call("gb_play_notes", { notes: [60], durationMs: 600, velocity: 28, channel: 1 });
+      } finally {
+        await this.call("gb_all_notes_off", {});
+      }
+    };
+    if (measure) return (await ax.measurePlayback("com.apple.garageband10", play)).peak;
+    await play();
   }
   async controlsFree(inv: Inventory) {
     if (inv.peer !== "garageband") return false;

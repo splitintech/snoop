@@ -1,5 +1,5 @@
 import { clearPrints, timelineTools } from "./timeline.js";
-import { finalMaster, masterInput, masterPlan } from "./master.js";
+import { finalMaster, masterInput, masterPlan, print, unifiedPlan, unifiedMaster } from "./master.js";
 import { sessionTools, linkFile, playbackParts, readLink, renderKey } from "./sessions.js";
 import { linkPath, expect, same, verifyGarage } from "./session-native.js";
 import { join } from "node:path";
@@ -167,6 +167,18 @@ export function songTools(
   }
   async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = []) {
     checkAudio(song, base, files);
+    if (base) {
+      for (const f of base.manifest.files) {
+        if (
+          !/^(?:takes\/(?:raw\.json|original\.mid|quantized\.mid|groove\.mid)|returns\/(?:mix\.wav|report\.json))$/.test(
+            f.path,
+          ) ||
+          files.some((x) => x.path === f.path)
+        )
+          continue;
+        files.push({ path: f.path, data: await checkedBytes(base.dir, f.path, f.sha256) });
+      }
+    }
     if (base && !files.some((f) => f.path === linkPath || f.path === "session/disconnected.json")) {
       const state = await readStudio(base);
       if (state?.version === 2) files.push(bindingFile(invalidate(base, song, state)));
@@ -265,10 +277,12 @@ export function songTools(
   add(
     "snoop_master_review",
     "Verify an immutable song and list exactly which parts will reach the final master.",
-    source,
+    source.extend({ settings: print.optional() }),
     "read",
     async (q) => {
       const base = (await current(q.songId, q.revision))!;
+      const l = await readStudio(base);
+      if (l?.version === 2) return unifiedPlan(base, l, q.settings);
       return masterPlan(base, await readLink(base));
     },
   );
@@ -279,10 +293,11 @@ export function songTools(
     "write",
     async (q) => {
       const base = (await current(q.songId, q.revision))!;
+      const l = await readStudio(base);
+      if (l?.version === 2) return unifiedMaster(roots, call, base, l, q, () => recheck(base));
       return finalMaster(roots, call, base, await readLink(base), q, () => recheck(base));
     },
     true,
-    "songId",
   );
   for (const target of ["garageband", "lmms", "mpc", "export"] as const) {
     const input = target === "export" ? selection.extend({ format: z.enum(["midi", "mix", "stems"]) }) : selection;

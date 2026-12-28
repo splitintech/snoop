@@ -121,7 +121,7 @@ export class Router {
     config: Route,
     links: Links,
     ports: ReturnType<typeof inventory>,
-    tap: (time: number, data: number[]) => void,
+    tap: (time: number, data: number[], delta?: number) => void,
     dispatch: (action: "play" | "stop") => void,
     verified = true,
   ) {
@@ -145,7 +145,7 @@ export class Router {
       const out = backend.openVirtualOutput("Snoop " + dest);
       this.output = out;
       this.inputs.push(
-        backend.openInput(exact(music), (data) => {
+        backend.openInput(exact(music), (data, delta) => {
           if (token !== this.version || !this.live) return;
           const [status = 0, pitch = 0, vel = 0] = data,
             ch = status & 15,
@@ -160,7 +160,7 @@ export class Router {
             return;
           const key = (ch << 8) | pitch;
           try {
-            tap(this.now(), [...data]);
+            tap(this.now(), [...data], delta);
             this.touched.add(ch);
             const count = this.held.get(key) ?? 0;
             if (kind === 144 && vel > 0) this.held.set(key, count + 1);

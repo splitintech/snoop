@@ -2,6 +2,7 @@ import { readdir, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { digest, type Store, type Vault } from "@splitin/spiderman-core";
 import { latestRevision, Slug, type RevisionFile, type Song, type readRevision } from "@snoop/song";
+import { verifyReturns } from "./returns.js";
 import { renderKey } from "../sessions.js";
 import { checkedBytes } from "../transfers.js";
 import { decodeBinding, link2, path2, type Links } from "./model.js";
@@ -48,6 +49,14 @@ export function invalidate(base: Base, song: Song, l: Links) {
 export function playback(song: Song, l: Links, ids?: string[]) {
   const selected = new Set(ids ?? song.parts.map((p) => p.id));
   if (ids && ids.length !== selected.size) throw Error("Choose a single playback source per part.");
+  if (l.returns) {
+    if (!ids || l.returns.rows.some((r) => selected.has(r.print))) {
+      const r = verifyReturns(song, l);
+      if (!ids) return r.rows.map((x) => x.print);
+      for (const x of r.rows)
+        if (selected.has(x.print) && selected.has(x.part)) throw Error("Select MIDI or print only once.");
+    }
+  }
   for (const p of l.media?.prints ?? [])
     if (selected.has(p.id) && p.hash !== renderKey(song, p.id)) throw Error("Stale native print. Recollect " + p.id);
   for (const r of l.media?.links ?? []) {

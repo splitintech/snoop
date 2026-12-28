@@ -76,6 +76,54 @@ export class StudioModels {
   ) {
     this.sessions = new Conversations(dispatch);
   }
+  // No keychain reads, network discovery or inference when rendering the chooser.
+  async planner() {
+    const state = check((await this.settings.load()) ?? { profiles: [], active: null });
+    const p = state.profiles.find((x) => x.id === state.active);
+    if (!p) return null;
+    const { local, baseUrl } = endpoint(p);
+    return {
+      id: p.id,
+      model: p.model,
+      local,
+      baseUrl,
+      checkedAt: p.checkedAt,
+      eligible: !this.disabled.has(p.id) && p.mode === "tools" && Date.now() - p.checkedAt < 30 * 86400000,
+    };
+  }
+  async propose(
+    expected: NonNullable<Awaited<ReturnType<StudioModels["planner"]>>>,
+    message: string,
+    schema: Record<string, unknown>,
+    signal: AbortSignal,
+  ) {
+    const selected = await this.planner();
+    if (!selected?.eligible || JSON.stringify(selected) !== JSON.stringify(expected))
+      throw Error("Review the chosen tool-capable profile. You can still use manual controls.");
+    const profiles = check(await this.settings.load());
+    const p = profiles.profiles.find((x) => x.id === profiles.active);
+    if (
+      !p ||
+      p.id !== expected.id ||
+      p.model !== selected.model ||
+      endpoint(p).baseUrl !== selected.baseUrl ||
+      p.checkedAt !== selected.checkedAt ||
+      p.mode !== "tools"
+    )
+      throw Error("Model changed");
+    const key = p.credential ? this.keys.get(p.credential) : null;
+    if (p.credential && !key) throw Error("Reconnect this profile or use manual controls.");
+    const result = await modelAdapter(endpoint(p), key ?? undefined, this.request).complete(
+      p.model,
+      "Propose a bounded plan using propose_steps once. No actions execute here. Only use part IDs from the request. Steps run in order. List earlier step IDs in after. Use wait for manual user tasks. Never request credentials or external tools.",
+      [{ role: "user", text: message }],
+      [{ name: "propose_steps", description: "Draft an editable local Snoop arrangement", inputSchema: schema }],
+      AbortSignal.any([this.abort.signal, signal, AbortSignal.timeout(45000)]),
+    );
+    if (result.calls.length !== 1 || result.calls[0]!.name !== "propose_steps")
+      throw Error("No valid plan returned. Use manual controls.");
+    return result.calls[0]!.args;
+  }
   async close() {
     this.abort.abort();
     await this.running?.catch(() => {});
