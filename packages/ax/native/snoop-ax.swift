@@ -580,7 +580,11 @@ func midiEndpoints(_ request: Request) throws -> Any {
         MIDIEntityGetDevice(entity, &device) == noErr && device != 0
     return ["name": label(endpoint, kMIDIPropertyDisplayName),
             "device": label(device, kMIDIPropertyName), "deviceBacked": backed,
-            "online": integer(device, kMIDIPropertyOffline) != 1,
+            "endpointName": label(endpoint, kMIDIPropertyName),
+            "manufacturer": label(device, kMIDIPropertyManufacturer),
+            "model": label(device, kMIDIPropertyModel),
+            "entityId": integer(entity, kMIDIPropertyUniqueID) ?? 0,
+            "online": integer(device, kMIDIPropertyOffline) != 1 && integer(endpoint, kMIDIPropertyOffline) != 1,
             "id": integer(endpoint, kMIDIPropertyUniqueID) ?? 0,
             "deviceId": integer(device, kMIDIPropertyUniqueID) ?? 0]
   }

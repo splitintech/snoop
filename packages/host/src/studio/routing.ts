@@ -7,12 +7,17 @@ export interface Endpoint {
   id: number;
   deviceId: number;
   deviceBacked: boolean;
+  endpointName?: string;
+  entityId?: number;
+  manufacturer?: string;
+  model?: string;
   online: boolean;
   device: string;
   name: string;
 }
-export function inventory(inputs: Endpoint[]) {
-  return inputs
+export function inventory(inputs: Endpoint[], outputs: Endpoint[] = []) {
+  return [...inputs.map((e) => ({ ...e, direction: "input" as const })),
+    ...outputs.map((e) => ({ ...e, direction: "output" as const }))]
     .filter(
       (e) =>
         e.id !== 0 &&
@@ -20,11 +25,11 @@ export function inventory(inputs: Endpoint[]) {
         e.online &&
         e.deviceBacked &&
         !/snoop/i.test(e.name) &&
-        /mpk.*mini/i.test(e.device + " " + e.name),
+        /mpkmini(?:iv|4)(?![0-9])/i.test([e.device, e.model, e.name].join(" ").replace(/[^a-z0-9]/gi, "")),
     )
     .map((e) => ({
       ...e,
-      role: /din/i.test(e.name)
+      role: /din/i.test(e.name + " " + (e.endpointName ?? ""))
         ? "din"
         : /software|ctrl|control/i.test(e.name)
           ? "control"
@@ -32,11 +37,21 @@ export function inventory(inputs: Endpoint[]) {
             ? "daw"
             : /plug/i.test(e.name)
               ? "plugin"
-              : "music",
+              : /(?:midi|music|keys|mini\s*(?:iv|4))\s*$/i.test(e.name) || /^(midi|music|keys)$/i.test(e.endpointName ?? "") ? "music" : "unknown",
     }));
 }
-export const endpoints = async () =>
-  inventory((await callHelper<{ inputs: Endpoint[] }>({ command: "midiEndpoints" })).inputs);
+export async function endpoints() {
+  const ports = await callHelper<{ inputs: Endpoint[]; outputs: Endpoint[] }>({ command: "midiEndpoints" });
+  return inventory(ports.inputs, ports.outputs);
+}
+function aliases(e: Endpoint) {
+  return [...new Set([e.name, e.endpointName].filter((name): name is string => !!name))];
+}
+export function samePort(a: ReturnType<typeof inventory>[number], b: ReturnType<typeof inventory>[number]) {
+  return a.id === b.id && a.deviceId === b.deviceId && a.entityId === b.entityId && a.direction === b.direction &&
+    a.role === b.role && a.device === b.device && a.manufacturer === b.manufacturer &&
+    a.model === b.model && a.name === b.name && a.endpointName === b.endpointName;
+}
 export const routeInput = z.strictObject({
   part: z.string().max(80),
   device: z.int(),
@@ -122,24 +137,28 @@ export class Router {
     links: Links,
     ports: ReturnType<typeof inventory>,
     tap: (time: number, data: number[], delta?: number) => void,
-    dispatch: (action: "play" | "stop") => void,
+    dispatch: (action: "play" | "stop" | "record") => void,
     verified = true,
+    captureArmed = () => false,
   ) {
     const dest = player(config, links);
     this.stop();
     const token = this.version;
+    const availableInputs = ports.filter((p) => p.direction === "input");
     const input = (id: number, role: string) => {
-      const e = ports.filter((x) => x.id === id && x.deviceId === config.device && x.role === role);
-      if (e.length !== 1 || ports.filter((x) => x.name === e[0]!.name).length !== 1)
+      const e = availableInputs.filter((x) => x.id === id && x.deviceId === config.device && x.role === role);
+      if (e.length !== 1 || availableInputs.filter((x) => x.name === e[0]!.name).length !== 1)
         throw Error("Confirm one physical MPK " + role + " port.");
-      return e[0]!.name;
+      return e[0]!;
     };
     const music = input(config.source, "music");
     if (!config.isolated) throw Error("Disable direct monitoring first.");
     const backend = this.backend();
-    const exact = (name: string) => {
-      if (backend.inputs().filter((x) => x === name).length !== 1) throw Error("Input changed. Reconnect the MPK.");
-      return name;
+    const exact = (endpoint: Endpoint) => {
+      const matches = backend.inputs().filter((name) => aliases(endpoint).includes(name));
+      if (matches.length !== 1 || availableInputs.filter((p) => aliases(p).includes(matches[0]!)).length !== 1)
+        throw Error("Input changed or ambiguous. Reconnect the MPK.");
+      return matches[0]!;
     };
     try {
       const out = backend.openVirtualOutput("Snoop " + dest);
@@ -183,7 +202,7 @@ export class Router {
             exact(input(config.control, "control")),
             (bytes) => {
               const button = controlButton(bytes);
-              if (!this.live || token !== this.version || !button || button === "record") return;
+              if (!this.live || token !== this.version || !button || (button === "record" && !captureArmed())) return;
               const t = this.now();
               if (t - (this.last.get(button) ?? -Infinity) < 200) return;
               this.last.set(button, t);
@@ -193,7 +212,7 @@ export class Router {
           ),
         );
       }
-      this.expectedPorts = ports.filter((e) => [config.source, config.control].includes(e.id));
+      this.expectedPorts = availableInputs.filter((e) => [config.source, config.control].includes(e.id));
       this.active = config;
       this.live = verified;
       this.destination = dest;
@@ -211,10 +230,8 @@ export class Router {
       c === this.active &&
       !this.expectedPorts.every(
         (old) =>
-          ports.filter((e) => e.name === old.name).length === 1 &&
-          ports.some(
-            (e) => e.id === old.id && e.deviceId === old.deviceId && e.name === old.name && e.role === old.role,
-          ),
+          ports.filter((e) => e.direction === "input" && e.name === old.name).length === 1 &&
+          ports.some((e) => samePort(old, e)),
       )
     ) {
       this.stop();

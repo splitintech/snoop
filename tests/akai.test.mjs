@@ -248,6 +248,7 @@ test("MPC gzip, XML, navigation, scan, compatibility and missing/outside data", 
   );
   const checks = await call("akai_check_mpc_project", { path });
   assert.ok(checks.checks.some((c) => c.name === "files" && c.status === "fail"));
+  assert.ok(checks.checks.some((c) => c.name === "media references" && c.status === "fail"));
   assert.deepEqual((await call("akai_scan_mpc_folder", { folder: root })).files, [path]);
   await writeFile(join(root, path), '<!DOCTYPE bad [<!ENTITY fake "test">]><x/>');
   await fail("akai_inspect_mpc_project", { path });

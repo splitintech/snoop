@@ -1,5 +1,5 @@
 import { clearPrints, timelineTools } from "./timeline.js";
-import { finalMaster, masterInput, masterPlan, print, unifiedPlan, unifiedMaster } from "./master.js";
+import { finalMaster, masterInput, masterPlan, print, unifiedPlan, takeHistory, unifiedMaster } from "./master.js";
 import { sessionTools, linkFile, playbackParts, readLink, renderKey } from "./sessions.js";
 import { linkPath, expect, same, verifyGarage } from "./session-native.js";
 import { join } from "node:path";
@@ -282,7 +282,7 @@ export function songTools(
     async (q) => {
       const base = (await current(q.songId, q.revision))!;
       const l = await readStudio(base);
-      if (l?.version === 2) return unifiedPlan(base, l, q.settings);
+      if (l?.version === 2) return unifiedPlan(base, l, q.settings, await takeHistory(base));
       return masterPlan(base, await readLink(base));
     },
   );

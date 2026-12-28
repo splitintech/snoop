@@ -131,9 +131,11 @@ export function intervals(observations: Inventory[]) {
   const ref = observations[0];
   return observations.slice(1).map((p) => {
     if (!ref?.clock || !p.clock || ref.playing !== p.playing) return { peer: p.peer, available: false as const };
-    const elapsed = p.playing && p.observed && ref.observed ? p.observed - ref.observed : 0;
+    const sampled = p.clock.sampledAt ?? p.observed, reference = ref.clock.sampledAt ?? ref.observed;
+    const elapsed = p.playing && sampled !== undefined && reference !== undefined ? sampled - reference : 0;
     const diff = p.clock.at - ref.clock.at - elapsed;
-    return { peer: p.peer, available: true as const, min: diff - ref.clock.width, max: diff + p.clock.width };
+    return { peer: p.peer, reference: ref.peer, domain: p.clock.domain, referenceDomain: ref.clock.domain,
+      available: true as const, min: diff - ref.clock.width, max: diff + p.clock.width };
   });
 }
 export type Readings = ReturnType<typeof intervals>;

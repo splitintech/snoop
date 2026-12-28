@@ -124,6 +124,17 @@ export function mpcEdition(nodes: ax.AxNode[]) {
   const full = captions.some((x) => /^MPC 3 Desktop(?:\s+v?3\.[\d.]+)?$/i.test(x));
   return beats === full ? "unknown" : beats ? "beats" : "desktop";
 }
+export function beatsActivation(nodes: ax.AxNode[]) {
+  const values = nodes.flatMap((n) => {
+    if (!["AXStaticText", "AXTextField", "AXRow"].includes(n.role)) return [];
+    const text = [n.title, n.description, n.value].filter((x) => typeof x === "string").join(" ").trim();
+    const match = text.match(/^MPC 3 Beats\s*[-·:]?\s*(?:licen[cs]e|activation)?\s*(?:status)?\s*[:=-]?\s*(not activated|inactive|activated|active)$/i);
+    return match ? [match[1]!.toLowerCase()] : [];
+  });
+  const active = values.some((x) => x === "active" || x === "activated");
+  const inactive = values.some((x) => x === "inactive" || x === "not activated");
+  return active === inactive ? "unknown" : active ? "active" : "inactive";
+}
 export const profiles = {
   garageband: [
     "GarageBand",
@@ -257,7 +268,8 @@ export function softwareTools(
         const s = await mpc();
         if (!s.mpc3 || !s.running || !s.bundleId || !(await sys.trusted())) return { ...s, edition: "unknown" };
         const tree = await sys.snapshot(s.bundleId, { maxDepth: 10, maxNodes: 2000 });
-        return { ...s, edition: tree.truncated ? "unknown" : mpcEdition(tree.nodes) };
+        return { ...s, edition: tree.truncated ? "unknown" : mpcEdition(tree.nodes),
+          activation: tree.truncated ? "unknown" : beatsActivation(tree.nodes) };
       },
     ),
     tool(

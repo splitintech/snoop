@@ -7,9 +7,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { fingerprint } from "./phase9/source.mjs";
+import { buildManifest, compareBuilds } from "./unified-studio/build-manifest.mjs";
 
 const { values } = parseArgs({
-  options: { offline: { type: "boolean" }, record: { type: "string" }, core: { type: "boolean" } },
+  options: { offline: { type: "boolean" }, record: { type: "string" }, core: { type: "boolean" }, package: { type: "boolean" }, compare: { type: "string" } },
 });
 const repo = resolve(import.meta.dirname, "..");
 const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -19,7 +20,7 @@ const scratch = await mkdtemp(join(tmpdir(), "snoop-clean-"));
 const cwd = join(scratch, "checkout");
 const env = {
   ...process.env,
-  CARGO_TARGET_DIR: join(scratch, "target"),
+  CARGO_TARGET_DIR: values.package ? join(cwd, "apps/desktop/src-tauri/target") : join(scratch, "target"),
   CARGO_NET_OFFLINE: values.offline ? "true" : "false",
   npm_config_offline: values.offline ? "true" : "false",
 };
@@ -51,6 +52,8 @@ try {
   run("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund");
   const steps = ["build:helper", "check", "studio:build"];
   if (!values.core) steps.push("desktop:test", "desktop:stage", "inspector:setup", "qualify:inspector");
+  if (values.package) steps.push("desktop:app", "release:package");
+  if (values.compare && !values.package) throw Error("Compare two packaged builds using --package.");
   for (const step of steps) run("npm", "run", step);
   check();
   const record = {
@@ -67,9 +70,15 @@ try {
       ["package-lock.json", "scripts/inspector/package-lock.json", "apps/desktop/src-tauri/Cargo.lock"].map(hash),
     ),
   };
+  if (values.package) {
+    const app = join(cwd, "apps/desktop/src-tauri/target/release/bundle/macos/Snoop.app");
+    record.package = await buildManifest(cwd, app);
+    if (values.compare) record.comparison = compareBuilds(JSON.parse(await readFile(values.compare, "utf8")), record.package);
+  }
   const json = JSON.stringify(record, null, 2) + "\n";
   if (values.record) await writeFile(values.record, json, { flag: "wx", mode: 0o600 });
-  process.stdout.write(json);
+  process.stdout.write(JSON.stringify({ ...record, package: record.package?.inventory }, null, 2) + "\n");
+  if (record.comparison) assert.equal(record.comparison.changed.length, 0, "Packaged payload differs. Inspect the comparison record.");
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

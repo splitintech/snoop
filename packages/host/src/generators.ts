@@ -165,6 +165,33 @@ export interface Progress {
   referenceId?: string;
   cancelConfirmed?: boolean;
 }
+// Query an existing task at its configured origin. This path never submits a generation or follows a redirect.
+export async function existingResult(c: Settings, id: string, signal: AbortSignal, request = fetch) {
+  z.string().regex(/^[\w-]{1,128}$/).parse(id);
+  const url = origin(c.provider, c.endpoint);
+  const headers: Record<string, string> = c.apiKey ? { authorization: "Bearer " + c.apiKey } : {};
+  const send = (path: string, init: RequestInit = {}) =>
+    request(url + path, { ...init, headers: { ...headers, ...init.headers }, signal, redirect: "error" });
+  if (c.provider === "stable-audio") {
+    const result = await send("/v2beta/audio/results/" + id, { headers: { Accept: "audio/*" } });
+    if (result.status === 202) { await result.body?.cancel(); return { state: "processing" as const }; }
+    const reason = result.headers.get("finish-reason");
+    if (reason && reason !== "SUCCESS") throw Error("No approved audio in the provider response");
+    return { state: "complete" as const, data: await read(result) };
+  }
+  if (c.provider !== "ace-step") throw Error("Inspect this request in the provider account.");
+  const response = await send("/query_result", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ task_id_list: [id] }) });
+  const rows = JSON.parse((await read(response, 1024 * 1024)).toString()).data;
+  const task = z.array(z.object({ task_id: z.string(), status: z.number(), progress: z.number().optional(),
+    result: z.string().nullish() })).parse(rows).find((row) => row.task_id === id);
+  if (!task) throw Error("Provider has no matching task. Review its account history.");
+  if (task.status === 2) return { state: "failed" as const };
+  if (task.status !== 1) return { state: "processing" as const, percent: task.progress };
+  const file = JSON.parse(task.result ?? "null")?.[0]?.file;
+  if (typeof file !== "string" || !file.startsWith("/v1/audio?path=")) throw Error("Unexpected worker download location");
+  return { state: "complete" as const, data: await read(await send(file)) };
+}
 export async function verifyEngine(c: Settings, signal: AbortSignal, request = fetch) {
   const cap = capabilities(c.provider, c);
   if (!cap.configured) throw Error("Configure this engine first");
@@ -176,7 +203,7 @@ export async function generate(
   signal: AbortSignal,
   reference?: Buffer,
   request = fetch,
-  update: (event: Progress) => void = () => {},
+  update: (event: Progress) => void | Promise<void> = () => {},
   check?: EngineCheck,
   pause = wait,
 ) {
@@ -242,17 +269,11 @@ export async function generate(
         (await json(await send("/v2beta/audio/stable-audio/text-to-audio", { method: "POST", headers: h, body: form })))
           .id,
       );
-    update({ stage: "processing", referenceId: id });
+    await update({ stage: "processing", referenceId: id });
     for (;;) {
       await pause(10000, undefined, { signal });
-      const r = await send("/v2beta/audio/results/" + id, { headers: h });
-      if (r.status !== 202) {
-        const reason = r.headers.get("finish-reason");
-        if (reason && reason !== "SUCCESS") throw Error("No approved audio in the provider response");
-        update({ stage: "downloading" });
-        return read(r);
-      }
-      await r.body?.cancel();
+      const result = await existingResult(c, id, signal, request);
+      if (result.state === "complete") { await update({ stage: "downloading" }); return result.data; }
     }
   }
   if (q.provider === "ace-step") {
@@ -279,28 +300,21 @@ export async function generate(
       .min(1)
       .max(128)
       .parse((await json(response)).data?.task_id);
-    update({ stage: "processing", ...(/^[\w-]{1,128}$/.test(task) && { referenceId: task }) });
+    await update({ stage: "processing", referenceId: z.string().regex(/^[\w-]{1,128}$/).parse(task) });
     for (;;) {
       await pause(1500, undefined, { signal });
-      const status = await json(await post("/query_result", { task_id_list: [task] }));
-      const taskResult = status.data?.find((x: { task_id: string }) => x.task_id === task);
-      if (!taskResult || taskResult.status === 2) throw Error("ACE-Step task failed");
-      if (taskResult.status !== 1) {
-        if (typeof taskResult.progress === "number" && taskResult.progress >= 0 && taskResult.progress <= 100)
-          update({ stage: "processing", percent: taskResult.progress });
-        continue;
-      }
-      const file = JSON.parse(taskResult.result)[0]?.file;
-      if (typeof file !== "string" || !file.startsWith("/v1/audio?path="))
-        throw Error("Unexpected worker download location");
-      return read(await send(file, { headers }));
+      const result = await existingResult(c, task, signal, request);
+      if (result.state === "failed") throw Error("ACE-Step task failed");
+      if (result.state === "complete") return result.data;
+      if (typeof result.percent === "number" && result.percent >= 0 && result.percent <= 100)
+        await update({ stage: "processing", percent: result.percent });
     }
   }
   if (q.provider === "udio") throw Error("Use the guided handoff");
   if (q.provider === "suno") {
     const response = await invokeSuno(c, signal, request, description, check);
     if (response.audio) return response.audio;
-    update({ stage: "submitted", referenceId: response.id });
+    await update({ stage: "submitted", referenceId: response.id });
     return Buffer.alloc(0);
   }
   // Pinned worker protocol for owner-hosted model environments. No caller-selected executable or download URL.

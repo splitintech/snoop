@@ -9,6 +9,7 @@
 #include "AudioEngine.h"
 #include "AutomationClip.h"
 #include "DataFile.h"
+#include "Controller.h"
 #include "Effect.h"
 #include "Instrument.h"
 #include "InstrumentTrack.h"
@@ -151,6 +152,7 @@ Json trackInfo(Track* track, int index, bool details = false) {
                 if (input.value()) inputs.append(input.key());
         }
         result["midi_inputs"] = inputs;
+        result["midi_input_enabled"] = it->midiPort() && it->midiPort()->isInputEnabled();
         result["fx_channel"] = it->mixerChannelModel()->value();
     }
     for (auto key : {"volume","panning"}) {
@@ -169,7 +171,8 @@ QJsonArray notesInfo(MidiClip* clip) {
     // In LMMS 1.3 note keys are MIDI numbers, including for native instruments.
     for (auto* n : clip->notes()) {
         notes.append(Json{{"index", notes.size()}, {"key", n->key()}, {"pos", int(n->pos())},
-            {"length", int(n->length())}, {"volume", int(n->getVolume())}, {"panning", int(n->getPanning())}});
+            {"length", int(n->length())}, {"volume", int(n->getVolume())}, {"panning", int(n->getPanning())},
+            {"simple", n->type() == Note::Type::Regular && !n->hasDetuningInfo()}});
     }
     return notes;
 }
@@ -334,6 +337,12 @@ Json Commands::run(const QString& cmd, const Json& a) try {
             }
             out["tracks"] = tracks;
             out["bb_tracks"] = lanes;
+            bool mapped = !song->controllers().empty();
+            for (auto* model : song->findChildren<AutomatableModel*>())
+                if (model->controllerConnection()) mapped = true;
+            for (auto* model : patterns->findChildren<AutomatableModel*>())
+                if (model->controllerConnection()) mapped = true;
+            out["controller_mapping_present"] = mapped;
             out["mixer"] = mixer;
         }
     } else if (cmd == "studio_open") {
@@ -447,6 +456,11 @@ Json Commands::run(const QString& cmd, const Json& a) try {
         if (cmd == "replace_notes") {
             require(!a.contains("expected_clip") || a["expected_clip"].toString() == fingerprint(),
                 "Stale clip. Review the notes again.");
+            if (a.contains("expected_clip")) {
+                for (auto* existing : clip->notes())
+                    require(existing->type() == Note::Type::Regular && !existing->hasDetuningInfo() &&
+                        existing->getPanning() == 0, "Keep native note expression. Use a reviewed transfer.");
+            }
             const auto notes = a["notes"].toArray();
             for (const auto& n : notes)
                 require(qint64(clip->startPosition()) + n["pos"].toInt() + n["length"].toInt() <= MaxTicks,

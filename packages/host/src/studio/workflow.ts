@@ -13,6 +13,8 @@ const step = z.discriminatedUnion("op", [
   z.strictObject({ ...common, op: z.literal("tempo"), value: z.int().min(30).max(240) }),
   z.strictObject({ ...common, op: z.literal("inspect"), app: peer }),
   z.strictObject({ ...common, op: z.literal("wait"), app: peer }),
+  z.strictObject({ ...common, op: z.literal("musicStatus"), job: z.uuid(), requestDigest: Sha256,
+    destination: z.string().min(1).max(300), costLimitCents: z.int().nonnegative() }),
 ]);
 export const graph = z.strictObject({ steps: z.array(step).min(1).max(12) });
 type Step = z.infer<typeof step>;
@@ -37,7 +39,11 @@ export const flowInput = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("rule"), rule }),
   z.strictObject({ mode: z.literal("revoke") }),
   z.strictObject({ mode: z.literal("continue"), approval: Sha256 }),
+  z.strictObject({ mode: z.literal("reconcile"), approval: Sha256 }),
 ]);
+export type MusicJobStatus = (id: string) => Promise<{
+  state: string; requestDigest: string; costLimitCents: number; destination?: string; sha256?: string;
+}>;
 type FlowInput = z.infer<typeof flowInput>;
 type Context = {
   b: Base;
@@ -45,11 +51,14 @@ type Context = {
   apps: Inventory[];
   ensure: () => void;
   save: (s: Song, id: string) => Promise<Base>;
+  revision: (n: number) => Promise<Base>;
+  inspect: (p: Inventory) => Promise<Inventory>;
 };
 type Status =
   | "queued"
   | "waiting for user"
   | "waiting for peer"
+  | "waiting for job"
   | "running"
   | "verifying"
   | "blocked"
@@ -67,7 +76,8 @@ type Plan = {
   profile?: string;
   scope: string;
   approval: string;
-  receipts: { id: string; revision: number; manifest: string; at: number }[];
+  receipts: { id: string; revision: number; manifest: string; at: number; readback?: string }[];
+  dispatch?: { step: string; parent: number; manifest: string; song: string; deadline: number };
   created: number;
   reason?: string;
   rule?: string;
@@ -120,6 +130,7 @@ export class Workflows {
   constructor(
     private journal: Journal,
     private models?: StudioModels,
+    private musicStatus?: MusicJobStatus,
   ) {}
   async init() {
     const data = await this.journal.read<{ active?: Plan; history: Plan[]; rule?: Rule }>("workflows");
@@ -149,6 +160,7 @@ export class Workflows {
       active: this.active,
       history: this.history.slice(-10),
       timeout: 45000,
+      limits: { localEditCostCents: 0, stepTimeoutMs: 45000, nativeReadTimeoutMs: 12000 },
     };
   }
   stop() {
@@ -171,6 +183,26 @@ export class Workflows {
     this.cancelled = false;
     const p = this.active,
       apps = Object.keys(c.l.peers);
+    if (q.mode === "reconcile") {
+      const d = p?.dispatch, s = p?.steps[p.index];
+      if (!p || p.approval !== q.approval || p.status !== "unknown" || !d || !s || d.step !== s.id ||
+          !("value" in s) || p.scope !== scope(c)) throw Error("Review the interrupted step and its target.");
+      const parent = await c.revision(d.parent);
+      if (json(parent.manifest) !== d.manifest || c.b.revision !== d.parent + 1 || c.b.manifest.parent !== d.parent ||
+          c.b.manifest.note !== "Studio plan " + p.id + "/" + s.id || json(c.b.song) !== d.song)
+        throw Error("The exact published edit could not be verified. Keep the outcome unknown.");
+      c.ensure();
+      p.receipts.push({ id: s.id, revision: c.b.revision, manifest: json(c.b.manifest), at: Date.now() });
+      p.index++;
+      p.revision = c.b.revision;
+      p.expected = fingerprint(c);
+      p.status = p.index === p.steps.length ? "complete" : "waiting for user";
+      p.approval = json([p.id, p.index, p.expected, p.steps]);
+      delete p.dispatch;
+      delete p.reason;
+      await this.persist();
+      return;
+    }
     if (q.mode === "revoke") {
       await this.revoke();
       return;
@@ -242,7 +274,7 @@ export class Workflows {
       this.active.rule = r.id;
       await this.persist(); // Reserve a use durably before any possible dispatch.
     } else {
-      if (!p || p.approval !== q.approval || !["waiting for user", "blocked", "waiting for peer"].includes(p.status))
+      if (!p || p.approval !== q.approval || !["waiting for user", "blocked", "waiting for peer", "waiting for job"].includes(p.status))
         throw Error("Review the current plan again.");
       if (q.mode === "remove") {
         if (p.index || !p.steps.some((x) => x.id === q.id && x.optional))
@@ -263,13 +295,40 @@ export class Workflows {
         c.ensure();
         if (this.cancelled || a.expected !== fingerprint(c)) throw Error("Session changed. Inspect the new revision.");
         const s = a.steps[a.index]!;
+        const deadline = Date.now() + 45000;
+        let readback: string | undefined;
         if (s.op === "wait" && !proceed) {
           a.status = "waiting for peer";
           await this.persist();
           return;
         }
         proceed = false;
+        if (s.op === "musicStatus") {
+          if (!this.musicStatus) throw Error("Music queue unavailable");
+          const job = await this.musicStatus(s.job);
+          if (job.requestDigest !== s.requestDigest || job.costLimitCents !== s.costLimitCents ||
+              job.destination !== s.destination) throw Error("Music job scope changed. Review the queue.");
+          if (job.state === "queued" || job.state === "running") {
+            a.status = "waiting for job";
+            await this.persist();
+            return;
+          }
+          if (job.state !== "complete" || !job.sha256) throw Error("Check the original job in Music before continuing.");
+          readback = Sha256.parse(job.sha256);
+        }
+        if ("app" in s) {
+          const expected = c.apps.find((p) => p.peer === s.app);
+          if (!expected?.document) throw Error("Open the reviewed project first.");
+          const actual = await c.inspect(expected);
+          c.ensure();
+          if (actual.status !== "ready" || actual.document?.identity !== expected.document.identity ||
+              actual.token !== expected.token || json(actual.values) !== json(expected.values))
+            throw Error("Native readback changed. Review the project.");
+          readback = json([actual.peer, actual.document.identity, actual.values]);
+        }
         const next = apply(c.b.song, s);
+        if (Date.now() > deadline) throw Error("Step timed out before dispatch.");
+        a.dispatch = { step: s.id, parent: c.b.revision, manifest: json(c.b.manifest), song: json(next), deadline };
         a.status = "queued";
         await this.persist();
         c.ensure();
@@ -285,8 +344,9 @@ export class Workflows {
         if ("value" in s) c.b = await c.save(next, a.id + "/" + s.id);
         a.status = "verifying";
         await this.persist();
-        if (json(next) !== json(c.b.song)) throw Error("Revision readback differs.");
-        a.receipts.push({ id: s.id, revision: c.b.revision, manifest: json(c.b.manifest), at: Date.now() });
+        if (Date.now() > deadline || json(next) !== json(c.b.song)) throw Error("Verify the interrupted revision.");
+        a.receipts.push({ id: s.id, revision: c.b.revision, manifest: json(c.b.manifest), at: Date.now(), readback });
+        delete a.dispatch;
         a.index++;
         a.revision = c.b.revision;
         a.expected = fingerprint(c);

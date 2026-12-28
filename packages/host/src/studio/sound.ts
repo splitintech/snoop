@@ -58,6 +58,7 @@ export async function changeSound(
   adapter: Adapter,
   q: z.infer<typeof soundAction>,
   ensure: () => void,
+  candidates: Patch[] = [],
 ) {
   const row = l.links.find((x) => x.part === q.part),
     part = describe(song, l).find((x) => x.id === q.part);
@@ -67,7 +68,10 @@ export async function changeSound(
   const proposal = op === "restore" ? old?.previous : op === "prefer" ? q.candidate : old?.choice;
   if (!proposal) throw Error("Review a specific patch first.");
   if (old?.locked && digest(old.choice) !== digest(proposal)) throw Error("Unlock the current instrument first.");
-  const choice = choose([proposal], proposal.preset, old, proposal);
+  // Restore and explicit alternate selections keep their reviewed identity.
+  const choice = op === "prefer" && proposal.app === "garageband" && !part.drums
+    ? choose(candidates.length ? candidates : [proposal], proposal.preset, old, proposal)
+    : proposal;
   const route = soundRoute(l, q.part, choice);
   const inv = apps.find((p) => p.peer === choice.app)!,
     track = row.tracks[choice.app]!;

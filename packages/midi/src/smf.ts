@@ -88,6 +88,41 @@ export function songToMidi(song: Song, partIds?: string[], extras: {
   return Uint8Array.from(writeMidi({ header: { format: 1, numTracks: tracks.length, ticksPerBeat: song.ppq }, tracks }));
 }
 
+/** Encode the physical channel stream in arrival order, including expression a Song lane cannot edit. */
+export function capturedMidi(song: Song, events: { tick: number; bytes?: number[]; marker?: string }[], end: number) {
+  const markers = events.flatMap((event) => event.marker ? [{ tick: event.tick, text: event.marker }] : []);
+  const file = parseMidi(songToMidi(song, [], { markers }));
+  const channels = new Map<number, { events: MidiEvent[]; last: number }>();
+  for (const { tick, bytes } of events) {
+    if (!bytes) continue;
+    const [status = 0, a = -1, b = 0] = bytes, kind = status >> 4, channel = status & 15;
+    if (kind < 8 || kind > 14 || bytes.length !== ([12, 13].includes(kind) ? 2 : 3) ||
+        !bytes.slice(1).every((v) => Number.isInteger(v) && v >= 0 && v < 128)) throw Error("Invalid capture message");
+    const lane = channels.get(channel) ?? { events: [], last: 0 };
+    if (!Number.isSafeInteger(tick) || tick < lane.last) throw Error("Invalid capture tick");
+    const time = { channel, deltaTime: tick - lane.last };
+    let value: MidiEvent;
+    switch (kind) {
+      case 8: value = { ...time, type: "noteOff", noteNumber: a, velocity: b }; break;
+      case 9: value = { ...time, type: "noteOn", noteNumber: a, velocity: b }; break;
+      case 10: value = { ...time, type: "noteAftertouch", noteNumber: a, amount: b }; break;
+      case 11: value = { ...time, type: "controller", controllerType: a, value: b }; break;
+      case 12: value = { ...time, type: "programChange", programNumber: a }; break;
+      case 13: value = { ...time, type: "channelAftertouch", amount: a }; break;
+      default: value = { ...time, type: "pitchBend", value: (b << 7) + a - 8192 };
+    }
+    lane.events.push(value);
+    lane.last = tick;
+    channels.set(channel, lane);
+  }
+  for (const lane of channels.values()) {
+    lane.events.push({ type: "endOfTrack", meta: true, deltaTime: Math.max(0, end - lane.last) });
+    file.tracks.push(lane.events);
+  }
+  file.header.numTracks = file.tracks.length;
+  return Uint8Array.from(writeMidi(file, { useByte9ForNoteOff: false }));
+}
+
 function slugify(name: string, fallback: string, taken: Set<string>): string {
   let base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
   if (!base || !/^[a-z0-9]/.test(base)) base = fallback;

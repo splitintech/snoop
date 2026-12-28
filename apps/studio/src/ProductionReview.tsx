@@ -4,6 +4,7 @@ import type { Args } from "./api";
 type View = Awaited<ReturnType<NonNullable<Host["dispatcher"]["studio"]>["view"]>>;
 type Props = { v: View; send: (action: string, args?: Args) => void };
 function Sounds({ v, send }: Props) {
+  const [selections, setSelections] = useState<Record<string, { preset: string; kind: string }>>({});
   return (
     <details>
       <summary>Instruments & prints</summary>
@@ -13,6 +14,8 @@ function Sounds({ v, send }: Props) {
       </p>
       {v.instruments.map((p) => {
         const r = p.record;
+        const selected = selections[p.id];
+        const catalogue = v.catalogue?.part === p.id ? v.catalogue : undefined;
         const act = (operation: string, data: Args = {}) =>
           send("sound", { sound: { operation, part: p.id, confirm: true, ...data } });
         return (
@@ -33,7 +36,27 @@ function Sounds({ v, send }: Props) {
             </p>
             {p.kind === "midi" && p.edit.length > 0 && (
               <>
-                <form
+                {p.edit.includes("garageband") && <form className="unifiedLine" onSubmit={(event) => {
+                  event.preventDefault();
+                  send("soundSearch", { part: p.id, query: String(new FormData(event.currentTarget).get("query")) });
+                }}>
+                  <label>Search installed GarageBand patches and Audio Units <input name="query" required maxLength={100} /></label>
+                  <button>Find sounds</button>
+                  {catalogue && <>
+                    <label>Installed matches
+                      <select value="" onChange={(event) => {
+                        if (!event.target.value) return;
+                        const patch = catalogue.candidates[Number(event.target.value)];
+                        if (patch) setSelections((current) => ({ ...current, [p.id]: patch }));
+                      }}>
+                        <option value="">Choose a sound</option>
+                        {catalogue.candidates.map((patch, index) => <option key={index} value={index}>{patch.preset}</option>)}
+                      </select>
+                    </label>
+                    <span role="status">{catalogue.candidates.length} matches{catalogue.incomplete && " · Some locations were unreadable or results were limited"}</span>
+                  </>}
+                </form>}
+                <form key={JSON.stringify(selected)}
                   className="unifiedLine"
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -56,7 +79,7 @@ function Sounds({ v, send }: Props) {
                 >
                   <label>
                     Player
-                    <select name="app">
+                    <select name="app" defaultValue={selected ? "garageband" : undefined}>
                       {p.edit.map((app) => (
                         <option key={app}>{app}</option>
                       ))}
@@ -64,7 +87,7 @@ function Sounds({ v, send }: Props) {
                   </label>
                   <label>
                     Sound type
-                    <select name="kind">
+                    <select name="kind" defaultValue={selected?.kind}>
                       <option value="library">GarageBand Library</option>
                       <option value="unit">Audio Unit</option>
                       <option value="native">Native preset</option>
@@ -72,7 +95,7 @@ function Sounds({ v, send }: Props) {
                   </label>
                   <label>
                     Exact path or preset ID
-                    <input required name="preset" placeholder="Category/Preset" />
+                    <input required name="preset" placeholder="Category/Preset" defaultValue={selected?.preset} />
                   </label>
                   {p.drums && (
                     <>
@@ -226,11 +249,13 @@ function Plans({ v, send }: Props) {
             {p.steps.map((s, i) => (
               <li key={s.id}>
                 {s.op === "wait" ? "Open the project in" : s.op} {"part" in s && s.part}{" "}
-                {"value" in s ? s.value : s.app}
+                {"value" in s ? s.value : "app" in s ? s.app : s.job}
+                {s.op === "musicStatus" && <> · {s.destination} · previously authorized limit {s.costLimitCents}¢</>}
                 {p.receipts[i] && (
                   <details>
                     <summary>Verified revision {p.receipts[i].revision}</summary>
                     <p>{p.receipts[i].manifest}</p>
+                    {p.receipts[i].readback && <p>Verified output {p.receipts[i].readback}</p>}
                   </details>
                 )}
                 {!p.index && p.status === "waiting for user" && s.optional && (
@@ -239,7 +264,8 @@ function Plans({ v, send }: Props) {
               </li>
             ))}
           </ol>
-          {["blocked", "waiting for peer", "waiting for user"].includes(p.status) && (
+          {p.status === "unknown" && p.dispatch && <button onClick={() => flow("reconcile", { approval: p.approval })}>Verify interrupted edit</button>}
+          {["blocked", "waiting for peer", "waiting for user", "waiting for job"].includes(p.status) && (
             <button
               onClick={() => flow(p.status === "waiting for peer" ? "continue" : "approve", { approval: p.approval })}
             >
@@ -508,7 +534,7 @@ export function RecoveryReview({ v, send }: Props) {
       {v.disk && (
         <>
           <p>
-            {Math.floor(v.disk.bytes / 1048576)} MiB of revisions · {Math.floor(v.disk.free / 1048576)} MiB free ·{" "}
+            {Math.ceil(v.disk.revisionBytes / 1048576)} MiB of revisions · {Math.ceil(v.disk.outputBytes / 1048576)} MiB of outputs · {Math.ceil(v.disk.stateBytes / 1048576)} MiB of host data including captures · {Math.floor(v.disk.free / 1048576)} MiB free ·{" "}
             {v.disk.incomplete.length} incomplete outputs protected
           </p>
           {v.disk.warning && (
