@@ -426,6 +426,33 @@ export function sampleRestart(reference: Buffer, attempt: Buffer) {
   };
 }
 
+// A reset can also occur after a bit-identical prefix. The observed second
+// signature has silence on both channels, one duplicated frame, then an
+// exact one-frame lag to the end. This is diagnostic only. Never repair PCM.
+export function delayedRestart(reference: Buffer, attempt: Buffer) {
+  if (reference.length !== attempt.length || reference.length % 4 || reference.length < 64) return null;
+  const frames = reference.length / 4;
+  let start = 0;
+  while (start < frames && reference.readUInt32LE(start * 4) === attempt.readUInt32LE(start * 4)) start++;
+  if (!start || start + 6 >= frames) return null;
+  let end = start;
+  while (end < frames && attempt.readUInt32LE(end * 4) === 0) {
+    if (reference.readUInt32LE(end * 4) === 0) return null;
+    end++;
+  }
+  if (end - start < 4 || end + 2 >= frames || reference.readUInt32LE(end * 4) !== attempt.readUInt32LE(end * 4))
+    return null;
+  if (!attempt.subarray((end + 1) * 4).equals(reference.subarray(end * 4, -4))) return null;
+  if (attempt.subarray((end + 1) * 4).equals(reference.subarray((end + 1) * 4))) return null;
+  return {
+    initialOffsetFrames: 0,
+    firstSilentFrame: start,
+    silentFrames: end - start,
+    repeatedFrame: end,
+    finalOffsetFrames: 1,
+  };
+}
+
 export async function compareAttempts(a: RenderFiles, b: RenderFiles) {
   const files = [a.mix, ...a.stems],
     next = [b.mix, ...b.stems];
@@ -453,7 +480,12 @@ export async function compareAttempts(a: RenderFiles, b: RenderFiles) {
       // Report a shift only when every channel of the entire overlap is bit-exact.
       // Never shift the actual export, discard samples or waive reconstruction checks.
       const shift = exactFrameShift(before.pcm, after.pcm);
-      const restart = shift ? null : (sampleRestart(before.pcm, after.pcm) ?? sampleRestart(after.pcm, before.pcm));
+      const restart = shift
+        ? null
+        : (sampleRestart(before.pcm, after.pcm) ??
+          sampleRestart(after.pcm, before.pcm) ??
+          delayedRestart(before.pcm, after.pcm) ??
+          delayedRestart(after.pcm, before.pcm));
       differences.push({
         label,
         peak,

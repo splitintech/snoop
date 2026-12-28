@@ -312,3 +312,35 @@ test("Local and Gemini planners are passive at boot and issue one scoped request
     await model.close();
   }
 });
+
+test("candidate remeasures private audio and rejects a falsely reported pass", async (t) => {
+  const { verifyComparison } = await import("../scripts/unified-studio/candidate.mjs");
+  const root = await mkdtemp(join(tmpdir(), "snoop-comparison-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "objects"));
+  const buf = Buffer.alloc(4 * 48000, 5);
+  const bytes = wave(buf),
+    id = hash(bytes);
+  await writeFile(join(root, "objects", id), bytes);
+  const record = {
+    id: crypto.randomUUID(),
+    mix: id,
+    stems: [id],
+    rate: 48000,
+    frames: 48000,
+    peakDifference: 0,
+    residualDb: -150,
+    aligned: true,
+    retries: 0,
+    gaps: 0,
+    clipped: 0,
+    silent: 0,
+  };
+  await verifyComparison(root, record);
+  await assert.rejects(verifyComparison(root, { ...record, residualDb: -90 }), /residual/);
+  buf.fill(0, 512 * 4, 525 * 4);
+  const damaged = wave(buf),
+    bad = hash(damaged);
+  await writeFile(join(root, "objects", bad), damaged);
+  await assert.rejects(verifyComparison(root, { ...record, stems: [bad] }), /Reconstruction/);
+});

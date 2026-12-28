@@ -869,8 +869,10 @@ async function renderDoc(doc, { loop = true, prepared = false } = {}) {
     }
   }
   // Plain Snoop imports can race the sample-track reset at tick zero in
-  // LMMS 1.3 alpha. Give the native engine one empty bar before ANY track
-  // starts. The mix and every solo use the same schedule, even for muted WAVs.
+  // LMMS 1.3 alpha. A gap was observed 149504 frames into a render
+  // (past one empty bar). Budget at least eight seconds in whole bars
+  // before playback, bounded for unusual meters. Keep validating every
+  // stem against the mix. Use the same schedule even for muted WAVs.
   // Do not retime arbitrary projects with automation, effects or looping tails.
   let leadFrames = 0;
   const grid = songInfo(copy);
@@ -882,16 +884,18 @@ async function renderDoc(doc, { loop = true, prepared = false } = {}) {
       lanes.every(t => ['0', '2'].includes(t.getAttribute('type'))) &&
       !copy.getElementsByTagName('effect').length && !copy.getElementsByTagName('automationpattern').length) {
     // LMMS starts a tick on the first whole frame at or after its boundary.
-    leadFrames = Math.ceil(Math.fround(60000 / grid.bpm) * grid.ticksPerBar);
+    const bar = Math.fround(60000 / grid.bpm) * grid.ticksPerBar;
+    const leadBars = Math.max(1, Math.min(32, Math.ceil(8 * 48000 / bar)));
+    leadFrames = Math.ceil(bar * leadBars);
     copy = parse(xml.serializeToString(copy));
     for (const t of tracks(copy)) {
       if (isAnchor(t)) continue;
       for (const tag of ['pattern', 'sampletco']) for (const c of children(t, tag))
-        c.setAttribute('pos', String(Number(c.getAttribute('pos')) + grid.ticksPerBar));
+        c.setAttribute('pos', String(Number(c.getAttribute('pos')) + leadBars * grid.ticksPerBar));
     }
     // Keep a buffer beyond the intended end so a partial native period
     // never discards the tail. renderMix and render_stems fit the original grid.
-    setAnchor(copy, Math.ceil(grid.lengthBars) + 2);
+    setAnchor(copy, Math.ceil(grid.lengthBars) + leadBars + 1);
   }
   const seconds = renderLimit ?? Math.min(3600, Math.max(180, Math.round(songInfo(doc).lengthSeconds * 10 + 120)));
   const temp = await mkdtemp(path.join(root, '.render-'));
