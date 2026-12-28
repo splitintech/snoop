@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snoop — A studio that listens</title>
+<meta name="description" content="Explore Snoop, the AI music workspace for Mac that connects your GarageBand and LMMS projects.">
+<link rel="icon" href="../assets/mark.svg">
+<link rel="stylesheet" href="../base.css">
+<link rel="stylesheet" href="style.css">
+<script src="../common.js" defer></script>
+<script src="page.js" defer></script>
+</head>
+<body class="wave" id="top">
+<a class="skip" href="#main">Skip to content</a>
+<div class="atmosphere">
+
+<header class="shell">
+  <a href="#top" class="logo"><svg class="i mark" viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19v7m8-15v20m8-27v34m8-27v20m8-15v7" transform="rotate(17 21 21)" stroke-width="4.6"/></svg>Snoop</a>
+  <nav id="links" aria-label="Main"><a href="#prompts">Try a prompt</a><a href="#workflow">How it works</a><a href="https://github.com/splitintech/snoop/blob/main/apps/studio/public/Snoop-Manual.pdf">Manual <svg class="i up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></nav>
+  <div class="head-actions">
+    <button class="get small" data-get>Get Snoop<svg class="i up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
+    <button class="menu" aria-label="Navigation" aria-controls="links" aria-expanded="false"><svg class="i grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 17h18"/></svg><svg class="i close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  </div>
+</header>
+<main id="main">
+  <section class="sky">
+    <div class="field" aria-hidden="true"><canvas></canvas><canvas class="halo"></canvas></div>
+    <div class="hero-copy shell">
+      <div class="kicker"><svg width="23" height="23" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M13 2q1 14 13 15-12 1-13 14Q12 18 0 17 12 16 13 2M25 0q1 7 7 8-6 0-7 7-1-7-7-7 6-1 7-8"/></svg> AI music workspace for Mac</div>
+      <h1>A studio that <em>listens.</em></h1>
+      <p>Describe the change you hear in your head. Snoop helps you shape it across GarageBand and LMMS, one take at a time.</p>
+      <div class="actions">
+        <button class="get" data-get><svg class="i apple" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="none" fill="currentColor" d="M16.7 1c.1 1.43-.57 2.9-1.38 3.81-.91 1.02-2.45 1.76-3.61 1.68-.16-1.36.52-2.83 1.34-3.73C14 1.7 15.52 1.04 16.7 1Zm3.92 7.85a4.89 4.89 0 0 0-2.36 4.13c.04 3.32 2.87 4.38 2.91 4.4-.04.09-.45 1.56-1.48 3.07-1 1.4-2.01 2.83-3.63 2.86-1.58.03-2.09-.93-3.91-.93-1.84 0-2.4.91-3.92.96-1.55.06-2.74-1.54-3.74-2.95C2.46 17.5.85 12.2 2.94 8.71c1.04-1.77 2.91-2.95 4.95-2.99 1.54-.03 3.01 1.06 3.93 1.06.94 0 2.67-1.3 4.49-1.12a5.65 5.65 0 0 1 4.31 3.19Z"/></svg> Get Snoop for Mac</button>
+        <a class="tour" href="#prompts">Try a prompt <svg class="i down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M5 13l7 7 7-7"/></svg></a>
+      </div>
+    </div>
+    <div class="modes shell">
+      <div class="picker" role="group" aria-label="Wave pattern">
+        <button aria-pressed="true" data-pattern="0"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round" d="M1 8q5-5 11 0t11 0M1 13q5-5 11 0t11 0M1 18q5-5 11 0t11 0"/></svg>Drift</button>
+        <button aria-pressed="false" data-pattern="1"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round" d="M1 12h5l3-9 5 18 3-9h6"/></svg>Pulse</button>
+        <button aria-pressed="false" data-pattern="2"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round" d="M2 13l6-8 8 14 6-8M2 19l6-8 5 8M11 5l5 8 6-8"/></svg>Fold</button>
+      </div>
+      <button class="motion" data-motion aria-label="Pause motion"><svg class="i pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke-width="3" d="M8 5v14m8-14v14"/></svg><svg class="i play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" d="m6 4 13 8-13 8z"/></svg></button>
+    </div>
+  </section>
+  <section id="prompts" class="shell">
+    <div class="kicker"><svg class="i mark" viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19v7m8-15v20m8-27v34m8-27v20m8-15v7" transform="rotate(17 21 21)" stroke-width="4.6"/></svg> Prompt explorer</div>
+    <h2>What do you want to <em>try?</em></h2>
+    <p>Pick an example to preview the steps in Studio.</p>
+    <div class="choices" role="group" aria-label="Example request">
+      <button aria-pressed="true" data-example="0">Find a sound</button>
+      <button aria-pressed="false" data-example="1">Edit a take</button>
+      <button aria-pressed="false" data-example="2">Move a track</button>
+    </div>
+    <div class="example" aria-live="polite">
+      <blockquote></blockquote>
+      <h3><svg class="i mark" viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19v7m8-15v20m8-27v34m8-27v20m8-15v7" transform="rotate(17 21 21)" stroke-width="4.6"/></svg> In Snoop Studio</h3>
+      <p></p>
+      <a href="https://github.com/splitintech/snoop#choose-an-instrument">View the guide <svg class="i up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    </div>
+  </section>
+  <section id="workflow" class="shell">
+    <div>
+      <div class="kicker">Your workflow</div>
+      <h2>Stay in the <em>loop.</em></h2>
+      <p>Connect a chat model to use your own words, or start with built-in commands. Review the target, approve the change and compare revisions in Songs.</p>
+      <button class="get" data-get>Get Snoop <svg class="i up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
+    </div>
+    <a class="product" href="../assets/Studio.webp" aria-label="Open the Studio screenshot"><img src="../assets/Studio.webp" width="1800" height="1180" alt="Snoop Studio session with instrument and model controls"></a>
+  </section>
+</main>
+
+<footer class="shell"><a class="logo" href="#top"><svg class="i mark" viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19v7m8-15v20m8-27v34m8-27v20m8-15v7" transform="rotate(17 21 21)" stroke-width="4.6"/></svg>Snoop</a><a href="https://github.com/splitintech/snoop/blob/main/apps/studio/public/Snoop-Manual.pdf">Manual <svg class="i up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a><a href="https://github.com/splitintech/snoop">GitHub <svg class="i up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a><a href="../index.html">All designs</a></footer>
+</div>
+<dialog id="start" aria-labelledby="build">
+  <button aria-label="Close" autofocus><svg class="i close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  <svg class="i mark" viewBox="0 0 42 42" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19v7m8-15v20m8-27v34m8-27v20m8-15v7" transform="rotate(17 21 21)" stroke-width="4.6"/></svg>
+  <h2 id="build">Get Snoop for Mac</h2>
+  <strong>Apple silicon · macOS 27 or later</strong>
+  <p>This preview comes as source code. Download the ZIP and follow the build guide to install Studio on your Mac. Public Mac and Windows installers are still pending.</p>
+  <a class="get" href="https://github.com/splitintech/snoop/archive/refs/heads/main.zip">Download source ZIP <svg class="i down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M5 13l7 7 7-7"/></svg></a>
+  <a class="guide" href="https://github.com/splitintech/snoop#install-on-macos">Open the Mac build guide <svg class="i up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+</dialog>
+</body></html>
