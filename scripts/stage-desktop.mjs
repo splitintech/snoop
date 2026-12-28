@@ -17,7 +17,7 @@ import { dirname, join, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
-import { verifyOfflineBundle } from "./phase9/image.mjs";
+import { setBundledBinModes, verifyOfflineBundle } from "./phase9/image.mjs";
 import { fingerprint } from "./phase9/source.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -81,6 +81,7 @@ async function install(name) {
       if (["@snoop/garageband-mcp", "@snoop/akai-mcp"].includes(name)) await copy("snoop/toolsets.json");
       if (name === "@snoop/akai-mcp") await copy("templates");
     }
+    await setBundledBinModes(dest, pkg.bin);
   }
   for (const dep of Object.keys(pkg.dependencies ?? {})) {
     if (lock[relative + "/node_modules/" + dep]) throw new Error("Review nested dependency before bundling " + dep);

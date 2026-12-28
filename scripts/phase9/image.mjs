@@ -1,5 +1,5 @@
-import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { chmod, lstat, readdir } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
 import { execFileSync } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -14,6 +14,22 @@ export async function detach(mount) {
       if (attempt >= 3 || (e.status !== 16 && !String(e.stderr).includes("Resource busy"))) throw e;
       await wait(1500 * (attempt + 1));
     }
+  }
+}
+
+// npm can set bin permissions before or after TypeScript emits a workspace's CLI.
+// The staged runtime includes only the launchers selected by its package allowlist.
+export async function setBundledBinModes(directory, bins = {}) {
+  const root = resolve(directory);
+  for (const bin of new Set(Object.values(bins))) {
+    const file = resolve(root, bin);
+    if (!file.startsWith(root + sep)) throw Error("CLI outside the staged package");
+    const stat = await lstat(file).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (!stat) continue;
+    if (!stat.isFile()) throw Error("Expected a regular bundled CLI");
+    await chmod(file, 0o755);
   }
 }
 

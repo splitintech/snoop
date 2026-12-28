@@ -66,6 +66,9 @@ async function probe() {
   assert.match(manifest.node, /^v24\./);
   for (const path of [
     "node",
+    "node_modules/@snoop/akai-mcp/dist/snoop/server.js",
+    "node_modules/@snoop/garageband-mcp/dist/snoop/server.js",
+    "node_modules/@snoop/lmms-mcp/server.mjs",
     "node_modules/@snoop/ax/bin/snoop-ax",
     "node_modules/@snoop/ax/bin/studio-clock",
     "node_modules/@snoop/ax/bin/studio-midi",
