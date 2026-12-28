@@ -60,7 +60,7 @@ export async function available(root: string, id: string) {
   return { dir, files, inventory: digest(files) };
 }
 export function sourceIdentity(s: Song, l: Links) {
-  return digest(JSON.parse(JSON.stringify([s, l.peers, l.links, l.sounds ?? []])));
+  return digest(JSON.parse(JSON.stringify([s, l.peers, l.links, l.sounds ?? [], l.base])));
 }
 export function verifyReturns(s: Song, l: Links) {
   const r = l.returns;

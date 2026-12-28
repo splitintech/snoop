@@ -74,7 +74,8 @@ type Plan = {
 };
 type Rule = z.infer<typeof rule> & { scope: string; id: string; expires: number; last?: number };
 const json = (v: unknown) => digest(JSON.parse(JSON.stringify(v)));
-const scope = (c: Context) =>
+type Session = Pick<Context, "l"|"b"|"apps">;
+const scope = (c: Session) =>
   json([c.l.id, c.b.song.id, c.l.links, c.l.peers, c.apps.map((x) => [x.peer, x.version, x.fields])]);
 const fingerprint = (c: Context) =>
   json([scope(c), c.b.manifest, c.apps.map((p) => [p.document?.identity, p.values, p.playing, p.recording])]);
@@ -121,8 +122,9 @@ export class Workflows {
     private models?: StudioModels,
   ) {}
   async init() {
-    const data = await this.journal.read<{ active?: Plan; history: Plan[] }>("workflows");
+    const data = await this.journal.read<{ active?: Plan; history: Plan[]; rule?: Rule }>("workflows");
     this.history = data?.history ?? [];
+    if(data?.rule && data.rule.expires > Date.now() && data.rule.uses > 0) this.rule=data.rule;
     this.active = data?.active;
     if (this.active && !["cancelled", "complete"].includes(this.active.status)) {
       const uncertain = ["running", "verifying"].includes(this.active.status);
@@ -134,13 +136,13 @@ export class Workflows {
     }
   }
   private async persist() {
-    await this.journal.save("workflows", JSON.parse(JSON.stringify({ active: this.active, history: this.history })));
+    await this.journal.save("workflows", JSON.parse(JSON.stringify({ active: this.active, history: this.history, rule:this.rule })));
   }
-  async view() {
+  async view(c?:Session) {
     const m = await this.models?.planner();
     return {
       profile: m ? { ...m, key: json(m) } : null,
-      rule: this.rule,
+      rule: c && this.rule?.scope === scope(c) && this.rule.expires > Date.now() ? this.rule : undefined,
       active: this.active,
       history: this.history.slice(-10),
       timeout: 45000,
@@ -149,7 +151,6 @@ export class Workflows {
   stop() {
     this.cancelled = true;
     this.abort?.abort();
-    this.rule = undefined;
   }
   async abandon() {
     this.stop();
@@ -165,6 +166,7 @@ export class Workflows {
       apps = Object.keys(c.l.peers);
     if (q.mode === "revoke") {
       this.rule = undefined;
+      await this.persist();
       return;
     }
     if (q.mode === "rule") {
@@ -175,6 +177,7 @@ export class Workflows {
       )
         throw Error("Choose a linked MIDI part and velocity range.");
       this.rule = { ...q.rule, scope: scope(c), expires: Date.now() + 60000 * q.rule.minutes, id: randomUUID() };
+      await this.persist();
       return;
     }
     if (q.mode === "draft") {
@@ -231,6 +234,7 @@ export class Workflows {
       r.uses--;
       r.last = Date.now();
       this.active.rule = r.id;
+      await this.persist(); // Reserve a use durably before any possible dispatch.
     } else {
       if (!p || p.approval !== q.approval || !["waiting for user", "blocked", "waiting for peer"].includes(p.status))
         throw Error("Review the current plan again.");

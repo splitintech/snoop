@@ -264,7 +264,7 @@ function Plans({ v, send }: Props) {
         </details>
       ))}
       <details>
-        <summary>Session velocity rule</summary>
+        <summary>Saved velocity rule</summary>
         <p>
           Only a single velocity edit on the selected part can run automatically. Monitoring, external sends and
           mastering need separate decisions. Stop or end the session to revoke.

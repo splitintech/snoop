@@ -1,5 +1,5 @@
 import tonejs from "@tonejs/midi";
-import { writeMidi, type MidiEvent } from "midi-file";
+import { parseMidi, writeMidi, type MidiEvent } from "midi-file";
 import { parseSong, SONG_SCHEMA, type Key, type Expression, type MidiPart, type Note, type Song } from "@snoop/song";
 
 const { Midi } = tonejs;
@@ -108,7 +108,29 @@ export interface ImportOptions {
  * tempo gets 120 BPM and without a meter gets 4/4, as the MIDI standard assumes.
  */
 export function midiToSong(bytes: Uint8Array, options: ImportOptions): Song {
+  // Tone derives the channel from note-on events, and groups controllers
+  // by number. Recover original channel and same-tick wire order even on
+  // expression-only tracks. Use the same channel/program partitions.
+  const raw=parseMidi(bytes);
+  const lanes=raw.tracks.flatMap(track=>{
+    const groups=new Map<string,{channel:number; expression:Expression[]}>();
+    const programs=new Uint8Array(16);
+    let tick=0;
+    for(const e of track){
+      tick+=e.deltaTime;
+      if(!("channel" in e))continue;
+      if(e.type==="programChange") programs[e.channel]=e.programNumber;
+      const key=e.channel+"/"+programs[e.channel];
+      const lane=groups.get(key)??{channel:e.channel,expression:[] as Expression[]};
+      groups.set(key,lane);
+      if(e.type==="controller")lane.expression.push({tick,type:"cc",controller:e.controllerType,value:e.value});
+      if(e.type==="pitchBend")lane.expression.push({tick,type:"bend",value:e.value});
+    }
+    return groups.size?[...groups.values()]:[{channel:0,expression:[] as Expression[]}];
+  });
   const midi = new Midi(bytes);
+  const offset=lanes.length-midi.tracks.length;
+  if(offset<0 || offset>1)throw Error("Cannot verify MIDI track layout");
   const header = midi.header;
   const ppq = header.ppq;
 
@@ -132,7 +154,8 @@ export function midiToSong(bytes: Uint8Array, options: ImportOptions): Song {
   const parts: MidiPart[] = [];
   let end = 0;
   midi.tracks.forEach((track, i) => {
-    if (track.notes.length === 0) return;
+    const {channel,expression}=lanes[i+offset]!;
+    if (!track.notes.length && !expression.length) return;
     const notes: Note[] = track.notes.map((n) => ({
       tick: n.ticks,
       duration: Math.max(1, n.durationTicks),
@@ -140,21 +163,13 @@ export function midiToSong(bytes: Uint8Array, options: ImportOptions): Song {
       velocity: Math.min(127, Math.max(1, Math.round(n.velocity * 127))),
     }));
     for (const n of notes) end = Math.max(end, n.tick + n.duration);
-    const expression: Expression[] = [];
-    for (let controller = 0; controller < 128; controller++) {
-      for (const event of track.controlChanges[controller] ?? [])
-        expression.push({ type: "cc", tick: event.ticks, controller, value: Math.round(event.value * 127) });
-    }
-    for (const event of track.pitchBends)
-      expression.push({ type: "bend", tick: event.ticks, value: Math.round(event.value * 8192) });
-    expression.sort((a, b) => a.tick - b.tick);
     end = Math.max(end, expression.at(-1)?.tick ?? 0);
-    const drums = track.channel === 9;
+    const drums = channel === 9;
     parts.push({
       id: slugify(track.name, `track-${i + 1}`, taken),
       name: track.name || `Track ${i + 1}`,
       kind: "midi",
-      channel: track.channel,
+      channel,
       ...(expression.length ? { expression } : {}),
       instrument: drums ? { drums: true, gmProgram: track.instrument.number } : { gmProgram: track.instrument.number },
       notes,

@@ -602,3 +602,40 @@ test("Mastering cannot get a standing policy",async t=>{
  const {host}=await rig(t)
  await assert.rejects(host.dispatcher.grant({tool:"snoop_master",resources:["song"],expiresAt:Date.now()+60000,maxActions:1}),/resource-scoped/)
 })
+
+const {wave,readRevision,tickToSeconds}=await import('@snoop/song');
+const {available,verifyReturns}=await import('../packages/host/dist/studio/returns.js');
+const {readStudio}=await import('../packages/host/dist/studio/repository.js');
+const {unifiedPlan}=await import('../packages/host/dist/master.js');
+const {writeFile}=await import('node:fs/promises');
+test('return after volume edit',async t=>{
+ const {act,start,states,root}=await rig(t)
+ let v=await start(['garageband','lmms','mpc'],'beat')
+ const lib=join(root,'songs'); const b=await readRevision(lib,v.run.id,v.revision);
+ const bytes=wave(Buffer.alloc(4*Math.ceil(48000*tickToSeconds(b.song,b.song.lengthTicks)),3));
+ const list=()=>available(lib,v.run.id);const {dir}=await list();
+ for(const f of ['stem.wav','ref.wav','mix.wav'])await writeFile(join(dir,f),bytes);
+ v=await act('scanReturns',{review:v.review});v=await act('collectReturns',{review:v.review,selection:{rows:[{state:'include',app:'lmms',part:'drums',file:'stem.wav',startFrames:0,latency:0}],references:{lmms:'ref.wav'},mix:'mix.wav',inventory:(await list()).inventory,confirm:true}});
+ const before=await readRevision(lib,v.run.id,v.revision);const a=await readStudio(before);
+ assert.ok(unifiedPlan(before,a).review)
+ states.lmms.values['1/volume']=0.25;v=await act('inspect');v=await act('resolve',{review:v.review,fields:['drums/volume']});
+ const after=await readRevision(lib,v.run.id,v.revision), l=await readStudio(after);
+  assert.equal(l.base['drums/volume'],0.25)
+ assert.throws(()=>unifiedPlan(after,l),'Old audio should require a fresh print')
+})
+test('reuse a saved rule',async t=>{
+ const {act,start,restart}=await rig(t);let v=await start(['garageband','lmms','mpc'],'beat')
+ v=await act("workflow",{review:v.review,flow:{mode:"rule",rule:{name:"quiet drums",min:40,max:70,minutes:2,uses:5,part:"drums"}}});assert.ok(v.workflow.rule);
+ await restart();v=await act('resume');v=await act("attach",{review:v.review, links:v.links});assert.ok(v.workflow.rule,'Unexpired rule should be available for review after an owner reconnects')
+ await act('workflow',{review:v.review,flow:{mode:"revoke"}})
+ await restart();v=await act('resume');v=await act("attach",{review:v.review, links:v.links});assert.equal(v.workflow.rule,undefined)
+})
+for(const testCase of ['held note switch','expression on separate channel']) test(testCase,async()=>{
+ const {newSong,defaults}=await import('../packages/host/dist/studio/model.js');const {materialize}=await import('../packages/host/dist/studio/takes.js');const song=newSong(defaults.parse({layout:'beat',bpm:120}),'example','Fixture');
+ song.parts.push(...newSong(defaults.parse({layout:'keys',bpm:120}),'example','Fixture').parts);
+ const t={head:{song:song.id,id:crypto.randomUUID(),closed:true,elapsed:2e6},events:[{route:{part:'drums'},us:0,bytes:[144,60,82]},{route:{part:'drums'},us:200000,bytes:[177,1,45]},{route:{part:'drums'},us:201000,bytes:[225,2,67]},{route:{part:'drums'},us:500000,marker:'switch route'},{route:{part:'keys'},us:600000,bytes:[144,60,90]},{route:{part:'keys'},us:1000000,bytes:[128,60,0]}]};
+ const m=materialize(song,t); 
+ if(testCase==='held note switch')assert.equal(m.song.parts.find(p=>p.name.startsWith('Take')&&p.notes[0]?.velocity===90).notes[0].duration,384)
+ else assert.ok(m.song.parts.slice(song.parts.length).some(p=>p.channel===1&&p.expression.some(x=>x.controller===1&&x.value===45)&&p.expression.some(x=>x.type==='bend'&&x.value===386)), 'CC-only channel must survive publication')
+})
+

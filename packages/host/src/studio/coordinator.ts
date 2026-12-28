@@ -206,6 +206,12 @@ function revise(song: Song, l: Links, path: string, v: Value) {
     else if (!(field === "volume" || field === "pan") || typeof v !== "number" || v < 0 || v > 1)
       throw Error("Use a reviewed MIDI, audio or project transfer.");
   }
+  if (!equal(l.base[path], v) && /\/(volume|pan)$/.test(path)) {
+    const id = path.split("/")[0]!;
+    if (!l.invalidated.includes(id)) l.invalidated.push(id);
+    const sound = l.sounds?.find(s => s.part === id);
+    if (sound) delete sound.printed;
+  }
   l.base[path] = v;
 }
 function match(p: Inventory, expected: Inventory) {
@@ -386,7 +392,7 @@ export class Studio {
       playback: this.playing.length ? "Native" : this.audio.status,
       recovery: this.recovery.view(),
       disk: this.disk,
-      workflow: await this.workflows.view(),
+      workflow: await this.workflows.view(this.stage === "Ready" && this.links && this.base ? {b:this.base,l:this.links,apps:this.apps} : undefined),
       capture: this.capture.status,
       folder: this.folder,
       returns: this.links?.returns,
@@ -1460,7 +1466,6 @@ export class Studio {
     await this.capture.finish();
     if (this.state.active) {
       delete this.state.active;
-      delete this.state.rule;
       await this.save();
     }
   }
