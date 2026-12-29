@@ -694,6 +694,7 @@ export function UnifiedStudio({
       ...([
         "arm",
         "sound",
+        "discoverSounds",
         "workflow",
         "publishTake",
         "scanReturns",

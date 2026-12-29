@@ -23,7 +23,67 @@ import { translate, type Command } from "./sync.js";
 import { toLive } from "../session-native.js";
 
 export type Plan = { id: string; settings: Settings; title: string };
+import { type Discovery, type Patch } from "./sound.js";
+export async function installedPatches(call: Call, query: string): Promise<Discovery> {
+  const candidates: Patch[] = [],
+    warnings: string[] = [];
+  const seen = new Set<string>(),
+    ambiguous = new Set<string>();
+  for (const kind of ["library", "unit"] as const) {
+    try {
+      const options = { query, limit: 100 };
+      const page = z
+        .object({
+          items: z
+            .array(z.object({ name: z.string(), category: z.string().optional(), manufacturer: z.string().optional() }))
+            .max(100),
+          total: z.int().nonnegative(),
+          truncated: z.boolean().optional(),
+          unavailable: z.array(z.string()).optional(),
+        })
+        .parse(
+          await (kind === "library"
+            ? call("gb_list_sounds", { ...options, inventory: true })
+            : call("gb_list_plugins", { ...options, kind: "aumu" })),
+        );
+      if (page.unavailable?.length) warnings.push("Some sound folders are missing or inaccessible.");
+      if (page.truncated || page.total > page.items.length) warnings.push("Narrow your search to see more matches.");
+      for (const entry of page.items) {
+        const preset = [kind === "library" ? entry.category : entry.manufacturer, entry.name]
+          .filter(Boolean)
+          .join("/")
+          .normalize("NFC")
+          .trim();
+        if (
+          !preset ||
+          preset.length > 200 ||
+          preset.split("/").some((x) => !x || x === "." || x === "..") ||
+          preset.startsWith("Users/")
+        )
+          continue;
+        const id = kind + "/" + preset;
+        if (seen.has(id)) {
+          ambiguous.add(id);
+          continue;
+        }
+        seen.add(id);
+        candidates.push({ app: "garageband", kind, preset });
+      }
+    } catch {
+      warnings.push(
+        kind === "library"
+          ? "Check access to your GarageBand sound library."
+          : "Audio Unit inventory unavailable. Check registration in GarageBand.",
+      );
+    }
+  }
+  if (ambiguous.size) warnings.push("Duplicate names were omitted. Choose the exact source manually.");
+  if (candidates.some((c) => c.kind === "unit"))
+    warnings.push("Registered Audio Units still need activation and manual preset selection.");
+  return { candidates: candidates.filter((c) => !ambiguous.has(c.kind + "/" + c.preset)), warnings };
+}
 export interface Adapter {
+  patches?(query: string): Promise<Discovery>;
   timebase?(ppq: number): void;
   preflight?(p: Peer, plan: Plan): Promise<void>;
   owns?(p: Peer, id: string, target: Target): Promise<boolean>;
@@ -214,6 +274,9 @@ export class Native implements Adapter {
       if (s.file !== inv.document?.locator || selected.length !== 1 || selected[0]?.identifier !== track.id)
         throw Error("Select and verify one MPC track.");
     }
+  }
+  async patches(query: string) {
+    return installedPatches((name, args) => this.call(name, args), query);
   }
   async patch(inv: Inventory, t: Track, load?: string) {
     if (inv.peer !== "garageband") return;

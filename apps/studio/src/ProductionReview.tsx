@@ -33,6 +33,52 @@ function Sounds({ v, send }: Props) {
             </p>
             {p.kind === "midi" && p.edit.length > 0 && (
               <>
+                {p.edit.includes("garageband") && (
+                  <>
+                    <form
+                      className="unifiedLine"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        send("discoverSounds", { part: p.id, query: new FormData(e.currentTarget).get("query") });
+                      }}
+                    >
+                      <label>
+                        Find installed sounds
+                        <input
+                          name="query"
+                          minLength={2}
+                          maxLength={100}
+                          required
+                          placeholder="Search instruments or Audio Units"
+                        />
+                      </label>
+                      <button>Search GarageBand</button>
+                    </form>
+                    {v.catalogue?.part === p.id && (
+                      <div>
+                        {v.catalogue.warnings.map((w, i) => (
+                          <p key={i}>{w}</p>
+                        ))}
+                        {!v.catalogue.candidates.length && (
+                          <p>No unique match. Check downloaded sounds or try another name.</p>
+                        )}
+                        {p.drums && <p>Compare both pad maps below before proposing a kit.</p>}
+                        {v.catalogue.candidates.map((c) => (
+                          <button
+                            key={c.kind + c.preset}
+                            disabled={r?.locked || p.drums}
+                            onClick={() => act("prefer", { candidate: c })}
+                          >
+                            {v.catalogue?.recommended?.preset === c.preset && v.catalogue.recommended.kind === c.kind
+                              ? "Exact match · "
+                              : ""}
+                            {c.preset} · {c.kind === "library" ? "Library" : "Audio Unit"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
                 <form
                   className="unifiedLine"
                   onSubmit={(e) => {

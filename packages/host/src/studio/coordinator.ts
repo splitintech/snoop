@@ -41,7 +41,7 @@ import {
   type Command,
 } from "./sync.js";
 import { endpoints, routeInput, Router, player } from "./routing.js";
-import { soundAction, describe, changeSound, checkSound } from "./sound.js";
+import { rankPatches, soundAction, describe, changeSound, checkSound } from "./sound.js";
 import { Recovery, space } from "./recovery.js";
 import { Workflows, flowInput } from "./workflow.js";
 import type { StudioModels } from "@snoop/models";
@@ -72,6 +72,12 @@ export const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("cleanup"), ids: z.array(z.uuid()).min(1).max(250) }),
   z.strictObject({ action: z.literal("workflow"), ...reviewed, flow: flowInput }),
   z.strictObject({ action: z.literal("abandon") }),
+  z.strictObject({
+    action: z.literal("discoverSounds"),
+    ...reviewed,
+    part: Slug,
+    query: z.string().trim().min(2).max(100),
+  }),
   z.strictObject({ action: z.literal("sound"), ...reviewed, sound: soundAction }),
   z.strictObject({ action: z.literal("stop") }),
   z.strictObject({ action: z.literal("arm"), ...reviewed }),
@@ -259,6 +265,7 @@ export class Studio {
   private capture: Capture;
   private workflows: Workflows;
   private recovery: Recovery;
+  private catalogue?: ReturnType<typeof rankPatches> & { part: string; query: string; review: string };
   private disk?: Awaited<ReturnType<Recovery["inventory"]>>;
   private folder?: Awaited<ReturnType<typeof available>>;
   private pendingArm = false;
@@ -409,6 +416,7 @@ export class Studio {
       migration: this.prior?.version === 1,
       songs: !r ? await this.lib.list() : undefined,
       revision: this.base?.revision,
+      catalogue: this.catalogue?.review === this.receipt ? this.catalogue : undefined,
       instruments: this.links && this.base ? describe(this.base.song, this.links) : [],
       parts: this.base?.song.parts.map(({ id, name, kind }) => ({ id, name, kind })),
       matches:
@@ -1213,11 +1221,36 @@ export class Studio {
         await this.workflows.perform(q.flow, context);
         break;
       }
+      case "discoverSounds": {
+        if (!this.apps.every(stopped) || this.router.active || this.audio.child || this.capture.armed)
+          throw Error("Stop playback and monitoring before searching.");
+        if (!this.adapter.patches || !l.links.some((x) => x.part === q.part && x.tracks.garageband))
+          throw Error("Link a GarageBand instrument to search.");
+        const found = await this.adapter.patches(q.query);
+        await this.refresh(e, true);
+        this.catalogue = {
+          ...rankPatches(
+            found,
+            q.query,
+            l.sounds?.find((s) => s.part === q.part),
+          ),
+          part: q.part,
+          query: q.query,
+          review: q.review,
+        };
+        break;
+      }
       case "sound": {
         if (!this.apps.every(stopped) || this.router.active || this.audio.child || this.capture.armed)
           throw Error("Stop monitoring, playback and capture first.");
-        const updated = await changeSound(b.song, structuredClone(l), this.apps, this.adapter, q.sound, () =>
-          this.ensure(e),
+        const updated = await changeSound(
+          b.song,
+          structuredClone(l),
+          this.apps,
+          this.adapter,
+          q.sound,
+          () => this.ensure(e),
+          this.catalogue?.part === q.sound.part && this.catalogue.review === q.review ? this.catalogue.candidates : [],
         );
         this.base = await this.lib.save(b, updated, "Sound review · " + q.sound.operation);
         this.links = updated;
@@ -1404,6 +1437,7 @@ export class Studio {
     }
   }
   private async clear() {
+    this.catalogue = undefined;
     await this.capture.finish();
     this.pendingArm = false;
     this.folder = undefined;

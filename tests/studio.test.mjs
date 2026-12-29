@@ -887,3 +887,36 @@ test("Duplicate names require assignment and matching notes can suggest a rename
   ]);
   assert.equal(found[0].tracks.lmms.id, "2");
 });
+
+test("Installed patches rank exact matches, hide duplicate paths and need explicit review", async (t) => {
+  const { installedPatches } = await import("../packages/host/dist/studio/native.js");
+  const { start, act, adapter } = await rig(t);
+  const calls = [];
+  adapter.patches = (query) =>
+    installedPatches(async (name, q) => {
+      calls.push([name, q]);
+      return q.inventory
+        ? {
+            items: ["Piano Pad", "Piano", "Piano A", "Piano A"].map((name) => ({
+              name,
+              category: "Keys",
+              path: "/Users/owner/private.patch",
+            })),
+            total: 4,
+          }
+        : { items: [{ manufacturer: "Test", name: "Piano Unit" }], total: 1 };
+    }, query);
+  const s = await start();
+  const v = await act("discoverSounds", { review: s.review, part: "keys", query: "Piano" });
+  assert.equal(v.catalogue.candidates.length, 3);
+  assert.equal(v.catalogue.recommended.preset, "Keys/Piano");
+  assert.equal(v.revision, s.revision);
+  assert.equal(calls.length, 2);
+  assert.ok(!JSON.stringify(v.catalogue).includes("private.patch"));
+  const proposed = await act("sound", {
+    review: v.review,
+    sound: { part: "keys", operation: "prefer", candidate: v.catalogue.candidates[0] },
+  });
+  assert.equal(proposed.catalogue, undefined);
+  assert.equal(proposed.instruments[0].record.verified, false);
+});
