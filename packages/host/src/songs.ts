@@ -165,10 +165,10 @@ export function songTools(
       )
         throw new Error("Plans can only reference committed source audio");
   }
-  async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = []) {
+  async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = [], inherit = base) {
     checkAudio(song, base, files);
-    if (base) {
-      for (const f of base.manifest.files) {
+    if (inherit) {
+      for (const f of inherit.manifest.files) {
         if (
           !/^(?:takes\/(?:raw\.json|original\.mid|quantized\.mid|groove\.mid)|returns\/(?:mix\.wav|report\.json))$/.test(
             f.path,
@@ -176,7 +176,7 @@ export function songTools(
           files.some((x) => x.path === f.path)
         )
           continue;
-        files.push({ path: f.path, data: await checkedBytes(base.dir, f.path, f.sha256) });
+        files.push({ path: f.path, data: await checkedBytes(inherit.dir, f.path, f.sha256) });
       }
     }
     if (base && !files.some((f) => f.path === linkPath || f.path === "session/disconnected.json")) {

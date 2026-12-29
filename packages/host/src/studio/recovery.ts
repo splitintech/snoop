@@ -77,6 +77,8 @@ export class Recovery {
     work: () => Promise<T>,
     check: () => void,
   ) {
+    if(this.log.unresolved.length>=500 && !["finishTake","release","stopTransport","abandon","cancel","revoke","disconnect"].includes(action))
+      throw Error("Review the outstanding operations before starting more changes.");
     const id = randomUUID(),
       input = digest(JSON.parse(JSON.stringify(args))),
       before = current();
@@ -127,6 +129,9 @@ export class Recovery {
     }
     await this.journal.save("keep-" + id, { ...x, reviewed: Date.now() });
     this.log.unresolved = this.log.unresolved.filter((y) => y !== x);
+    // Resolve the tail in the same checkpoint transaction so a restart cannot reopen it.
+    if(this.log.recent.at(-1)?.id===id)
+      this.log.recent=[...this.log.recent.slice(-249),{...x,point:"complete",seq:++this.log.seq,epoch:this.epoch,at:Date.now()}];
     await this.persist();
   }
   view() {
@@ -154,6 +159,7 @@ export class Recovery {
     for (const name of otherOutputs) outputBytes += await allocatedBytes(join(root, name));
     const storage = await this.storage();
     const capacity = await space(root);
+    const diagnostics=Buffer.byteLength(JSON.stringify(this.log));
     const revisionBytes = bytes;
     bytes += outputBytes + storage.stateBytes;
     return {
@@ -161,8 +167,8 @@ export class Recovery {
       incomplete,
       bytes,
       ...capacity,
-      revisionBytes, outputBytes, ...storage,
-      warning: bytes >= 20 * 1024 ** 3 || capacity.low || storage.stateLow,
+      revisionBytes, outputBytes, diagnostics, ...storage,
+      warning: diagnostics>=8*1024**2 || bytes >= 20 * 1024 ** 3 || capacity.low || storage.stateLow,
       cleanup: this.log.recent
         .filter((x) => x.point === "complete" && x.song === id)
         .slice(0, -1)

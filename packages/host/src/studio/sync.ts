@@ -69,7 +69,15 @@ export function mergeNotes(base: Note[], local: Note[], incoming: Note[][]): Not
     }
     if (n) result.push(n);
   }
-  return result.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch);
+  // An edited note may also overlap an unchanged held note. Preserve both
+  // proposals for review instead of inferring which voice should release.
+  const sorted=result.sort((a,b)=>a.tick-b.tick||a.pitch-b.pitch);
+  const ends=new Map<number,number>();
+  for(const n of sorted){
+    if((ends.get(n.pitch)??0)>n.tick)return null;
+    ends.set(n.pitch,n.tick+n.duration);
+  }
+  return sorted;
 }
 export function changes(base: Values, current: Values, observations: Inventory[]): Change[] {
   const result: Change[] = [];

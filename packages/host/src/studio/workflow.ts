@@ -93,9 +93,9 @@ type Rule = z.infer<typeof rule> & { scope: string; id: string; expires: number;
 const json = (v: unknown) => digest(JSON.parse(JSON.stringify(v)));
 type Session = Pick<Context, "l" | "b" | "apps">;
 const scope = (c: Session) =>
-  json([c.l.id, c.b.song.id, c.l.links, c.l.peers, c.apps.map((x) => [x.peer, x.version, x.fields])]);
+  json([c.l.id, c.b.song.id, c.l.links, c.l.peers, c.apps.map((x) => [x.peer, x.version, x.edition,x.activation, x.fields])]);
 const fingerprint = (c: Context) =>
-  json([scope(c), c.b.manifest, c.apps.map((p) => [p.document?.identity, p.values, p.playing, p.recording])]);
+  json([scope(c), c.b.manifest, c.apps.map((p) => [p.document?.identity, p.values, p.playing, p.recording,p.cycle,p.solo,p.input])]);
 function apply(song: Song, s: Step) {
   const out = structuredClone(song);
   if ("part" in s) {
@@ -332,7 +332,7 @@ export class Workflows {
           const actual = await bounded(c.inspect(expected), Math.min(12000, deadline - Date.now()));
           c.ensure();
           if (actual.status !== "ready" || actual.document?.identity !== expected.document.identity ||
-              actual.token !== expected.token || json(actual.values) !== json(expected.values))
+              actual.token !== expected.token || json([actual.values,actual.fields,actual.edition,actual.version,actual.activation,actual.playing,actual.recording,actual.cycle,actual.solo,actual.input]) !== json([expected.values,expected.fields,expected.edition,expected.version,expected.activation,expected.playing,expected.recording,expected.cycle,expected.solo,expected.input]))
             throw Error("Native readback changed. Review the project.");
           readback = json([actual.peer, actual.document.identity, actual.values]);
         }

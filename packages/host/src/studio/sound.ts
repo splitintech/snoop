@@ -69,9 +69,11 @@ export async function changeSound(
   if (!proposal) throw Error("Review a specific patch first.");
   if (old?.locked && digest(old.choice) !== digest(proposal)) throw Error("Unlock the current instrument first.");
   // Restore and explicit alternate selections keep their reviewed identity.
-  const choice = op === "prefer" && proposal.app === "garageband" && !part.drums
+  const suggested = op === "prefer" && proposal.app === "garageband" && !part.drums
     ? choose(candidates.length ? candidates : [proposal], proposal.preset, old, proposal)
     : proposal;
+  // A same-named library preset must not redirect an explicitly reviewed Audio Unit.
+  const choice=digest(suggested)===digest(proposal)?suggested:proposal;
   const route = soundRoute(l, q.part, choice);
   const inv = apps.find((p) => p.peer === choice.app)!,
     track = row.tracks[choice.app]!;

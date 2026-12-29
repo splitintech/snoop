@@ -268,7 +268,20 @@ export class Native implements Adapter {
         incomplete = true;
       }
     }
-    return { candidates: candidates.sort((a, b) => a.preset.localeCompare(b.preset)), incomplete };
+    const distinct=new Map<string,InstrumentPatch|null>();
+    for(const p of candidates){
+      const key=p.kind+"/"+p.preset.normalize("NFC").toLowerCase();
+      if(distinct.has(key))incomplete=true;
+      distinct.set(key,distinct.has(key)?null:p);
+    }
+    const term=query.trim().normalize("NFC").toLowerCase();
+    const rank=(p:InstrumentPatch)=>{
+      const name=p.preset.normalize("NFC").toLowerCase();
+      const exact=name===term||name.split("/").some(x=>x.trim()===term);
+      return (exact?2:0)+(p.kind==="library"?1:0);
+    };
+    return {candidates:[...distinct.values()].filter((p):p is InstrumentPatch=>p!==null)
+      .sort((a,b)=>rank(b)-rank(a)||a.preset.localeCompare(b.preset,"en")),incomplete};
   }
   async patch(inv: Inventory, t: Track, load?: string) {
     if (inv.peer !== "garageband") return;

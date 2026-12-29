@@ -340,6 +340,10 @@ test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed 
   const preview = await masterPlayback(base, output.delivery, output.sha256);
   assert.equal(preview.song.parts.length, 1);
   await assert.rejects(masterPlayback(base, output.delivery, "0".repeat(64)), /identity/);
+  const {chmod}=await import("node:fs/promises");
+  const ancestor=join(root,s.id,"rev-001/takes/original.mid");
+  await chmod(ancestor,0o600);await writeFile(ancestor,"changed");
+  await assert.rejects(takeHistory(base));
 });
 
 test("Local acceptance rejects mixed builds, missing or reused evidence, retries and release promotion", async () => {
@@ -531,4 +535,23 @@ test("candidate remeasures private audio and rejects a falsely reported pass", a
     bad = hash(damaged);
   await writeFile(join(root, "objects", bad), damaged);
   await assert.rejects(verifyComparison(root, { ...record, stems: [bad] }), /Reconstruction/);
+});
+test("Acknowledged interruptions do not reopen when the host starts again", async () => {
+  const db = memory();
+  const a = new Recovery(db, {}, "first");
+  await assert.rejects(
+    a.track(
+      "inspect",
+      {},
+      () => undefined,
+      async () => {
+        throw Error("interrupted");
+      },
+      () => {},
+    ),
+  );
+  await a.keep(a.view().unresolved[0].id);
+  const b = new Recovery(db, {}, "second");
+  await b.init();
+  assert.deepEqual(b.view().unresolved, []);
 });

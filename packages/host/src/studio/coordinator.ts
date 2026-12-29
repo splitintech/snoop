@@ -266,7 +266,7 @@ export class Studio {
   private recovery: Recovery;
   private disk?: Awaited<ReturnType<Recovery["inventory"]>>;
   private folder?: Awaited<ReturnType<typeof available>>;
-  private catalogue?: { production: string; part: string; query: string; candidates: InstrumentPatch[]; incomplete: boolean };
+  private catalogue?: { review:string; production: string; part: string; query: string; candidates: InstrumentPatch[]; incomplete: boolean };
   private pendingArm = false;
   private take?: { id: string; count: number; closed: boolean; revision: number };
   private eventCount = 0;
@@ -338,7 +338,8 @@ export class Studio {
       throw Error("Finish or close the unified session before running independent operations.");
   }
   private ruleKey() {
-    return digest([this.links?.id ?? null, this.links?.peers ?? null, this.links?.links ?? null]);
+    return digest(clean([this.links?.id ?? null, this.links?.peers ?? null, this.links?.links ?? null,
+      this.apps.map(({peer,version,edition,activation,fields})=>({peer,version,edition,activation,fields}))]));
   }
   private signature() {
     return digest(
@@ -347,8 +348,8 @@ export class Studio {
         this.generation,
         this.run?.request,this.run?.settings,this.run?.title,
         this.base?.manifest,
-        this.apps.map(({ document, token, status, values, playing, recording, solo, cycle, fields,version,input }) => ({
-          version,input,
+        this.apps.map(({ document, token, status, values, playing, recording, solo, cycle, fields,version,edition,activation,input }) => ({
+          version,edition,activation,input,
           document,
           token,
           status,
@@ -413,7 +414,7 @@ export class Studio {
       migration: this.prior?.version === 1,
       songs: !r ? await this.lib.list() : undefined,
       revision: this.base?.revision,
-      catalogue: this.links && this.catalogue?.production === this.links.id ? this.catalogue : undefined,
+      catalogue: this.links && this.catalogue?.production === this.links.id && this.catalogue.review===this.receipt ? this.catalogue : undefined,
       instruments: this.links && this.base ? describe(this.base.song, this.links) : [],
       parts: this.base?.song.parts.map(({ id, name, kind }) => ({ id, name, kind })),
       matches: this.stage==="Review links" && this.base ? suggestionsFor(this.base.song,this.apps,this.prior?.version===2?this.prior:undefined) : [],
@@ -835,9 +836,18 @@ export class Studio {
     }
     if (this.audio.child && !apps.every(stopped)) this.audio.stop();
     const active = this.router.active;
+    if(active && apps.some(p=>p.input==="Direct MPK monitor enabled")){
+      this.router.stop();
+      await this.capture.finish("duplicate native input");
+      throw Error("A native MPK input was enabled. Disable direct monitoring and recheck the route.");
+    }
     if (active?.control !== undefined) {
       for (const app of apps)
-        if (!(await this.adapter.controlsFree?.(app))) throw Error("Controller ownership changed. Release the MPK route.");
+        if (!(await this.adapter.controlsFree?.(app))) {
+          this.router.stop();
+          await this.capture.finish("controller ownership changed");
+          throw Error("Controller ownership changed. Recheck the MPK route.");
+        }
     }
     if (active && this.adapter.monitor) {
       const dest = player(active, this.links!);
@@ -1255,17 +1265,19 @@ export class Studio {
         break;
       }
       case "soundSearch": {
+        if (!this.apps.every(stopped) || this.router.active || this.audio.child || this.capture.armed)
+          throw Error("Stop monitoring, playback and capture before a sound search.");
         const assignment = l.links.find((row) => row.part === q.part);
         if (!assignment?.tracks.garageband || !this.adapter.sounds) throw Error("Link a GarageBand instrument first.");
         const found = await this.adapter.sounds(q.query);
-        this.ensure(e);
-        this.catalogue = { ...found, production: l.id, part: q.part, query: q.query };
+        await this.refresh(e,true);
+        this.catalogue = { ...found, review:q.review, production: l.id, part: q.part, query: q.query };
         break;
       }
       case "sound": {
         if (!this.apps.every(stopped) || this.router.active || this.audio.child || this.capture.armed)
           throw Error("Stop monitoring, playback and capture first.");
-        const candidates = this.catalogue?.production === l.id && this.catalogue.part === q.sound.part
+        const candidates = this.catalogue?.production === l.id && this.catalogue.review===q.review && this.catalogue.part === q.sound.part
           ? this.catalogue.candidates : [];
         const updated = await changeSound(b.song, structuredClone(l), this.apps, this.adapter, q.sound,
           () => this.ensure(e), candidates);

@@ -14,12 +14,13 @@ function Sounds({ v, send }: Props) {
       </p>
       {v.instruments.map((p) => {
         const r = p.record;
-        const selected = selections[p.id];
+        const key=JSON.stringify([v.run?.id,v.review,p.id,v.catalogue?.query]);
+        const selected = selections[key];
         const catalogue = v.catalogue?.part === p.id ? v.catalogue : undefined;
         const act = (operation: string, data: Args = {}) =>
           send("sound", { sound: { operation, part: p.id, confirm: true, ...data } });
         return (
-          <section key={p.id}>
+          <section key={key}>
             <strong>{p.name}</strong>
             <p>
               Edit in {p.edit.join(", ") || "Snoop"} · Plays through {p.player ?? "Snoop"}
@@ -47,13 +48,14 @@ function Sounds({ v, send }: Props) {
                       <select value="" onChange={(event) => {
                         if (!event.target.value) return;
                         const patch = catalogue.candidates[Number(event.target.value)];
-                        if (patch) setSelections((current) => ({ ...current, [p.id]: patch }));
+                        if (patch) setSelections((current) => ({ ...current, [key]: patch }));
                       }}>
                         <option value="">Choose a sound</option>
-                        {catalogue.candidates.map((patch, index) => <option key={index} value={index}>{patch.preset}</option>)}
+                        {catalogue.candidates.map((patch, index) => <option key={index} value={index}>{patch.preset} · {patch.kind==='unit'?'Audio Unit':'Library'}</option>)}
                       </select>
                     </label>
-                    <span role="status">{catalogue.candidates.length} matches{catalogue.incomplete && " · Some locations were unreadable or results were limited"}</span>
+                    <span role="status">{catalogue.candidates.length} matches{catalogue.incomplete && " · Some sounds were unavailable, duplicated or outside the results limit"}</span>
+                    {catalogue.candidates.some(x=>x.kind==='unit')&&<p>Check activation and select the Audio Unit preset in GarageBand.</p>}
                   </>}
                 </form>}
                 <form key={JSON.stringify(selected)}
@@ -536,7 +538,7 @@ export function RecoveryReview({ v, send }: Props) {
       {v.disk && (
         <>
           <p>
-            {Math.ceil(v.disk.revisionBytes / 1048576)} MiB of revisions · {Math.ceil(v.disk.outputBytes / 1048576)} MiB of outputs · {Math.ceil(v.disk.stateBytes / 1048576)} MiB of host data including captures · {Math.floor(v.disk.free / 1048576)} MiB free ·{" "}
+            {Math.ceil(v.disk.revisionBytes / 1048576)} MiB of revisions · {Math.ceil(v.disk.outputBytes / 1048576)} MiB of outputs · {Math.ceil(v.disk.stateBytes / 1048576)} MiB of host data including captures and {Math.ceil(v.disk.diagnostics/1024)} KiB of diagnostics · {Math.floor(v.disk.free / 1048576)} MiB free ·{" "}
             {v.disk.incomplete.length} incomplete outputs protected
           </p>
           {v.disk.warning && (
