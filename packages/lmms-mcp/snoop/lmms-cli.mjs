@@ -5,7 +5,10 @@
 // already there (checked by npm run qualify:lmms). So every render and upgrade writes to an explicit output path that must differ from the
 // input and must not exist yet. Nothing in Snoop calls LMMS any other way.
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { mkdir, lstat, open } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { constants, existsSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -42,16 +45,74 @@ export function renderArgs({ project, output, sampleRate = 48000, format = 'wav'
   return ['render', project, '-s', String(sampleRate), '-f', format, ...(loop ? ['-l'] : []), '-o', output];
 }
 
-export async function render({ lmms, project, output, sampleRate, format, loop, cwd, timeoutMs }) {
-  const args = renderArgs({ project, output, sampleRate, format, loop });
+// The stem pool is local to one MCP server. A second desktop, MCP or test
+// process can otherwise start a competing native render during sample playback.
+// A shared render reservation contains no project data.
+// A crash releases the lock. Never steal it using a stale PID or a timer.
+export async function withRenderSlot({ samples, timeoutMs = 180000, temp = tmpdir() }, job) {
+  let deadline;
+  const uid = process.getuid?.();
+  const dir = path.join(temp, 'snoop-lmms-render-' + (uid ?? 'local'));
+  await mkdir(dir, { mode: 0o700 }).catch(e => { if (e.code !== 'EEXIST') throw e; });
+  const info = await lstat(dir);
+  if (!info.isDirectory() || (uid !== undefined && (info.uid !== uid || (info.mode & 0o077))))
+    throw new LmmsCliError('unsafe-directory', 'Use a private temporary directory for Snoop renders.');
+  const file = path.join(dir, process.platform === 'darwin' ? 'render.lock' : 'render.sqlite');
+  const existing = await lstat(file).catch(e => { if (e.code !== 'ENOENT') throw e; });
+  if (existing && (!existing.isFile() || existing.nlink !== 1 || (uid !== undefined && existing.uid !== uid)))
+    throw new LmmsCliError('unsafe-file', 'Unexpected render coordination file.');
+  const mac = process.platform === 'darwin';
+  const db = mac ? null : new (await import('node:sqlite')).DatabaseSync(file, { timeout: 0 });
+  let handle;
   try {
-    await run(lmms, args, { cwd, timeout: timeoutMs, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-  } catch (error) {
-    const wrapped = explain(error, lmms, 'rendering', Math.round((timeoutMs ?? 0) / 1000));
-    wrapped.killed = Boolean(error.killed);
-    throw wrapped;
+    for (;;) {
+      const remaining = deadline === undefined ? timeoutMs : deadline - performance.now();
+      if (remaining <= 0) throw new LmmsCliError('render-busy', 'Another LMMS render is active. Wait for it to finish and retry.');
+      try {
+        if (mac) {
+          // Darwin sys/fcntl.h. Node 24 does not export these two flags.
+          // Lock atomically on open and keep the file descriptor for the whole child lifetime.
+          const O_SHLOCK = 0x10, O_EXLOCK = 0x20;
+          const flags = constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+          handle = await open(file, flags | (samples ? O_EXLOCK : O_SHLOCK), 0o600);
+        } else {
+          // BEGIN alone does not acquire a shared lock.
+          db.exec(samples ? 'BEGIN EXCLUSIVE' : 'BEGIN; SELECT count(*) FROM sqlite_schema');
+        }
+        break;
+      } catch (error) {
+        if (db?.isTransaction) db.exec('ROLLBACK');
+        if (mac ? !['EWOULDBLOCK', 'EAGAIN'].includes(error.code) : error.errcode !== 5) throw error;
+        // Charge only contention to the native invocation's timeout.
+        deadline ??= performance.now() + timeoutMs;
+        await sleep(Math.min(remaining, 60));
+      }
+    }
+    // Only acquisition is retried. An uncertain native effect is never replayed.
+    const budget = Math.floor(deadline === undefined ? timeoutMs : deadline - performance.now());
+    if (budget <= 0) throw new LmmsCliError('render-busy', 'No time left to start the LMMS render.');
+    return await job(budget);
+  } finally {
+    if (handle) await handle.close();
+    db?.close();
   }
-  if (!existsSync(output)) throw new LmmsCliError('no-file', 'LMMS reported success but wrote no audio file.');
+}
+
+export async function render({ lmms, project, output, sampleRate, format, loop, cwd, timeoutMs, samples = false }) {
+  const options = { project, output, sampleRate, format, loop };
+  renderArgs(options);
+  return withRenderSlot({ samples, timeoutMs }, async remaining => {
+    // Another request could have created the destination while this one waited.
+    const args = renderArgs(options);
+    try {
+      await run(lmms, args, { cwd, timeout: remaining, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    } catch (error) {
+      const wrapped = explain(error, lmms, 'rendering', Math.round(remaining / 1000));
+      wrapped.killed = Boolean(error.killed);
+      throw wrapped;
+    }
+    if (!existsSync(output)) throw new LmmsCliError('no-file', 'LMMS reported success but wrote no audio file.');
+  });
 }
 
 // `lmms upgrade <in> <out>` loads the file through LMMS's own reader and upgrade steps and writes it out.

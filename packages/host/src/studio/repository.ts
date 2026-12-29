@@ -10,7 +10,7 @@ import { decodeBinding, link2, path2, type Links } from "./model.js";
 export type Base = Awaited<ReturnType<typeof readRevision>>;
 export type Access = {
   inspect: (id: string, n: number) => Promise<Base>;
-  commit: (song: Song, base: Base | null, note: string, files: RevisionFile[]) => Promise<{ revision: number }>;
+  commit: (song: Song, base: Base | null, note: string, files: RevisionFile[], inherit?: Base) => Promise<{ revision: number }>;
   create: (song: Song) => Promise<unknown>;
 };
 export class Journal {
@@ -162,12 +162,12 @@ export class Library {
     await this.access.create(song);
     return (await this.latest(song.id))!;
   }
-  async save(base: Base, links: Links | null, note: string, song = base.song, extra: RevisionFile[] = []) {
+  async save(base: Base, links: Links | null, note: string, song = base.song, extra: RevisionFile[] = [], inherit = base) {
     const files: RevisionFile[] = [
       links ? bindingFile(links) : { path: "session/disconnected.json", data: JSON.stringify({ from: base.revision }) },
       ...extra,
     ];
-    const v = await this.access.commit(song, base, note, files);
+    const v = await this.access.commit(song, base, note, files, inherit);
     return this.access.inspect(song.id, v.revision);
   }
   async restore(base: Base, n: number) {
@@ -175,6 +175,6 @@ export class Library {
     const audio: RevisionFile[] = [];
     for (const p of old.song.parts)
       if (p.kind === "audio") audio.push({ path: p.file, data: await checkedBytes(old.dir, p.file, p.sha256) });
-    return this.save(base, null, "Restored as an unlinked copy of revision " + n, old.song, audio);
+    return this.save(base, null, "Restored as an unlinked copy of revision " + n, old.song, audio, old);
   }
 }

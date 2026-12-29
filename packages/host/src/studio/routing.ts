@@ -56,7 +56,7 @@ export const routeInput = z.strictObject({
   device: z.int(),
   source: z.int(),
   lock: peer.optional(),
-  channels: z.array(z.int().min(0).max(15)).min(1).max(16),
+  channels: z.array(z.int().min(0).max(15)).min(1).max(16).refine(x=>new Set(x).size===x.length,"Repeated MIDI channel"),
   isolated: z.literal(true),
   control: z.int().optional(),
   nativeOff: z.boolean().default(false),
@@ -229,7 +229,7 @@ export class Router {
       c === this.active &&
       !this.expectedPorts.every(
         (old) =>
-          ports.filter((e) => e.direction === "input" && e.name === old.name).length === 1 &&
+          ports.filter((e) => e.direction === "input" && (e.id===old.id||aliases(e).some(name=>aliases(old).includes(name)))).length === 1 &&
           ports.some((e) => samePort(old, e)),
       )
     ) {

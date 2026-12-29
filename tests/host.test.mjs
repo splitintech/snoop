@@ -669,3 +669,27 @@ test("matching mix and solo cannot mask a gap in an imported sample", async t=>{
   assert.equal(result.check.verified,true);
   await assert.rejects(checkStems(input,[input],[input,input]),/Missing imported/);
 });
+
+test("a shared one-frame gap, a clipped lane and five-unit peaks never qualify as an additive mix", async t => {
+  const { checkStems } = await import("../packages/host/dist/transfers.js");
+  const dir = await folder(t);
+  async function signal(name, value, at = -1, changed = 0) {
+    const pcm = Buffer.alloc(48000 * 4);
+    for (let i = 0; i < pcm.length; i += 2) pcm.writeInt16LE(value, i);
+    if (at >= 0) pcm.writeInt16LE(changed, at * 4);
+    const file = join(dir, name + ".wav");
+    await writeFile(file, wave(pcm));
+    return file;
+  }
+  const solo = await signal("solo", 500);
+  const lost = await signal("lost", 500, 256);
+  const gap = await checkStems(lost, [lost], [solo]);
+  assert.equal(gap.issue, "source-dropout");
+  assert.deepEqual(gap.diagnostic.gaps, [{stem:1, channel:"left", firstFrame:256, lastFrame:256, frames:1}]);
+  const mix = await signal("mix", 2500, 512, 2505);
+  assert.equal((await checkStems(mix, Array(5).fill(solo))).issue, "residual");
+  const clipped = await signal("clipped", 500, 256, 32767);
+  const cancel = await signal("cancel", 0, 256, -32267);
+  assert.equal((await checkStems(solo, [clipped, cancel])).issue, "clipped");
+  assert.equal((await checkStems(clipped, [clipped])).issue, "clipped");
+});

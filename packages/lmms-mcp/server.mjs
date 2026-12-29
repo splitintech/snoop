@@ -908,7 +908,8 @@ async function renderDoc(doc, { loop = true, prepared = false } = {}) {
     const timeout = Math.min(seconds * 1000, remaining);
     try {
       // lmms-cli always passes -o with a fresh path: without it LMMS 1.3 picks its own path and replaces any file there.
-      await lmmsCli.render({ lmms, project, output: rendered, sampleRate: 48000, format: 'wav', loop, cwd: root, timeoutMs: timeout });
+      await lmmsCli.render({ lmms, project, output: rendered, sampleRate: 48000, format: 'wav', loop, cwd: root, timeoutMs: timeout,
+        samples: samples.length > 0 });
     } catch (error) {
       if (error.killed && timeout === remaining) throw new Error('Recipe time budget exceeded');
       throw new Error(error.message);

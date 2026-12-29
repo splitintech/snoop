@@ -176,6 +176,11 @@ export async function takeHistory(base: Base) {
   let current = base;
   while (true) {
     const files = takeFiles(current);
+    if(current.song.id!==base.song.id||current.manifest.revision!==current.revision)throw Error("Invalid take revision identity.");
+    if(files.length){
+      if(!files.some(f=>f.path==="takes/raw.json")||!files.some(f=>f.path==="takes/original.mid"))throw Error("Incomplete take source inventory.");
+      for(const f of files)await checkedBytes(current.dir,f.path,f.sha256);
+    }
     const signature = digest(files);
     // Descending through parents leaves the earliest verified publication of each distinct take.
     if (files.length) publications.set(signature, { revision: current.revision, files });

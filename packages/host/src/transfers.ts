@@ -30,8 +30,7 @@ export async function checkedBytes(root: string, path: string, sha?: string) {
 function missingAudio(input: Buffer, output: Buffer, stem: number) {
   const gaps = [];
   for (const side of [0, 1]) {
-    let start = -1,
-      firstFrame = -1,
+    let firstFrame = -1,
       lastFrame = -1,
       frames = 0;
     for (let i = 1; i + 1 < input.length / 4; i++) {
@@ -42,15 +41,22 @@ function missingAudio(input: Buffer, output: Buffer, stem: number) {
         Math.abs(input.readInt16LE(at)) >= 16 &&
         Math.abs(input.readInt16LE(at - 4)) >= 16 &&
         Math.abs(input.readInt16LE(at + 4)) >= 16;
-      if (!lost) {
-        start = -1;
-        continue;
+      if (!lost) continue;
+      // A same-polarity neighbourhood cannot produce a zero by interpolating
+      // either adjacent frame. Count even a single lost frame, but skip genuine
+      // crossings. Longer zero runs still fail even for alternating waveforms.
+      const sample = input.readInt16LE(at);
+      if (sample * input.readInt16LE(at - 4) < 0 || sample * input.readInt16LE(at + 4) < 0) {
+        let left = i, right = i;
+        while (i - left < 3 && left > 0 && (left * 4 + side * 2 - 4 >= output.length ||
+          output.readInt16LE(left * 4 + side * 2 - 4) === 0)) left--;
+        while (right - i < 3 && right + 1 < input.length / 4 && (right * 4 + side * 2 + 4 >= output.length ||
+          output.readInt16LE(right * 4 + side * 2 + 4) === 0)) right++;
+        if (right - left < 3) continue;
       }
-      if (start < 0) start = i;
-      if (i - start < 3) continue;
-      if (firstFrame < 0) firstFrame = start;
+      if (firstFrame < 0) firstFrame = i;
       lastFrame = i;
-      frames += i - start === 3 ? 4 : 1;
+      frames++;
     }
     if (frames) gaps.push({ stem, channel: side ? "right" : "left", firstFrame, lastFrame, frames });
   }
@@ -59,10 +65,11 @@ function missingAudio(input: Buffer, output: Buffer, stem: number) {
 export async function checkStems(mix: string, stems: string[], sampleInputs: readonly string[] = []) {
   if (sampleInputs.length > stems.length) throw new Error("Missing imported sample stems");
   const gaps = [];
-  const tolerance = Math.max(4, stems.length);
+  const tolerance = 4;
   const first = await decodeAudio(mix);
   const sum = new Int32Array(first.frames * 2);
   const silentStems: number[] = [];
+  let clippedStems = 0;
   for (const [index, file] of stems.entries()) {
     const audio = await decodeAudio(file);
     if (audio.frames !== first.frames)
@@ -84,6 +91,7 @@ export async function checkStems(mix: string, stems: string[], sampleInputs: rea
     for (let i = 0; i < sum.length; i++) {
       const sample = audio.pcm.readInt16LE(i * 2);
       sum[i]! += sample;
+      if (sample === 32767 || sample === -32768) clippedStems++;
       if (sample) audible = true;
     }
     if (!audible) silentStems.push(index + 1);
@@ -131,14 +139,17 @@ export async function checkStems(mix: string, stems: string[], sampleInputs: rea
         ? "silent-stem"
         : gaps.length
           ? "source-dropout"
-          : residualDb !== null && residualDb <= -60 && !localized
-            ? null
-            : "residual";
+          : clipped || clippedStems
+            ? "clipped"
+            : residualDb !== null && residualDb <= -60 && !localized
+              ? null
+              : "residual";
   const diagnostic = {
     silentStems,
     gaps,
     tolerance,
     clipped,
+    clippedStems,
     peak,
     peakFrame: peak ? Math.floor(peakIndex / 2) : null,
     channel: peak ? (peakIndex % 2 ? "right" : "left") : null,
@@ -370,6 +381,7 @@ export async function reconstruct(
     attempts.push({ ...files, check });
     if (
       !hasAudio ||
+      check.diagnostic?.clipped || check.diagnostic?.clippedStems ||
       (check.issue !== "residual" && check.issue !== "source-dropout") ||
       check.residualDb === null ||
       !Number.isFinite(check.residualDb)

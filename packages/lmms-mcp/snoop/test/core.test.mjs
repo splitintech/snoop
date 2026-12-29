@@ -128,3 +128,45 @@ test('undo restores the file an edit started from, and refuses when that file ch
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('native sample renders exclude other processes, release on exit and never replay a failed job', async t => {
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const { withRenderSlot } = await import('../lmms-cli.mjs');
+  const dir = await temp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const gate = (samples, job, timeoutMs = 3000) => withRenderSlot({ samples, timeoutMs, temp: dir }, job);
+  assert.equal(await gate(true, budget => budget, 1), 1);
+  await gate(false, async () => {
+    assert.equal(await gate(false, () => 'parallel'), 'parallel');
+    await assert.rejects(gate(true, assert.fail, 120), { code: 'render-busy' });
+  });
+  const source = `
+    import { withRenderSlot } from ${JSON.stringify(new URL('../lmms-cli.mjs', import.meta.url).href)};
+    await withRenderSlot({samples:true, temp:process.argv[1]}, async () => {
+      process.send('locked');
+      process.on('message', () => process.exit(0));
+      await new Promise(() => {});
+    });`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', source, dir],
+    { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+  const closed = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && !child.signalCode) child.kill();
+    await closed;
+  });
+  const ready = await Promise.race([once(child, 'message', { signal: AbortSignal.timeout(10000) }), closed]);
+  assert.equal(ready[0], 'locked');
+  await assert.rejects(gate(false, assert.fail, 150), { code: 'render-busy' });
+  await assert.rejects(gate(true, assert.fail, 150), { code: 'render-busy' });
+  let started = 0;
+  const waiting = gate(true, () => ++started);
+  child.send('quit');
+  await closed;
+  assert.equal(await waiting, 1);
+  // A busy error raised by the job itself is not lock contention.
+  await assert.rejects(gate(true, () => { started++; throw Object.assign(new Error('native failure'), { errcode: 5 }); }),
+    /native failure/);
+  assert.equal(started, 2);
+  assert.equal(await gate(false, () => 'free'), 'free');
+});

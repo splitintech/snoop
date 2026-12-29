@@ -51,6 +51,11 @@ export function mpcState(nodes: AxNode[]) {
     const match = matching(nodes, label);
     return match.length === 1 ? Number(match[0]!.value) : NaN;
   };
+  const unique=(label:string)=>{
+    const nodesForLabel=matching(nodes,label);
+    const value=nodesForLabel.length===1?nodesForLabel[0]!.value:undefined;
+    return (typeof value==="string" && value.trim())||(typeof value==="number" && Number.isFinite(value))?value:undefined;
+  };
   const bpm = num("Tempo"),
     bar = num("Bar"),
     beat = num("Beat");
@@ -67,9 +72,9 @@ export function mpcState(nodes: AxNode[]) {
     cycle: pressed(nodes, "Loop"),
     solo: pressed(nodes, "Solo"),
     tracks: tracks.map((n) => ({ name: n.title!, id: n.identifier! })),
-    sequence: matching(nodes, "Sequence").length === 1 ? matching(nodes, "Sequence")[0]?.value : undefined,
-    bank: matching(nodes, "Pad Bank").length === 1 ? matching(nodes, "Pad Bank")[0]?.value : undefined,
-    program: matching(nodes, "Program").length === 1 ? matching(nodes, "Program")[0]?.value : undefined,
+    sequence: unique("Sequence"),
+    bank: unique("Pad Bank"),
+    program: unique("Program"),
   };
 }
 export async function readMpc(app: string) {

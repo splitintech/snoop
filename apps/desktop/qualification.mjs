@@ -1,7 +1,7 @@
 // Active only for the explicit --qualify launch. The operator owns this
 // private workspace. It never contains the desktop's owner capability.
 import { capturePiano, pianoChange } from "./readback.mjs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lstat, readFile, writeFile, unlink, rename } from "node:fs/promises";
 import { join, isAbsolute } from "node:path";
 
@@ -20,16 +20,26 @@ export async function session(root) {
     throw Error("Qualification requires a private directory");
   const { mode, id } = JSON.parse(await readFile(join(root, "session.json"), "utf8"));
   if (!modes.includes(mode) || !/^[a-f0-9]{32}$/.test(id)) throw Error("Invalid qualification session");
-  const binding = await readFile(join(root, "binding.json"), "utf8").then(JSON.parse).catch((error) => {
-    if (error.code !== "ENOENT") throw error;
-  });
+  const binding = await readFile(join(root, "binding.json"), "utf8")
+    .then(JSON.parse)
+    .catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
   let launch;
+  const boot = randomUUID(),
+    actions = [];
   if (binding) {
     const runtime = await readFile(new URL("runtime.json", import.meta.url));
     const runtimeSha = createHash("sha256").update(runtime).digest("hex");
-    if (binding.kind !== "unified-desktop" || binding.id !== id || binding.mode !== mode ||
-        !/^[a-f0-9]{64}$/.test(binding.candidate) || binding.runtimeSha !== runtimeSha ||
-        JSON.parse(runtime).sourceSha256 !== binding.source) throw Error("Candidate launch binding changed");
+    if (
+      binding.kind !== "unified-desktop" ||
+      binding.id !== id ||
+      binding.mode !== mode ||
+      !/^[a-f0-9]{64}$/.test(binding.candidate) ||
+      binding.runtimeSha !== runtimeSha ||
+      JSON.parse(runtime).sourceSha256 !== binding.source
+    )
+      throw Error("Candidate launch binding changed");
     launch = { id, mode, candidate: binding.candidate, runtimeSha };
   }
   const scope = join(root, "client.json");
@@ -69,24 +79,30 @@ export async function session(root) {
     playback;
   return {
     observe,
-    hostOptions: launch ? {
-      ephemeral: false,
-      credentialService: "net.splitin.snoop.qualification." + id,
-      async onStudioReady(observation) {
-        if (Object.keys(observation.projects).sort().join(",") !== "garageband,lmms,mpc") return;
-        const path = join(root, "ready-" + observation.production + ".json");
-        const record = { ...launch, ...observation };
-        try {
-          await writeFile(path, JSON.stringify(record), { flag: "wx", mode: 0o600 });
-        } catch (error) {
-          if (error.code !== "EEXIST") throw error;
-          const prior = JSON.parse(await readFile(path, "utf8"));
-          if (prior.id !== id || prior.song !== record.song || prior.candidate !== record.candidate ||
-              ["garageband", "lmms", "mpc"].some((peer) => prior.projects?.[peer] !== record.projects[peer]))
-            throw Error("Production changed since its first verified attachment");
+    hostOptions: launch
+      ? {
+          ephemeral: false,
+          credentialService: "net.splitin.snoop.qualification." + id,
+          async onStudioReady(observation) {
+            if (Object.keys(observation.projects).sort().join(",") !== "garageband,lmms,mpc") return;
+            const path = join(root, "ready-" + observation.production + ".json");
+            const record = { ...launch, ...observation };
+            try {
+              await writeFile(path, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+            } catch (error) {
+              if (error.code !== "EEXIST") throw error;
+              const prior = JSON.parse(await readFile(path, "utf8"));
+              if (
+                prior.id !== id ||
+                prior.song !== record.song ||
+                prior.candidate !== record.candidate ||
+                ["garageband", "lmms", "mpc"].some((peer) => prior.projects?.[peer] !== record.projects[peer])
+              )
+                throw Error("Production changed since its first verified attachment");
+            }
+          },
         }
-      },
-    } : { ephemeral: true },
+      : { ephemeral: true },
     env: {
       ...process.env,
       SNOOP_SONGS_DIR: join(root, "songs"),
@@ -96,6 +112,27 @@ export async function session(root) {
       SNOOP_AKAI_DIR: join(root, "songs/akai"),
     },
     async start(host, api) {
+      if (launch) {
+        const studio = host.dispatcher.studio;
+        if (!studio) throw Error("The unified desktop must expose Studio.");
+        const invoke = studio.command.bind(studio);
+        studio.command = async (input) => {
+          const v = await invoke(input);
+          // Preserve only the outcome. No command arguments, audio, credentials or project paths.
+          if (!["inspect", "devices", "inventory"].includes(input.action)) {
+            actions.push({
+              action: input.action,
+              stage: v.stage,
+              at: Date.now(),
+              armed: !!v.capture?.armed,
+              song: v.run?.id && createHash("sha256").update(v.run.id).digest("hex"),
+              revision: v.revision,
+              selected: v.run?.selected,
+            });
+          }
+          return v;
+        };
+      }
       await emit("started.json", launch ?? { id, mode });
       if (mode === "mcp") await emit("client.json", { port: api.port, token: api.mcpToken });
       const poll = async () => {
@@ -194,6 +231,7 @@ export async function session(root) {
       stopped = true;
       clearInterval(timer);
       await busy;
+      if (launch) await emit("closed-" + boot + ".json", { ...launch, boot, actions });
       if (mode === "mcp") await unlink(scope).catch(() => {});
     },
   };
