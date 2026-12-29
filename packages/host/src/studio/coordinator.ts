@@ -14,6 +14,7 @@ import {
   capabilities,
   newSong,
   proposed,
+  suggestionsFor,
   sameTarget,
   value,
   type Peer,
@@ -90,7 +91,13 @@ export const request = z.discriminatedUnion("action", [
     settings: defaults,
     title: defaults.shape.pattern.removeDefault().optional(),
   }),
-  z.strictObject({ action: z.literal("open"), song: Slug, selected: selection, revision: rev.optional() }),
+  z.strictObject({
+    action: z.literal("open"),
+    song: Slug,
+    selected: selection,
+    revision: rev.optional(),
+    copyFrom: rev.optional(),
+  }),
   z.strictObject({ action: z.literal("resume") }),
   z.strictObject({ action: z.literal("create"), ...reviewed }),
   z.strictObject({
@@ -324,18 +331,25 @@ export class Studio {
       clean([
         this.stage,
         this.generation,
+        this.run?.request,
+        this.run?.settings,
+        this.run?.title,
         this.base?.manifest,
-        this.apps.map(({ document, token, status, values, playing, recording, solo, cycle, fields }) => ({
-          document,
-          token,
-          status,
-          values,
-          playing,
-          recording,
-          solo,
-          cycle,
-          fields,
-        })),
+        this.apps.map(
+          ({ document, token, status, values, playing, recording, solo, cycle, fields, version, input }) => ({
+            version,
+            input,
+            document,
+            token,
+            status,
+            values,
+            playing,
+            recording,
+            solo,
+            cycle,
+            fields,
+          }),
+        ),
         this.delta,
       ]),
     );
@@ -347,6 +361,21 @@ export class Studio {
       token: undefined,
       document: p.document && { ...p.document, locator: undefined },
       fields: capabilities(p),
+      edition:
+        p.peer === "mpc"
+          ? p.status === "ready"
+            ? "MPC 3 Beats"
+            : "Check MPC 3 Beats edition"
+          : p.peer === "lmms"
+            ? "LMMS"
+            : "GarageBand",
+      access:
+        p.status === "denied"
+          ? "Access denied"
+          : p.status === "ready"
+            ? "Project readable"
+            : "Project access unverified",
+      monitor: p.input ?? "Verify direct MIDI monitoring",
       linked: !!this.links?.peers[p.peer],
     }));
     return clean({
@@ -382,6 +411,10 @@ export class Studio {
       revision: this.base?.revision,
       instruments: this.links && this.base ? describe(this.base.song, this.links) : [],
       parts: this.base?.song.parts.map(({ id, name, kind }) => ({ id, name, kind })),
+      matches:
+        this.stage === "Review links" && this.base
+          ? suggestionsFor(this.base.song, this.apps, this.prior?.version === 2 ? this.prior : undefined)
+          : [],
       links: this.links?.links ?? this.suggestions,
       values: this.links && this.base ? canonical(this.base.song, this.links) : undefined,
       changes: this.delta,
@@ -460,15 +493,26 @@ export class Studio {
       if (!b) throw Error("Song or volume missing. Select a saved song.");
       if (q.action === "open" && q.revision && q.revision !== b.revision)
         throw Error("Song changed. Review the current revision.");
-      this.base = b;
-      this.prior = await readStudio(b);
+      if (q.action === "open" && q.copyFrom !== undefined) {
+        if (!q.revision || q.copyFrom >= b.revision)
+          throw Error("Confirm the latest and historical revisions before copying.");
+        this.base = await this.lib.restore(b, q.copyFrom);
+      } else this.base = b;
+      this.prior = await readStudio(this.base);
       id = b.song.id;
-      title = b.song.title;
+      title = this.base.song.title;
       settings.selected = q.action === "open" ? q.selected : selection.parse(Object.keys(this.prior?.peers ?? {}));
     } else {
       if (automatic || (q.action === "new" && !q.title))
         title = settings.pattern + " " + day() + " " + String(this.state.seq + 1).padStart(3, "0");
+      title = title.normalize("NFC");
       newSong(settings, id, title);
+      await this.lib.reserve(id, request, {
+        production,
+        title,
+        settings,
+        outputs: settings.selected.map((p) => id + suffix[p]),
+      });
       this.state.seq++;
     }
     this.generation = randomUUID();
@@ -642,7 +686,18 @@ export class Studio {
         this.warnings.push(p.peer + " timing differs. Native playback is blocked.");
       if (!p.values.key) this.warnings.push(p.peer + " key unverified. Keep the Snoop signature.");
     }
-    this.suggestions = prior?.version === 2 && !changed ? prior.links : proposed(base.song, docs);
+    if (r.mode === "new" && r.settings.layout !== "blank") {
+      for (const p of this.apps) {
+        if (!p.document?.tracks.length)
+          throw Error("Create and save the requested instrument track in " + p.peer + " before linking.");
+        if (!p.document.tracks.some((t) => t.name === base.song.parts[0]?.name))
+          this.warnings.push("Confirm the " + r.settings.layout + " instrument assignment in " + p.peer + ".");
+      }
+    }
+    this.suggestions =
+      prior?.version === 2 && !changed
+        ? prior.links
+        : proposed(base.song, docs, this.apps, prior?.version === 2 ? prior : undefined);
     this.stage = "Review links";
     this.receipt = this.signature();
     if ((!this.apps.length && !changed) || (r.automatic && r.settings.layout === "blank"))

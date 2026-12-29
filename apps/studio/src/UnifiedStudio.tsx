@@ -18,7 +18,8 @@ const tonics = "C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B".split(" ");
 function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
   const [settings, set] = useState(v.settings),
     [title, name] = useState(""),
-    [song, pick] = useState("");
+    [song, pick] = useState(""),
+    [copyFrom, selectCopy] = useState(0);
   const patch = (diff: Partial<Options>) => set({ ...settings, ...diff });
   const row = v.songs?.find((x) => x.id === song);
   return (
@@ -41,6 +42,7 @@ function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
                 onChange={(e) => {
                   const id = e.target.value;
                   pick(id);
+                  selectCopy(0);
                   patch({ selected: (v.songs?.find((x) => x.id === id)?.peers ?? []) as App[] });
                 }}
               >
@@ -57,6 +59,27 @@ function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
             <label>
               Song title
               <input value={title} onChange={(e) => name(e.target.value)} placeholder={v.preview} maxLength={80} />
+            </label>
+          )}
+          {mode === "Open" && row && row.revisions?.length > 1 && (
+            <label>
+              Song revision
+              <select value={copyFrom} onChange={(e) => selectCopy(Number(e.target.value))}>
+                <option value={0}>Latest · r{row.revision}</option>
+                {row.revisions
+                  .filter((n) => n < row.revision)
+                  .map((n) => (
+                    <option key={n} value={n}>
+                      Copy r{n} into a new revision
+                    </option>
+                  ))}
+              </select>
+              {copyFrom > 0 && (
+                <small role="status">
+                  A new unlinked revision will be saved. Review each project before reconnecting. Earlier revisions stay
+                  available.
+                </small>
+              )}
             </label>
           )}
           <div className="unifiedLine">
@@ -86,9 +109,16 @@ function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
             <button
               className="primary"
               disabled={!row}
-              onClick={() => send("open", { song, selected: settings.selected, revision: row?.revision })}
+              onClick={() =>
+                send("open", {
+                  song,
+                  selected: settings.selected,
+                  revision: row?.revision,
+                  ...(copyFrom ? { copyFrom } : {}),
+                })
+              }
             >
-              Check open projects
+              {copyFrom ? "Copy revision and check projects" : "Check open projects"}
             </button>
           ) : (
             <>
@@ -177,6 +207,10 @@ function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
                   Uses these defaults and creates new files in every selected app. Never starts playback, a model or
                   recording.
                 </p>
+                <p role="status">
+                  Next project · {settings.pattern} {v.preview.slice(-14)} ·{" "}
+                  {settings.selected.map((p) => labels[p]).join(", ") || "Snoop only"}
+                </p>
                 <button onClick={() => send("settings", { settings })}>Save startup preferences</button>
               </details>
               <button
@@ -212,6 +246,13 @@ function Mapping({ v, send }: { v: View; send: Send }) {
               {v.apps.map(({ peer, document }) => (
                 <label key={peer}>
                   {labels[peer]}
+                  {v.matches
+                    ?.filter((m) => m.part === part.id && m.peer === peer)
+                    .map((m) => (
+                      <small key={m.track.id}>
+                        {m.eligible ? "Suggested" : "Check manually"} · {m.track.name} · {m.reason || "No strong match"}
+                      </small>
+                    ))}
                   <select
                     value={row?.tracks[peer]?.id ?? ""}
                     onChange={(e) => {
@@ -814,11 +855,18 @@ export function UnifiedStudio({
                             Identity {a.document.identity.slice(0, 12)} · {a.document.tracks.length} tracks
                           </p>
                         )}
+                        <p>
+                          {a.edition} · {a.access} · {a.monitor}
+                        </p>
                         {a.fields.map((f) => (
                           <div key={f.field} className="unifiedField">
                             <span>{f.field}</span>
                             <span>
-                              {f.write ? "Read and write with verification" : f.observe ? "Read only" : "Unqualified"}
+                              {f.write ? "Read and write with verification" : f.observe ? "Read only" : "Unqualified"} ·{" "}
+                              {f.state} · {f.source}
+                              <small>
+                                {f.requires} · {f.evidence}
+                              </small>
                             </span>
                           </div>
                         ))}

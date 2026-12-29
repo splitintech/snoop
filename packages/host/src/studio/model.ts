@@ -116,11 +116,14 @@ export function capabilities(p: Inventory) {
       observe: !!mode,
       write: mode === "verified",
       verify: mode === "verified",
-      source: mode ? "poll" : "transfer",
+      source: mode ? "poll" : "reviewed transfer",
+      edition: p.peer === "mpc" ? "MPC 3 Beats" : p.peer,
+      qualification: "unqualified" as const,
+      notification: false,
       precision: field === "playhead" ? p.clock?.width : field === "notes" && p.peer === "lmms" ? 48 : undefined,
       state: field === "transport" ? "transport" : "stopped",
       requires: p.peer === "lmms" ? "bridge" : "native access",
-      evidence: mode ? "adapter readback required" : "unqualified",
+      evidence: mode ? "Adapter available · live verification pending" : "No live evidence",
     };
   });
 }
@@ -226,15 +229,81 @@ export function decodeBinding(data: unknown, disconnected = false) {
   }
   return link2.parse(data);
 }
-export function proposed(song: Song, peers: Links["peers"]) {
+// A suggestion is never an instruction to write. Changed assignments must
+// pass review and fresh document checks in the coordinator.
+export function suggestionsFor(song: Song, apps: Inventory[], prior?: Links) {
+  const norm = (s: string) => s.trim().normalize("NFC").toLowerCase();
+  return song.parts.flatMap((part, index) =>
+    apps.flatMap((app) => {
+      const doc = app.document;
+      if (!doc) return [];
+      const old =
+        prior?.peers[app.peer]?.identity === doc.identity
+          ? prior?.links.find((x) => x.part === part.id)?.tracks[app.peer]
+          : undefined;
+      const ranked = doc.tracks
+        .map((t, i) => {
+          const notes = app.values[t.id + "/notes"];
+          const content =
+            part.kind === "midi" && !!part.notes.length && Array.isArray(notes) && digest(part.notes) === digest(notes);
+          const name = norm(t.name) === norm(part.name);
+          const role = !t.role || t.role === part.kind;
+          const stable = !!old && old.id === t.id;
+          const moved =
+            stable &&
+            (old.clip !== t.clip ||
+              old.start !== t.start ||
+              old.name !== t.name ||
+              prior!.peers[app.peer]!.tracks.findIndex((k) => k.id === t.id) !== i);
+          const reasons = [
+            stable ? "previous track ID" : "",
+            content ? "matching notes" : "",
+            name ? "matching name" : "",
+            t.role && role ? "matching role" : "",
+            i === index ? "same position" : "",
+            moved ? "changed track or clip" : "",
+            role ? "" : "different role",
+          ].filter(Boolean);
+          return {
+            track: t,
+            score: (stable ? 100 : 0) + (content ? 40 : 0) + (name ? 20 : 0) + (role ? 2 : 0) + (i === index ? 1 : 0),
+            reasons,
+            eligible: role && !moved && (stable || content || name),
+          };
+        })
+        .sort((a, b) => b.score - a.score);
+      const first = ranked[0];
+      if (!first) return [];
+      const ambiguous =
+        ranked.some((x, i) => i > 0 && first.score - x.score <= 1) ||
+        song.parts.some((x) => x.id !== part.id && norm(x.name) === norm(part.name));
+      return [
+        {
+          part: part.id,
+          peer: app.peer,
+          track: first.track,
+          eligible: first.eligible && !ambiguous,
+          reason: (ambiguous ? "Ambiguous · " : "") + first.reasons.join(", "),
+        },
+      ];
+    }),
+  );
+}
+export function proposed(song: Song, peers: Links["peers"], apps?: Inventory[], prior?: Links) {
+  const choices = suggestionsFor(
+    song,
+    apps ??
+      peer.options.flatMap((p) =>
+        peers[p] ? [{ peer: p, status: "ready" as const, detail: "", values: {}, document: peers[p] }] : [],
+      ),
+    prior,
+  );
   const rows: Mapping[] = [];
   for (const part of song.parts) {
     const tracks: Mapping["tracks"] = {};
-    for (const p of peer.options) {
-      const hits = peers[p]?.tracks.filter(
-        (t) => t.name.normalize("NFC") === part.name.normalize("NFC") && (!t.role || t.role === part.kind),
-      );
-      if (hits?.length === 1 && song.parts.filter((x) => x.name === part.name).length === 1) tracks[p] = hits[0];
+    for (const c of choices.filter((c) => c.part === part.id && c.eligible)) {
+      if (choices.filter((x) => x.eligible && x.peer === c.peer && x.track.id === c.track.id).length === 1)
+        tracks[c.peer] = c.track;
     }
     const player = peer.options.find((p) => tracks[p]);
     if (player) rows.push({ part: part.id, player, tracks });

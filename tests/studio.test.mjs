@@ -846,3 +846,44 @@ test("bounded mixer rule queues latest while playing, then applies once", async 
   assert.equal(states.mpc.values["1/volume"], 0.35);
   assert.equal(v.rule.left, 0);
 });
+
+test("An earlier revision opens by explicit copy with no native replacement", async (t) => {
+  const { act, start, events } = await rig(t);
+  let v = await start(["lmms"], "beat");
+  const current = v.revision;
+  assert.ok(current > 1);
+  const id = v.run.id;
+  v = await act("cancel");
+  assert.ok(v.songs.find((x) => x.id === id).revisions.includes(1));
+  v = await act("open", { song: id, selected: [], revision: current, copyFrom: 1 });
+  assert.equal(v.stage, "Ready");
+  assert.ok(v.revision > current);
+  assert.equal(events.filter((x) => x.startsWith("create")).length, 1);
+});
+test("Creation reservations cannot be reused by a different request", async (t) => {
+  const { root } = await rig(t);
+  const { Library } = await import("../packages/host/dist/studio/repository.js");
+  const lib = new Library(root, {});
+  await lib.reserve("song", "one", { name: "one" });
+  await lib.reserve("song", "one", { name: "one" });
+  await assert.rejects(lib.reserve("song", "two", { name: "one" }), /reserved/);
+  await assert.rejects(lib.reserve("song", "one", { name: "replaced" }), /reserved/);
+});
+test("Duplicate names require assignment and matching notes can suggest a renamed part", async () => {
+  const { proposed, newSong } = await import("../packages/host/dist/studio/model.js");
+  const song = newSong(defaults.parse({ layout: "beat" }), "fixture", "Fixture");
+  const doc = {
+    identity: "a".repeat(64),
+    name: "session",
+    tracks: [
+      { id: "1", name: "Drums" },
+      { id: "2", name: "Drums" },
+    ],
+  };
+  assert.deepEqual(proposed(song, { lmms: doc }), []);
+  doc.tracks[1].name = "Percussion";
+  const found = proposed(song, { lmms: doc }, [
+    { peer: "lmms", document: doc, values: { "2/notes": song.parts[0].notes } },
+  ]);
+  assert.equal(found[0].tracks.lmms.id, "2");
+});
