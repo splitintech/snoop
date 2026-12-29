@@ -509,10 +509,14 @@ export function RecoveryReview({ v, send }: Props) {
         <>
           <p>
             {Math.floor(v.disk.bytes / 1048576)} MiB of revisions · {Math.floor(v.disk.free / 1048576)} MiB free ·{" "}
-            {v.disk.incomplete.length} incomplete outputs protected
+            {v.disk.incomplete.length + v.disk.pending} incomplete outputs protected · {v.disk.takes.count} original
+            takes ({Math.ceil(v.disk.takes.bytes / 1048576)} MiB) · {Math.ceil(v.disk.other / 1048576)} MiB of masters
+            and staging files · {Math.ceil(v.disk.diagnostics / 1024)} KiB of diagnostics
           </p>
           {v.disk.warning && (
-            <p role="alert">Storage is low or the song exceeds 20 GiB. Keep original takes and media.</p>
+            <p role="alert">
+              Storage or a recording or diagnostic limit needs attention. Keep original takes and media.
+            </p>
           )}
           {v.disk.revisions.map((r) => (
             <p key={r.revision}>

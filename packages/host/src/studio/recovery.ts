@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { statfs, readdir } from "node:fs/promises";
+import { captureUsage, captureBudget } from "./capture.js";
+import { lstat, statfs, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { digest } from "@splitin/spiderman-core";
 import { listRevisions, Slug } from "@snoop/song";
@@ -62,6 +63,11 @@ export class Recovery {
     work: () => Promise<T>,
     check: () => void,
   ) {
+    if (
+      this.log.unresolved.length >= 500 &&
+      !["stop", "disarm", "disconnect", "close", "emergency", "end", "revoke", "keep"].includes(action)
+    )
+      throw Error("Review unresolved studio operations before starting more work.");
     const id = randomUUID(),
       input = digest(JSON.parse(JSON.stringify(args))),
       before = current();
@@ -112,6 +118,8 @@ export class Recovery {
     }
     await this.journal.save("keep-" + id, { ...x, reviewed: Date.now() });
     this.log.unresolved = this.log.unresolved.filter((y) => y !== x);
+    if (this.log.recent.at(-1)?.id === id)
+      this.log.recent.push({ ...x, point: "complete", seq: ++this.log.seq, epoch: this.epoch, at: Date.now() });
     await this.persist();
   }
   view() {
@@ -135,12 +143,36 @@ export class Recovery {
     const root = join(this.lib.root, id);
     const incomplete = (await readdir(root)).filter((n) => /^\.(quarantine|incoming)-/.test(n));
     const capacity = await space(root);
+    const takes = await captureUsage(this.journal, id);
+    const diagnostics = Buffer.byteLength(JSON.stringify(this.log));
+    let other = 0,
+      pending = 0;
+    const measure = async (path: string, depth = 0): Promise<void> => {
+      if (depth > 12) throw Error("Review deeply nested recovery files manually.");
+      const info = await lstat(path);
+      if (info.isSymbolicLink()) throw Error("Unsafe recovery path");
+      if (info.isFile()) other += info.size;
+      else if (info.isDirectory())
+        for (const entry of await readdir(path)) {
+          if (/^\.(quarantine|pending)-/.test(entry)) pending++;
+          await measure(join(path, entry), depth + 1);
+        }
+    };
+    for (const name of await readdir(root))
+      if (name === "masters" || incomplete.includes(name)) await measure(join(root, name));
+    const total = bytes + other + diagnostics + takes.bytes;
     return {
       revisions,
       incomplete,
       bytes,
+      other,
+      pending,
+      diagnostics,
+      takes,
+      total,
       ...capacity,
-      warning: bytes >= 20 * 1024 ** 3 || capacity.low,
+      warning:
+        takes.bytes >= 0.9 * captureBudget || diagnostics >= 8 * 1024 ** 2 || total >= 20 * 1024 ** 3 || capacity.low,
       cleanup: this.log.recent
         .filter((x) => x.point === "complete" && x.song === id)
         .slice(0, -1)

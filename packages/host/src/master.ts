@@ -267,7 +267,14 @@ export async function unifiedMaster(
     );
     const path = join(dir, "master.wav"),
       receipt = join(dir, "master.json");
-    const takes = b.manifest.files.filter((f) => f.path.startsWith("takes/"));
+    const takes = [];
+    for (const f of b.manifest.files.filter((f) => f.path.startsWith("takes/"))) {
+      if (!/^takes\/(?:[0-9a-f]{64}\/)?(?:raw\.json|original\.mid|quantized\.mid|groove\.mid)$/.test(f.path))
+        throw Error("Unexpected recording asset");
+      const delivered = f.path.replaceAll("/", "-");
+      await save(delivered, await checkedBytes(b.dir, f.path, f.sha256));
+      takes.push({ ...f, delivered });
+    }
     const report = { ...plan, delivery, takes, reconstruction, measured, sha256, duration: decoded.frames / RATE };
     await save("master.json", Buffer.from(JSON.stringify(report, null, 2)));
     await save(

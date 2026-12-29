@@ -21,8 +21,27 @@ type Head = {
   closed: boolean;
   origin?: number;
   elapsed?: number;
+  bytes?: number;
   incomplete?: string;
 };
+export const captureBudget = 1024 ** 3;
+export async function captureUsage(journal: Journal, song: string) {
+  const ids = (await journal.read<string[]>("takes-" + song)) ?? [];
+  let bytes = 0;
+  for (const id of ids) {
+    const head = await journal.read<Head>("take-" + id);
+    if (!head || head.song !== song || head.id !== id)
+      throw Error("Capture inventory is incomplete. Recover before arming.");
+    if (head.bytes !== undefined) bytes += head.bytes;
+    else
+      for (let i = 0; i < head.chunks; i++) {
+        const chunk = await journal.read("take-" + id + "-" + i);
+        if (!chunk) throw Error("Capture inventory is incomplete. Recover before arming.");
+        bytes += Buffer.byteLength(JSON.stringify(chunk));
+      }
+  }
+  return { bytes, count: ids.length };
+}
 export class Capture {
   private head?: Head;
   private start = 0;
@@ -32,6 +51,7 @@ export class Capture {
   private fault?: string;
   private route?: Route;
   private takes = 0;
+  private retained = 0;
   constructor(
     private journal: Journal,
     private clock = () => performance.now(),
@@ -59,6 +79,7 @@ export class Capture {
       elapsed: this.armed ? Math.max(0, this.clock() - this.start) : 0,
       remaining: 500000 - this.serial,
       takes: this.takes,
+      retainedBytes: this.retained + (this.head?.bytes ?? 0),
       source: this.route?.source,
       part: this.route?.part,
       recording: this.armed && this.count > 0,
@@ -73,6 +94,9 @@ export class Capture {
     if (this.head) throw Error("Finish the current take first.");
     const head = { id: randomUUID(), song, revision, count: 0, chunks: 0, tail: "", closed: false };
     const list = await this.list(song);
+    this.retained = (await captureUsage(this.journal, song)).bytes;
+    if (this.retained >= captureBudget)
+      throw Error("Recording archive has reached 1 GiB. Start a new song to keep the originals safe.");
     await this.journal.save("take-" + head.id, head);
     await this.journal.save("takes-" + song, [...list, head.id]);
     this.takes = list.length + 1;
@@ -123,11 +147,21 @@ export class Capture {
     const old = this.head,
       batch = this.events.splice(0, 512);
     const data = JSON.parse(JSON.stringify({ previous: old.tail, events: batch }));
-    const next = { ...old, count: old.count + batch.length, chunks: old.chunks + 1, tail: digest(data) };
+    const next = {
+      ...old,
+      count: old.count + batch.length,
+      chunks: old.chunks + 1,
+      tail: digest(data),
+      bytes: (old.bytes ?? 0) + Buffer.byteLength(JSON.stringify(data)),
+    };
     this.busy = (async () => {
       await this.journal.save("take-" + old.id + "-" + old.chunks, data);
       await this.journal.save("take-" + old.id, next);
       this.head = next;
+      if (this.retained + next.bytes >= captureBudget && this.accepting) {
+        this.accepting = false;
+        this.error = this.fault = "Capture archive limit reached. Finish the take to retain the recorded prefix.";
+      }
     })()
       .catch(() => {
         this.events.unshift(...batch);
@@ -160,6 +194,7 @@ export class Capture {
       closed: !this.fault,
       ...(this.fault ? { incomplete: this.fault } : {}),
     });
+    this.retained += this.head.bytes ?? 0;
     this.head = undefined;
   }
   async recover(song: string, id?: string) {

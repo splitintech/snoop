@@ -166,7 +166,13 @@ test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed 
     sample((n, c) => tone(n, 1 - c, 2)),
   );
   await assert.rejects(attempt(), /Reconstruction/);
-  await createRevision({ songsDir: root, song: result.song, files: result.files });
+  const c = new Capture(memory(), () => 0);
+  await c.arm(s.id, 1, route);
+  c.tap(route, [144, 60, 90]);
+  c.tap(route, [128, 60, 0], undefined, 100);
+  await c.finish();
+  const recorded = materialize(s, await c.recover(s.id)).files;
+  await createRevision({ songsDir: root, song: result.song, files: [...result.files, ...recorded] });
   const base = await readRevision(root, s.id, 1),
     plan = unifiedPlan(base, result.links);
   const master = (settings) =>
@@ -195,6 +201,12 @@ test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed 
   const output = await master(plan.settings);
   assert.equal(hash(await readFile(output.path)), output.sha256);
   assert.equal(output.reconstruction.diagnostic.peak, 0);
+  assert.equal(output.takes.length, 3);
+  for (const take of output.takes) {
+    const bytes = await readFile(join(output.path, "..", take.delivered));
+    assert.equal(hash(bytes), take.sha256);
+    assert.deepEqual(bytes, await readFile(join(base.dir, take.path)));
+  }
   const { masterPlayback } = await import("../packages/host/dist/studio/returns.js");
   const preview = await masterPlayback(base, output.delivery, output.sha256);
   assert.equal(preview.song.parts.length, 1);
@@ -343,4 +355,63 @@ test("candidate remeasures private audio and rejects a falsely reported pass", a
     bad = hash(damaged);
   await writeFile(join(root, "objects", bad), damaged);
   await assert.rejects(verifyComparison(root, { ...record, stems: [bad] }), /Reconstruction/);
+});
+
+test("New recordings keep older sources by digest and subsequent edits retain both", async (t) => {
+  const { inheritSources } = await import("../packages/host/dist/studio/repository.js");
+  const root = await mkdtemp(join(tmpdir(), "snoop-archive-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const assets = (n) =>
+    ["raw.json", "original.mid", "quantized.mid"].map((path) => ({ path: "takes/" + path, data: n + path }));
+  await createRevision({ songsDir: root, song, files: assets(1) });
+  const a = await readRevision(root, song.id, 1);
+  const files = assets(2);
+  await inheritSources(a, files);
+  await createRevision({ songsDir: root, song, files });
+  const b = await readRevision(root, song.id, 2);
+  const carried = [];
+  await inheritSources(b, carried);
+  assert.equal(carried.length, 6);
+  assert.equal(carried.find((x) => x.path === "takes/original.mid").data.toString(), "2original.mid");
+  assert.equal(
+    carried.find((x) => x.path === "takes/" + hash(Buffer.from("1raw.json")) + "/original.mid").data.toString(),
+    "1original.mid",
+  );
+  const original = [];
+  await inheritSources(a, original);
+  assert.equal(original.length, 3);
+});
+test("Raw storage survives restart and legacy heads, and over-budget takes are protected", async () => {
+  const { captureUsage, captureBudget } = await import("../packages/host/dist/studio/capture.js");
+  const db = memory(),
+    c = new Capture(db);
+  await c.arm(song.id, 1, route);
+  await c.finish();
+  const head = db.db.get("take-" + (await c.list(song.id))[0]);
+  const measured = await captureUsage(db, song.id);
+  assert.ok(measured.bytes > 0);
+  delete head.bytes;
+  assert.deepEqual(await captureUsage(db, song.id), measured);
+  head.bytes = captureBudget;
+  await assert.rejects(new Capture(db).arm(song.id, 1, route), /archive/);
+  assert.equal((await c.list(song.id)).length, 1);
+});
+test("Acknowledged interruptions do not reopen when the host starts again", async () => {
+  const db = memory();
+  const a = new Recovery(db, {}, "first");
+  await assert.rejects(
+    a.track(
+      "inspect",
+      {},
+      () => undefined,
+      async () => {
+        throw Error("interrupted");
+      },
+      () => {},
+    ),
+  );
+  await a.keep(a.view().unresolved[0].id);
+  const b = new Recovery(db, {}, "second");
+  await b.init();
+  assert.deepEqual(b.view().unresolved, []);
 });

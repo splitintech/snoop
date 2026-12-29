@@ -71,7 +71,7 @@ const noLink = async (path: string) => {
   });
   if (stat?.isSymbolicLink()) throw new Error("Symbolic link in song folder");
 };
-import { bindingFile, invalidate, playback, readStudio, type Access } from "./studio/repository.js";
+import { inheritSources, bindingFile, invalidate, playback, readStudio, type Access } from "./studio/repository.js";
 export function songTools(
   roots: Roots,
   vault: Vault,
@@ -165,20 +165,9 @@ export function songTools(
       )
         throw new Error("Plans can only reference committed source audio");
   }
-  async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = []) {
+  async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = [], inherit = base) {
     checkAudio(song, base, files);
-    if (base) {
-      for (const f of base.manifest.files) {
-        if (
-          !/^(?:takes\/(?:raw\.json|original\.mid|quantized\.mid|groove\.mid)|returns\/(?:mix\.wav|report\.json))$/.test(
-            f.path,
-          ) ||
-          files.some((x) => x.path === f.path)
-        )
-          continue;
-        files.push({ path: f.path, data: await checkedBytes(base.dir, f.path, f.sha256) });
-      }
-    }
+    if (inherit) await inheritSources(inherit, files);
     if (base && !files.some((f) => f.path === linkPath || f.path === "session/disconnected.json")) {
       const state = await readStudio(base);
       if (state?.version === 2) files.push(bindingFile(invalidate(base, song, state)));
