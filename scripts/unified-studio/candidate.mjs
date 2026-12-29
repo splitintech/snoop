@@ -114,6 +114,60 @@ export async function verifyComparison(root, raw) {
     await rm(work, { recursive: true, force: true });
   }
 }
+const privateFile = async (path) => {
+  const s = await lstat(path);
+  assert(
+    s.isFile() && s.nlink === 1 && s.uid === process.getuid() && (await realpath(path)) === path,
+    "Unsafe evidence path",
+  );
+  return file(path);
+};
+export async function verifyBoots(work, expected, boots, song) {
+  const ids = z
+    .array(z.object({ boot: z.uuid(), digest: hash }))
+    .length(3)
+    .parse(boots);
+  assert.equal(new Set(ids.map((b) => b.boot)).size, 3, "Reused desktop boot");
+  const traces = await Promise.all(
+    ids.map(async (b) => {
+      const path = join(work, "closed-" + b.boot + ".json");
+      assert.equal(await privateFile(path), b.digest, "Changed desktop observations");
+      const observed = await read(path);
+      for (const [key, value] of Object.entries({ ...expected, boot: b.boot })) assert.equal(observed[key], value);
+      return observed.actions;
+    }),
+  );
+  const [setup, performance, resume] = traces;
+  assert(
+    setup.some((x) => x.action === "settings") && !setup.some((x) => x.armed || x.song),
+    "Enable automatic startup in the isolated setup launch",
+  );
+  const production = sha(song);
+  const onSong = (x) => x.song === production;
+  const start = performance.find((e) => e.action === "auto");
+  assert(
+    start && onSong(start) && start.stage === "Waiting for apps" && !start.armed && !start.revision,
+    "Missing passive wait before creation",
+  );
+  assert.deepEqual([...start.selected].sort(), ["garageband", "lmms", "mpc"]);
+  assert.equal(performance.filter((e) => e.action === "auto").length, 1);
+  assert(performance.filter((e) => onSong(e) && e.action === "retry").length >= 2, "Missing same-request retries");
+  const armed = performance.filter((e) => e.action === "arm");
+  assert(armed.length === 1 && onSong(armed[0]) && armed[0].armed, "Expected exactly one authorized arm");
+  assert(
+    performance.some((e) => onSong(e) && e.action === "publishTake" && !e.armed && e.revision > armed[0].revision),
+    "Missing original take",
+  );
+  const opened = resume.findIndex((e) => e.action === "resume" && onSong(e) && !e.armed);
+  assert(
+    opened >= 0 && !resume.some((e) => e.armed || ["new", "auto", "create", "arm"].includes(e.action)),
+    "Resume must reopen the same production disarmed",
+  );
+  assert(
+    resume.slice(opened + 1).some((e) => e.action === "collectReturns" && onSong(e)),
+    "No verified returns after resume",
+  );
+}
 export async function verifyLaunch(root, raw, frozen, runtimeSha) {
   const item = attempt.parse(raw);
   const index = await read(join(root, "launch-" + item.launch + ".json"));
@@ -126,32 +180,50 @@ export async function verifyLaunch(root, raw, frozen, runtimeSha) {
   for (const [key, value] of Object.entries({ ...frozen, ...expected, kind: "unified-desktop" }))
     assert.deepEqual(binding[key], value, "Desktop binding changed: " + key);
   assert.deepEqual(index.closed, expected);
+  assert.equal(item.candidate, frozen.candidate);
+  assert.equal(await privateFile(join(work, "state/Bridge/libsnoopbridge.so")), frozen.bridge, "Staged bridge changed");
+  assert.deepEqual(await read(join(work, "session.json")), { id: item.launch, mode: item.mode });
   const entries = await readdir(work);
   assert(!entries.includes("client.json") && !entries.includes("failed.json"), "Incomplete desktop close");
   const ready = await read(join(work, "ready-" + item.session + ".json"));
   for (const [key, value] of Object.entries(expected)) assert.equal(ready[key], value);
   assert.equal(ready.production, item.session);
+  await verifyBoots(work, expected, index.boots, ready.song);
   assert.deepEqual(Object.keys(ready.projects).sort(), ["garageband", "lmms", "mpc"]);
   const { readRevision, Slug } = await import("@snoop/song");
-  const revision = await readRevision(join(work, "songs"), Slug.parse(ready.song), z.int().positive().parse(ready.revision));
-  const rel = "session/link.json", path = join(revision.dir, rel);
+  const revision = await readRevision(
+    join(work, "songs"),
+    Slug.parse(ready.song),
+    z.int().positive().parse(ready.revision),
+  );
+  const rel = "session/link.json",
+    path = join(revision.dir, rel);
   assert.equal(await realpath(path), path);
   assert.equal(await file(path), ready.binding);
   assert.equal(revision.manifest.files.find((f) => f.path === rel)?.sha256, ready.binding);
   const link = await read(path);
   assert.equal(link.version, 2);
   assert.equal(link.id, item.session);
-  assert.deepEqual(Object.fromEntries(Object.entries(link.peers).map(([peer, ref]) => [peer, ref.identity])), ready.projects);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(link.peers).map(([peer, ref]) => [peer, ref.identity])),
+    ready.projects,
+  );
   for (const step of item.steps) {
     const receiptPath = join(root, "objects", step.receipt);
-    assert.equal(await file(receiptPath), step.receipt, "Step receipt content changed");
+    assert.equal(await privateFile(receiptPath), step.receipt, "Step receipt content changed");
     const proof = await read(receiptPath);
-    for (const [key, value] of Object.entries({ launch: item.launch, mode: item.mode, session: item.session,
-      candidate: item.candidate, step: step.step })) assert.equal(proof[key], value, "Wrong step receipt: " + key);
+    for (const [key, value] of Object.entries({
+      launch: item.launch,
+      mode: item.mode,
+      session: item.session,
+      candidate: item.candidate,
+      step: step.step,
+    }))
+      assert.equal(proof[key], value, "Wrong step receipt: " + key);
     assert(Array.isArray(proof.artifacts) && proof.artifacts.length > 0, "Attach the observed step evidence");
     for (const artifact of proof.artifacts) {
       hash.parse(artifact);
-      assert.equal(await file(join(root, "objects", artifact)), artifact);
+      assert.equal(await privateFile(join(root, "objects", artifact)), artifact);
     }
   }
 }
@@ -213,6 +285,21 @@ async function identity(image, bridge) {
   };
   return { ...input, candidate: sha(JSON.stringify(input)) };
 }
+export function ownerDecision(value, candidate, runs) {
+  const record = z
+    .strictObject({
+      candidate: z.literal(candidate),
+      reviewer: z.string().trim().min(1),
+      at: z.iso.datetime(),
+      decision: z.enum(["approved", "rejected", "pending"]),
+      sessions: z.array(z.uuid()).length(3),
+      notes: z.string().trim().min(1),
+    })
+    .parse(value);
+  assert.deepEqual(record.sessions.sort(), runs.map((x) => x.session).sort());
+  assert(Date.parse(record.at) <= Date.now(), "Future review date");
+  return record.decision;
+}
 async function main() {
   const [, , action, imagePath, plugin, folder, mode] = process.argv;
   assert(
@@ -235,6 +322,9 @@ async function main() {
   const location = join(root, "identity.json");
   if (action === "audit") {
     const manifest = await read(location);
+    for (const key of Object.keys(frozen)) assert.deepEqual(manifest[key], frozen[key]);
+    assert.equal(manifest.publicRelease, false);
+    hash.parse(manifest.runtimeSha);
     assert.equal(manifest.candidate, frozen.candidate);
     const runs = await Promise.all(
       ["local", "api", "mcp"].map(async (m) => {
@@ -247,7 +337,7 @@ async function main() {
           ...item.comparisons.flatMap((c) => [c.mix, ...c.stems]),
         ]) {
           hash.parse(digest);
-          assert.equal(await file(join(root, "objects", digest)), digest, "Missing or altered private evidence");
+          assert.equal(await privateFile(join(root, "objects", digest)), digest, "Missing or altered private evidence");
         }
         return item;
       }),
@@ -272,13 +362,19 @@ async function main() {
         assert.equal(document.case_id, item.id);
         assert.equal(document.candidate, frozen.candidate);
         assert(Array.isArray(document.artifacts) && document.artifacts.length > 0, "Attach observed case evidence");
-        for (const artifact of document.artifacts) assert.equal(await file(join(root, "objects", hash.parse(artifact))), artifact);
+        for (const artifact of document.artifacts)
+          assert.equal(await privateFile(join(root, "objects", hash.parse(artifact))), artifact);
       }
       assert(record.reviewer && record.observed_result && Number.isFinite(Date.parse(record.timestamp)));
       const proof = hash.parse(record.proof);
-      assert.equal(await file(join(root, "objects", proof)), proof);
+      assert.equal(await privateFile(join(root, "objects", proof)), proof);
     }
-    console.log(JSON.stringify(result));
+    const ownerPath = join(root, "owner.json");
+    if ((await readdir(root)).includes("owner.json")) {
+      await privateFile(ownerPath);
+      result.owner = ownerDecision(await read(ownerPath), frozen.candidate, runs);
+    }
+    console.log(JSON.stringify({ ...result, qualified: result.owner === "approved" }));
     return;
   }
   const work = await mkdtemp(join(root, "local-")),
@@ -329,16 +425,31 @@ async function main() {
     await copyFile(bridge, stagedBridge);
     assert.equal(await file(stagedBridge), frozen.bridge);
     console.log("Private run folder", work);
-    execFileSync(
-      "/usr/bin/open",
-      ["-n", "-W", "--env", "SNOOP_QUALIFICATION_DIR=" + work, app, "--args", "--qualify"],
-      { stdio: "inherit" },
-    );
-    const started = await read(join(work, "started.json"));
-    assert.deepEqual(started, { id, mode, candidate: frozen.candidate, runtimeSha });
-    assert(!(await readdir(work)).includes("client.json"));
-    assert.deepEqual(await identity(image, bridge), frozen);
-    await fresh(join(root, "launch-" + id + ".json"), { directory: basename(work), closed: started });
+    const boots = [],
+      started = { id, mode, candidate: frozen.candidate, runtimeSha };
+    for (const phase of [
+      "Setup · enable automatic New with all three apps, then quit",
+      "A–F · withhold one prerequisite, retry twice, record and save, then quit",
+      "G–I · skip automatic New, resume and verify",
+    ]) {
+      console.log(phase);
+      const before = new Set(await readdir(work));
+      execFileSync(
+        "/usr/bin/open",
+        ["-n", "-W", "--env", "SNOOP_QUALIFICATION_DIR=" + work, app, "--args", "--qualify"],
+        { stdio: "inherit" },
+      );
+      assert.deepEqual(await read(join(work, "started.json")), started);
+      const names = await readdir(work);
+      assert(!names.includes("client.json") && !names.includes("failed.json"));
+      const closed = names.filter((name) => !before.has(name) && /^closed-.*\.json$/.test(name));
+      assert.equal(closed.length, 1, "A clean isolated desktop shutdown is required");
+      const boot = z.uuid().parse(closed[0].slice(7, -5));
+      boots.push({ boot, digest: await privateFile(join(work, closed[0])) });
+      assert.equal(await privateFile(stagedBridge), frozen.bridge);
+      assert.deepEqual(await identity(image, bridge), frozen);
+    }
+    await fresh(join(root, "launch-" + id + ".json"), { directory: basename(work), closed: started, boots });
     console.log("App closed. Inspect the private receipts. No pass has been recorded.");
   } finally {
     await detach(mount);

@@ -420,7 +420,23 @@ test("The desktop audit requires the ready production, immutable binding, launch
   const launch = { id, mode, candidate, runtimeSha };
   const write = (p, d) => writeFile(p, JSON.stringify(d));
   const put = async (d) => { const h = hash(JSON.stringify(d)); await write(join(objects,h),d); return h; };
-  await write(join(root, "launch-" + id + ".json"), { directory: "local-run", closed: launch });
+  frozen.bridge=hash("bridge");
+  await mkdir(join(work,"state/Bridge"),{recursive:true});
+  await writeFile(join(work,"state/Bridge/libsnoopbridge.so"),"bridge");
+  await write(join(work,"session.json"),{mode,id});
+  const s=hash(song.id),onSong=action=>({action,song:s,armed:false});
+  const boots=[];
+  for(const actions of [
+    [{action:"settings"}],
+    [{...onSong("auto"),stage:"Waiting for apps",selected:["garageband","mpc","lmms"]},onSong("retry"),onSong("retry"),
+     {...onSong("arm"),armed:true,revision:2},{...onSong("publishTake"),revision:3}],
+    [onSong("resume"),onSong("collectReturns")]
+  ]){
+    const boot=crypto.randomUUID(),record={...launch,boot,actions};
+    await write(join(work,"closed-"+boot+".json"),record);
+    boots.push({boot,digest:hash(JSON.stringify(record))});
+  }
+  await write(join(root, "launch-" + id + ".json"), { directory: "local-run", closed: launch,boots });
   await write(join(work, "binding.json"), { ...launch, ...frozen, kind: "unified-desktop" });
   await write(join(work, "started.json"), launch);
   const projects = Object.fromEntries(["mpc","garageband","lmms"].map((p) => [p, digest(p)]));
@@ -433,6 +449,13 @@ test("The desktop audit requires the ready production, immutable binding, launch
     comparisons:Array.from({length:10},()=>({id:crypto.randomUUID(),mix:evidence,stems:[evidence],residualDb:-80,peakDifference:0,frames:20,rate:48000,aligned:true,retries:0,silent:0,gaps:0,clipped:0})),
     steps:await Promise.all(Array.from("ABCDEFGHI",async step=>({step,session,live:true,reviewed:true,receipt:await put({launch:id,mode,session,candidate,step,artifacts:[evidence]})}))) };
   await verifyLaunch(root,item,frozen,runtimeSha);
+  const {verifyBoots}=await import("../scripts/unified-studio/candidate.mjs");
+  await assert.rejects(verifyBoots(work,launch,boots,"other"));
+  await assert.rejects(verifyBoots(work,launch,[boots[0],boots[1],boots[1]],song.id),/Reused/);
+  await assert.rejects(verifyBoots(work,launch,[boots[0],boots[1],{...boots[2],digest:digest("other")}],song.id),/Changed/);
+  await writeFile(join(work,"state/Bridge/libsnoopbridge.so"),"other");
+  await assert.rejects(verifyLaunch(root,item,frozen,runtimeSha),/bridge changed/);
+  await writeFile(join(work,"state/Bridge/libsnoopbridge.so"),"bridge");
   await assert.rejects(verifyLaunch(root,{...item,mode:"mcp"},frozen,runtimeSha));
   await write(path,{...ready,projects:{...projects,mpc:digest("replaced")}});
   await assert.rejects(verifyLaunch(root,item,frozen,runtimeSha));
@@ -554,4 +577,16 @@ test("Acknowledged interruptions do not reopen when the host starts again", asyn
   const b = new Recovery(db, {}, "second");
   await b.init();
   assert.deepEqual(b.view().unresolved, []);
+});
+
+
+test("Owner review binds the exact candidate, date and all three sessions",async()=>{
+  const {ownerDecision}=await import("../scripts/unified-studio/candidate.mjs");
+  const runs=Array.from({length:3},()=>({session:crypto.randomUUID()}));
+  const candidate=digest("fixture");
+  const input={candidate,decision:"pending",reviewer:"fixture",at:new Date().toISOString(),sessions:runs.map(x=>x.session),notes:"Under review"};
+  assert.equal(ownerDecision(input,candidate,runs),"pending");
+  assert.throws(()=>ownerDecision(input,digest("other"),runs));
+  assert.throws(()=>ownerDecision({...input,sessions:[...input.sessions.slice(1),input.sessions[1]]},candidate,runs));
+  assert.throws(()=>ownerDecision({...input,at:"2099-01-01T00:00:00.000Z"},candidate,runs));
 });
