@@ -248,6 +248,7 @@ test("MPC gzip, XML, navigation, scan, compatibility and missing/outside data", 
   );
   const checks = await call("akai_check_mpc_project", { path });
   assert.ok(checks.checks.some((c) => c.name === "files" && c.status === "fail"));
+  assert.ok(checks.checks.some((c) => c.name === "media references" && c.status === "fail"));
   assert.deepEqual((await call("akai_scan_mpc_folder", { folder: root })).files, [path]);
   await writeFile(join(root, path), '<!DOCTYPE bad [<!ENTITY fake "test">]><x/>');
   await fail("akai_inspect_mpc_project", { path });
@@ -436,6 +437,15 @@ after(() => {
   }
 });
 
+test("A refused CoreMIDI client remains distinguishable from an empty USB device inventory", async () => {
+  const {detect} = await import("../packages/akai-mcp/dist/snoop/live.js");
+  const unavailable = detect({inputs() { throw Error("Failed to initialise RtMidi"); }});
+  assert.equal(unavailable.service, "unavailable");
+  assert.equal(unavailable.musicReady, false);
+  assert.ok(unavailable.ports.every(port => !port.inputs.length && !port.outputs.length));
+  assert.equal(detect({inputs: () => [], outputs: () => []}).service, "available");
+  assert.throws(() => detect({inputs() { throw Error("bad driver installation"); }}), /bad driver installation/);
+});
 test("MPK reserved inputs cannot be recorded, and bound buttons fire once per press", async (t) => {
   const { backend, call, fail, watch, clock } = await setup(t);
   backend.inputs = () => [software, din, prefix + "DAW Port", prefix + "Plugin Port"];

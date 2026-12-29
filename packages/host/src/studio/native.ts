@@ -11,6 +11,7 @@ import type { Call, Roots } from "../transfers.js";
 import {
   sameTarget,
   type Inventory,
+  type InstrumentPatch,
   type Peer,
   type Settings,
   type Target,
@@ -18,76 +19,21 @@ import {
   type Value,
   type Values,
 } from "./model.js";
-import { createMpc, mpcChange, readMpc } from "./mpc.js";
+import { createMpc, mpcChange, readMpc, mpcControlsDisabled } from "./mpc.js";
 import { translate, type Command } from "./sync.js";
 import { toLive } from "../session-native.js";
 
+import { reserveProduction } from "./repository.js";
+
 export type Plan = { id: string; settings: Settings; title: string };
-import { type Discovery, type Patch } from "./sound.js";
-export async function installedPatches(call: Call, query: string): Promise<Discovery> {
-  const candidates: Patch[] = [],
-    warnings: string[] = [];
-  const seen = new Set<string>(),
-    ambiguous = new Set<string>();
-  for (const kind of ["library", "unit"] as const) {
-    try {
-      const options = { query, limit: 100 };
-      const page = z
-        .object({
-          items: z
-            .array(z.object({ name: z.string(), category: z.string().optional(), manufacturer: z.string().optional() }))
-            .max(100),
-          total: z.int().nonnegative(),
-          truncated: z.boolean().optional(),
-          unavailable: z.array(z.string()).optional(),
-        })
-        .parse(
-          await (kind === "library"
-            ? call("gb_list_sounds", { ...options, inventory: true })
-            : call("gb_list_plugins", { ...options, kind: "aumu" })),
-        );
-      if (page.unavailable?.length) warnings.push("Some sound folders are missing or inaccessible.");
-      if (page.truncated || page.total > page.items.length) warnings.push("Narrow your search to see more matches.");
-      for (const entry of page.items) {
-        const preset = [kind === "library" ? entry.category : entry.manufacturer, entry.name]
-          .filter(Boolean)
-          .join("/")
-          .normalize("NFC")
-          .trim();
-        if (
-          !preset ||
-          preset.length > 200 ||
-          preset.split("/").some((x) => !x || x === "." || x === "..") ||
-          preset.startsWith("Users/")
-        )
-          continue;
-        const id = kind + "/" + preset;
-        if (seen.has(id)) {
-          ambiguous.add(id);
-          continue;
-        }
-        seen.add(id);
-        candidates.push({ app: "garageband", kind, preset });
-      }
-    } catch {
-      warnings.push(
-        kind === "library"
-          ? "Check access to your GarageBand sound library."
-          : "Audio Unit inventory unavailable. Check registration in GarageBand.",
-      );
-    }
-  }
-  if (ambiguous.size) warnings.push("Duplicate names were omitted. Choose the exact source manually.");
-  if (candidates.some((c) => c.kind === "unit"))
-    warnings.push("Registered Audio Units still need activation and manual preset selection.");
-  return { candidates: candidates.filter((c) => !ambiguous.has(c.kind + "/" + c.preset)), warnings };
-}
 export interface Adapter {
-  patches?(query: string): Promise<Discovery>;
   timebase?(ppq: number): void;
+  reserve?(p: Peer, plan: Plan, request: string): Promise<void>;
   preflight?(p: Peer, plan: Plan): Promise<void>;
   owns?(p: Peer, id: string, target: Target): Promise<boolean>;
+  verifyAttachment?(p: Inventory): Promise<void>;
   controlsFree?(inv: Inventory): Promise<boolean>;
+  sounds?(query: string): Promise<{ candidates: InstrumentPatch[]; incomplete: boolean }>;
   patch?(inv: Inventory, track: Track, load?: string): Promise<string | undefined>;
   audition?(inv: Inventory, track: Track, measure: boolean): Promise<number | undefined>;
   monitor?(inv: Inventory, track: Track, select: boolean): Promise<void>;
@@ -136,12 +82,17 @@ const beats = z.object({
   version: str.nullish(),
   bundleId: str.nullish(),
   edition: str.optional(),
+  instance: z.object({ pid: z.int().positive(), launchedAt: z.number().positive() }).optional(),
+  activation: z.enum(["active", "inactive", "unknown"]).optional(),
+  activationConflict: z.boolean().optional(),
 });
 const arrangement = z.object({
   project_token: str.min(1),
   project_path: str.optional(),
   studio_protocol: num.optional(),
   tempo_controlled: z.boolean().optional(),
+  controller_mapping_present: z.boolean().optional(),
+  bb_tracks: z.array(z.object({ type: str, midi_input_enabled: z.boolean().optional(), midi_inputs: z.array(str).optional() })).optional(),
   name: str,
   tempo: num,
   modified: z.boolean(),
@@ -158,6 +109,8 @@ const arrangement = z.object({
     z.object({
       index: num,
       track_id: num,
+      type: str.optional(),
+      midi_input_enabled: z.boolean().optional(),
       midi_inputs: z.array(str).optional(),
       name: str,
       solo: z.boolean(),
@@ -180,8 +133,9 @@ async function document(path: string, tracks: Track[]): Promise<Target> {
     throw Error("Choose a saved, non-aliased document.");
   const f = await lstat(path, { bigint: true });
   if (!f.isDirectory() && !f.isFile()) throw Error("Unsafe document");
-  const identity = digest([path, String(f.dev), String(f.ino), String(f.birthtimeNs)]);
-  return { name: basename(path), identity, locator: path, tracks };
+  const resource = [String(f.dev), String(f.ino), String(f.birthtimeNs)];
+  const identity = digest([path, ...resource]);
+  return { name: basename(path), identity, resource: digest(resource), locator: path, tracks };
 }
 async function fresh(path: string) {
   if (
@@ -216,6 +170,7 @@ export async function verifyBridge(plugin: string) {
     .digest("hex");
 }
 export class Native implements Adapter {
+  private activatedMpc?: string;
   private ppq = 480;
   timebase(ppq: number) {
     this.ppq = ppq;
@@ -236,14 +191,22 @@ export class Native implements Adapter {
   }
   async owns(p: Peer, id: string, target: Target) {
     if (this.path(p, id) !== target.locator) return false;
-    if (p === "mpc") {
-      const xpj = z
-        .object({ checks: z.array(z.object({ name: str, status: str })) })
-        .parse(await this.call("akai_check_mpc_project", { path: id + "/" + id + ".xpj" }));
-      if (!["files", "samples"].every((n) => xpj.checks.some((c) => c.name === n && c.status === "pass")))
-        throw Error("Inspect MPC project data and sample references before linking.");
-    }
+    if (p === "mpc") await this.verifyMpcAssets(target);
     return true;
+  }
+  private async verifyMpcAssets(target: Target) {
+    const path = target.locator;
+    if (!path || (await realpath(path)) !== path || !/\.xpj$/i.test(path)) throw Error("Verify the saved MPC document.");
+    const xpj = z.object({ checks: z.array(z.object({ name: str, status: str })) })
+      .parse(await this.call("akai_check_mpc_project", { path, osVersion: "3.0" }));
+    if (!["files", "samples", "media references"].every((n) => xpj.checks.some((c) => c.name === n && c.status === "pass")))
+      throw Error("Inspect MPC project data and sample references before linking.");
+  }
+  async verifyAttachment(inv: Inventory) {
+    if (inv.peer !== "mpc" || !inv.document) return;
+    await this.guard(inv);
+    await this.verifyMpcAssets(inv.document);
+    await this.guard(inv);
   }
   async monitor(inv: Inventory, track: Track, select: boolean) {
     if (inv.peer === "garageband") {
@@ -266,7 +229,7 @@ export class Native implements Adapter {
         throw Error("Enable Snoop lmms on the assigned instrument track only.");
     } else {
       const app = await this.mpc();
-      if (!app.bundleId || app.edition !== "beats") throw Error("Check MPC 3 Beats.");
+      if (!app.bundleId || app.edition !== "beats" || app.activation !== "active") throw Error("Verify MPC 3 Beats activation.");
       const s = await readMpc(app.bundleId);
       const selected = s.nodes.filter(
         (n) => n.selected && n.role === "AXRow" && n.identifier && /track/i.test(n.identifier),
@@ -275,8 +238,37 @@ export class Native implements Adapter {
         throw Error("Select and verify one MPC track.");
     }
   }
-  async patches(query: string) {
-    return installedPatches((name, args) => this.call(name, args), query);
+  private async starter(layout: "keys" | "beat") {
+    const name = layout === "keys" ? "Steinway Grand Piano" : "SoCal";
+    const { candidates } = await this.sounds(name);
+    const matches = candidates.filter((p) => p.kind === "library" && p.preset.split("/").at(-1) === name);
+    if (matches.length !== 1) throw Error("Verify one installed GarageBand starter patch: " + name);
+    return matches[0]!.preset.split("/");
+  }
+  async sounds(query: string) {
+    const page = z.object({ total: z.int().nonnegative(), items: z.array(z.object({
+      name: str, category: str.optional(), code: str.optional(), manufacturer: str.optional(),
+    })), truncated: z.boolean().optional(), unavailable: z.array(str).optional() });
+    const candidates: InstrumentPatch[] = [];
+    let incomplete = false;
+    for (const kind of ["library", "unit"] as const) {
+      const tool = kind === "library" ? "gb_sound_palette" : "gb_list_plugins";
+      const params = kind === "library" ? {} : { kind: "instrument" };
+      try {
+        const result = page.parse(await this.call(tool, { ...params, query, offset: 0, limit: 200 }));
+        incomplete ||= !!result.truncated || !!result.unavailable?.length || result.total > result.items.length;
+        for (const item of result.items) {
+          const groups = (item.category ?? "").split("/").filter((x) => x && x !== "Instrument")
+            .map((x) => x.replace(/^z\d+\s+/i, ""));
+          const preset = kind === "library" ? [...groups, item.name].join("/") :
+            [item.manufacturer, item.name, item.code].filter(Boolean).join(" / ");
+          if (preset.length <= 200) candidates.push({ app: "garageband", kind, preset });
+        }
+      } catch {
+        incomplete = true;
+      }
+    }
+    return { candidates: candidates.sort((a, b) => a.preset.localeCompare(b.preset)), incomplete };
   }
   async patch(inv: Inventory, t: Track, load?: string) {
     if (inv.peer !== "garageband") return;
@@ -313,17 +305,40 @@ export class Native implements Adapter {
     await play();
   }
   async controlsFree(inv: Inventory) {
-    if (inv.peer !== "garageband") return false;
+    if (inv.peer === "lmms") {
+      const state = await this.lm();
+      if (state.project_token !== inv.token || state.controller_mapping_present !== false || !state.bb_tracks) return false;
+      return [...state.tracks, ...state.bb_tracks].every((track) =>
+        !!track.type && (track.type !== "instrument" || track.midi_input_enabled === false ||
+          (track.midi_input_enabled === true && !!track.midi_inputs?.length &&
+            track.midi_inputs.every((input) => /^Snoop lmms$/i.test(input)))));
+    }
+    if (inv.peer === "mpc") {
+      const app = await this.mpc();
+      if (app.edition !== "beats" || app.activation !== "active" || !app.bundleId) return false;
+      const state = await readMpc(app.bundleId);
+      return state.file === inv.document?.locator && mpcControlsDisabled(state.nodes);
+    }
     const result = (await this.call("gb_midi_controller_status", { openSettings: false })) as {
       mpkMiniIV: boolean | null;
     };
     return result.mpkMiniIV === false;
+  }
+  async reserve(p: Peer, { id, title, settings }: Plan, request: string) {
+    const root = this.roots[p === "mpc" ? "akai" : p];
+    await storage(root);
+    await reserveProduction(root, id, request, { peer: p, title, settings, output: this.path(p, id) });
   }
   async preflight(p: Peer, { id, settings }: Plan) {
     const path = this.path(p, id);
     await storage(this.roots[p === "mpc" ? "akai" : p]);
     if ((p === "mpc" || (p === "lmms" && settings.layout === "beat")) && settings.meter !== "4/4")
       throw Error("Use 4/4 for this starter or attach matching projects manually.");
+    if (p === "mpc") {
+      const app = await this.mpc();
+      if (!app.installed || !app.running || app.conflict || !app.bundleId || app.edition !== "beats" || app.activation !== "active")
+        throw Error("Confirm the running MPC 3 Beats edition and its activation before creation.");
+    }
     if (p === "lmms") {
       if (settings.bpm < 45) throw Error("LMMS project creation needs at least 45 BPM.");
       if (settings.layout === "keys") await fresh(join(this.roots.lmms, id + "-empty.mmp"));
@@ -334,12 +349,23 @@ export class Native implements Adapter {
           ? "C G D A E B F# C# F Bb Eb Ab Db Gb Cb"
           : "A E B F# C# G# D# A# D G C F Bb Eb Ab";
       if (!allowed.split(" ").includes(settings.key.tonic)) throw Error("Choose a key visible in GarageBand.");
+      if (settings.layout !== "blank") await this.starter(settings.layout);
       await storage(dirname(path));
     }
     await fresh(p === "mpc" ? dirname(path) : path);
   }
   private async mpc() {
-    return beats.parse(await this.call("mpc3_detect_edition", {}));
+    const app = beats.parse(await this.call("mpc3_detect_edition", {}));
+    const instance = app.installed && app.running && !app.conflict && app.bundleId && app.version && app.instance
+      ? JSON.stringify([app.bundleId, app.version, app.instance.pid, app.instance.launchedAt])
+      : undefined;
+    if (app.edition !== "beats" || app.activation === "inactive" || app.activationConflict || this.activatedMpc !== instance)
+      this.activatedMpc = undefined;
+    if (instance && app.edition === "beats" && !app.activationConflict) {
+      if (app.activation === "active") this.activatedMpc = instance;
+      else if (this.activatedMpc === instance) app.activation = "active";
+    }
+    return app;
   }
   private async bridge(action: "studio_open" | "studio_tempo", data: Record<string, unknown>) {
     const entry: string = "@snoop/lmms-mcp/snoop/live.mjs";
@@ -397,7 +423,7 @@ export class Native implements Adapter {
         solo: tracks.some((t) => t.soloed === undefined) ? undefined : flag(tracks.map((t) => !!t.soloed)),
         clock:
           state.bar && state.beat && n && g.timeSignature?.endsWith("/4")
-            ? { at: ((state.bar - 1) * n + state.beat - 1) * duration, width: duration + performance.now() - started }
+            ? { at: ((state.bar - 1) * n + state.beat - 1) * duration, width: duration + performance.now() - started, domain: "GarageBand bar/beat", sampledAt: performance.now() }
             : undefined,
         fields: {
           tempo: "verified",
@@ -417,10 +443,17 @@ export class Native implements Adapter {
       if (!app.running) return no(peer, "closed", "Open MPC 3 Beats.");
       if (!app.bundleId || app.edition !== "beats")
         return no(peer, "incompatible", "Verify MPC 3 Beats edition and Accessibility.");
+      const identity = { edition: "MPC 3 Beats", version: app.version ?? undefined, activation: app.activation ?? "unknown" } as const;
+      if (app.activation !== "active") return {
+        ...no(peer, app.activation === "inactive" ? "denied" : "unknown",
+          app.activation === "inactive" ? "Activate MPC 3 Beats before creating or linking a project."
+            : "Show the MPC 3 Beats activation status and retry. Use a reviewed file transfer if activation is unavailable."),
+        ...identity,
+      };
       const s = await readMpc(app.bundleId);
       if (!s.file)
         return s.w.edited === false && /^MPC 3 Beats$|^Welcome|^Home/i.test(s.w.title ?? "")
-          ? no(peer, "idle", "MPC start screen")
+          ? { ...no(peer, "idle", "MPC start screen"), ...identity }
           : no(peer, "busy", "Save the project and expose its XPJ identity.");
       if (
         !/\.xpj$/i.test(s.file) ||
@@ -438,21 +471,22 @@ export class Native implements Adapter {
         status: "ready",
         document: doc,
         token: digest([doc.identity, s.sequence]),
-        detail: "Sequence " + s.sequence + " · bank " + (s.bank ?? "unknown"),
-        version: app.version ?? "3",
+        detail: "Sequence " + s.sequence + " · bank " + (s.bank ?? "unknown") + " · program " + (s.program ?? "unverified") + " · activation " + (app.activation ?? "unknown"),
+        ...identity,
         values: { tempo: s.bpm, meter: s.meter },
         clock:
           Number.isFinite(s.bar) && Number.isFinite(s.beat) && s.meter.endsWith("/4")
             ? {
                 at: (((s.bar - 1) * Number(s.meter.split("/")[0]) + s.beat - 1) * 60000) / s.bpm,
                 width: 60000 / s.bpm + performance.now() - started,
+                domain: "MPC bar/beat", sampledAt: performance.now(),
               }
             : undefined,
         playing: s.playing,
         recording: s.recording,
         cycle: s.cycle,
         solo: s.solo,
-        fields: { tempo: "verified", transport: "verified", playhead: "read" },
+        fields: { tempo: "verified", ...(s.meter ? { meter: "read" as const } : {}), transport: "verified", playhead: "read" },
       };
     }
     if (!(await lstat(lmms).catch(() => null))) return no(peer, "missing", "Install matching LMMS in Applications.");
@@ -478,7 +512,7 @@ export class Native implements Adapter {
       if (t.panning != null) values[id + "/pan"] = (t.panning + 100) / 200;
       values[id + "/mute"] = t.muted;
       const clip = t.clips.length === 1 ? t.clips[0] : undefined;
-      rows.push({ id, name: t.name, ...(clip ? { clip: String(clip.clip_id), start: clip.start } : {}) });
+      rows.push({ id, name: t.name, ...(t.type === "instrument" ? { role: "midi" } : t.type === "sample" ? { role: "audio" } : {}), ...(clip ? { clip: String(clip.clip_id), start: clip.start } : {}) });
       if (clip && l.tracks.length <= 16) {
         const raw = await this.call("lmms_live_inspect", {
           view: "notes",
@@ -489,7 +523,7 @@ export class Native implements Adapter {
         if (
           result.success &&
           result.data.project_token === l.project_token &&
-          result.data.notes.every((n) => !n.panning && n.volume > 0 && n.volume <= 100)
+          result.data.notes.every((n) => n.simple === true && !n.panning && n.volume > 0 && n.volume <= 100)
         ) {
           values[id + "/notes"] = fromLive(result.data.notes, clip.start, this.ppq);
           notes = true;
@@ -509,7 +543,8 @@ export class Native implements Adapter {
       recording: l.recording,
       cycle: l.cycle,
       solo: l.tracks.some((t) => t.solo),
-      clock: { at: (l.position * 60000) / (l.tempo * 48), width: 60000 / (l.tempo * 48) + performance.now() - started },
+      clock: { at: (l.position * 60000) / (l.tempo * 48), width: 60000 / (l.tempo * 48) + performance.now() - started,
+        domain: "LMMS ticks at 48 PPQ", sampledAt: performance.now() },
       input: l.tracks.some((t) => t.midi_inputs?.some((n) => /mpk.*mini/i.test(n)))
         ? "Direct MPK monitor enabled"
         : "Check Snoop LMMS routing",
@@ -567,9 +602,9 @@ export class Native implements Adapter {
     await storage(this.roots[p === "mpc" ? "akai" : p]);
     if (p === "mpc") {
       const app = await this.mpc();
-      if (app.edition !== "beats" || !app.bundleId || s.meter !== "4/4")
+      if (app.edition !== "beats" || app.activation !== "active" || !app.bundleId || s.meter !== "4/4")
         throw Error("Check MPC edition and 4/4 support.");
-      await createMpc(app.bundleId, this.roots.akai, id, s.bpm);
+      await createMpc(app.bundleId, this.roots.akai, id, s.bpm, s.layout);
     } else if (p === "garageband") {
       const filename = id + ".band";
       await fresh(join(this.roots.garageband, "donors", filename));
@@ -591,9 +626,43 @@ export class Native implements Adapter {
         keySignature: s.key.tonic + " " + s.key.mode,
       });
       if ((await untitled()) !== name) throw Error("Unexpected GarageBand project.");
+      let starterTrack: number | undefined;
+      let starter: string[] | undefined;
+      if (s.layout !== "blank") {
+        starter = await this.starter(s.layout);
+        await untitled();
+        const state = z.object({ tracks: z.array(z.object({ track: z.int().positive(), selected: z.boolean(), libraryPath: z.array(str).optional() })) });
+        const selected = state.parse(await this.call("gb_list_tracks", {})).tracks.filter((t) => t.selected);
+        if (selected.length === 1 && selected[0]!.libraryPath) {
+          starterTrack = selected[0]!.track;
+          await untitled();
+          await this.call("gb_set_sound", { track: starterTrack, path: starter });
+        } else {
+          await untitled();
+          const added = z.object({ added: z.int().positive() }).parse(await this.call("gb_add_track", { kind: "software", sound: starter }));
+          starterTrack = added.added;
+        }
+        await untitled();
+        const target = state.parse(await this.call("gb_list_tracks", {})).tracks.filter((t) => t.selected);
+        if (target.length !== 1 || target[0]!.track !== starterTrack || target[0]!.libraryPath?.join("/") !== starter.join("/"))
+          throw Error("Verify the selected starter track and patch before saving.");
+      }
       const tracks = mix.parse(await this.call("gb_get_mix", {})).tracks;
       if (!tracks.length || (await untitled()) !== name) throw Error("Verify the software instrument track.");
-      await this.call("gb_save_copy", { filename });
+      const saved = z.object({ path: str, tracks: z.array(z.object({
+        number: z.int().positive(), kind: z.enum(["instrument", "audio"]), name: str,
+      })) }).parse(await this.call("gb_save_copy", { filename }));
+      if (saved.path !== this.path(p, id) || (await realpath(saved.path)) !== saved.path)
+        throw Error("GarageBand saved to a different location. Inspect the package.");
+      if (s.layout !== "blank" && !saved.tracks.some((lane) => lane.kind === "instrument" && lane.number === starterTrack &&
+          tracks.some((native) => lane.number === native.track && native.name === lane.name)))
+        throw Error("The saved instrument track does not match the new project's track list.");
+      const settings = prefs.parse(await this.call("gb_get_project_settings", {}));
+      const after = status.parse(await this.call("gb_status", {})).documents;
+      if (after.length !== 1 || after[0]?.path !== saved.path || after[0].modified ||
+          settings.tempo !== s.bpm || settings.timeSignature !== s.meter ||
+          settings.keySignature !== s.key.tonic + " " + s.key.mode)
+        throw Error("Verify the reopened project identity, key, tempo and meter before linking.");
     } else {
       const output = id + ".mmp",
         file = join(this.roots.lmms, output);
@@ -691,7 +760,7 @@ export class Native implements Adapter {
       );
       if (
         raw.project_token !== l.project_token ||
-        raw.notes.some((n) => n.panning || !n.volume || n.volume > 100) ||
+        raw.notes.some((n) => n.simple !== true || n.panning || !n.volume || n.volume > 100) ||
         digest(fromLive(raw.notes, clip.start, this.ppq)) !== digest(current.values[path])
       )
         throw Error("Inspect clip expression before replacing notes.");
@@ -772,5 +841,5 @@ function fromLive(notes: z.infer<typeof noteData>["notes"], start: number, ppq: 
 const noteData = z.object({
   project_token: str,
   clip_hash: str,
-  notes: z.array(z.object({ pos: num, length: num, key: num, volume: num, panning: num.optional() })).max(512),
+  notes: z.array(z.object({ pos: num, length: num, key: num, volume: num, panning: num.optional(), simple: z.boolean().optional() })).max(512),
 });

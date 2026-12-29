@@ -1,5 +1,6 @@
-import { readdir, lstat, mkdir, open, realpath, readFile } from "node:fs/promises";
+import { readdir, lstat, mkdir, open, realpath, readFile, link, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { digest, type Store, type Vault } from "@splitin/spiderman-core";
 import { latestRevision, listRevisions, Slug, type RevisionFile, type Song, type readRevision } from "@snoop/song";
 import { verifyReturns } from "./returns.js";
@@ -9,28 +10,9 @@ import { decodeBinding, link2, path2, type Links } from "./model.js";
 export type Base = Awaited<ReturnType<typeof readRevision>>;
 export type Access = {
   inspect: (id: string, n: number) => Promise<Base>;
-  commit: (
-    song: Song,
-    base: Base | null,
-    note: string,
-    files: RevisionFile[],
-    inherit?: Base,
-  ) => Promise<{ revision: number }>;
+  commit: (song: Song, base: Base | null, note: string, files: RevisionFile[]) => Promise<{ revision: number }>;
   create: (song: Song) => Promise<unknown>;
 };
-const takeAsset = /^takes\/(?:[0-9a-f]{64}\/)?(?:raw\.json|original\.mid|quantized\.mid|groove\.mid)$/;
-export async function inheritSources(base: Base, files: RevisionFile[]) {
-  const replacing = files.some((f) => f.path === "takes/raw.json");
-  const previous = base.manifest.files.find((f) => f.path === "takes/raw.json");
-  for (const f of base.manifest.files) {
-    if (!takeAsset.test(f.path) && !/^returns\/(?:mix\.wav|report\.json)$/.test(f.path)) continue;
-    const path =
-      replacing && previous && /^takes\/[^/]+$/.test(f.path)
-        ? f.path.replace("takes/", "takes/" + previous.sha256 + "/")
-        : f.path;
-    if (!files.some((x) => x.path === path)) files.push({ path, data: await checkedBytes(base.dir, f.path, f.sha256) });
-  }
-}
 export class Journal {
   constructor(
     private store: Store,
@@ -101,6 +83,28 @@ export function playback(song: Song, l: Links, ids?: string[]) {
   }
   return [...selected];
 }
+export async function reserveProduction(root: string, id: string, request: string, plan: unknown) {
+  Slug.parse(id);
+  const dir = join(root, ".studio-reservations");
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  if (await realpath(dir) !== dir) throw Error("Use a direct workspace for project reservations.");
+  const file = join(dir, id + ".json");
+  const body = JSON.stringify({ request, id, plan });
+  const stage = join(dir, "." + randomUUID());
+  const f = await open(stage, "wx", 0o600);
+  try {
+    try { await f.writeFile(body); await f.sync(); } finally { await f.close(); }
+    try { await link(stage, file); } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    if (!(await lstat(file)).isFile() || await readFile(file, "utf8") !== body)
+      throw Error("Another creation request reserved these project names.");
+    const directory = await open(dir, "r");
+    try { await directory.sync(); } finally { await directory.close(); }
+  } finally {
+    await unlink(stage);
+  }
+}
 export class Library {
   constructor(
     readonly root: string,
@@ -127,7 +131,7 @@ export class Library {
         out.push({
           id: d.name,
           revision: n,
-          revisions: await listRevisions(this.root, d.name),
+          revisions: await listRevisions(this.root,d.name),
           title: base.song.title,
           version: b?.version,
           peers: b ? Object.keys(b.peers) : [],
@@ -139,26 +143,8 @@ export class Library {
     }
     return out;
   }
-  async reserve(id: string, request: string, plan: unknown) {
-    Slug.parse(id);
-    const dir = join(this.root, ".studio-reservations");
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    if ((await realpath(dir)) !== dir) throw Error("Use a direct song library for reservations.");
-    const path = join(dir, id + ".json");
-    const body = JSON.stringify({ request, id, plan });
-    const f = await open(path, "wx", 0o600).catch((e: NodeJS.ErrnoException) => {
-      if (e.code !== "EEXIST") throw e;
-      return null;
-    });
-    if (f)
-      try {
-        await f.writeFile(body);
-        await f.sync();
-      } finally {
-        await f.close();
-      }
-    if (!(await lstat(path)).isFile() || (await readFile(path, "utf8")) !== body)
-      throw Error("Another creation request reserved these project names.");
+  reserve(id: string, request: string, plan: unknown) {
+    return reserveProduction(this.root, id, request, plan);
   }
   async create(song: Song, attempted: boolean) {
     const b = await this.latest(song.id);
@@ -176,19 +162,12 @@ export class Library {
     await this.access.create(song);
     return (await this.latest(song.id))!;
   }
-  async save(
-    base: Base,
-    links: Links | null,
-    note: string,
-    song = base.song,
-    extra: RevisionFile[] = [],
-    inherit = base,
-  ) {
+  async save(base: Base, links: Links | null, note: string, song = base.song, extra: RevisionFile[] = []) {
     const files: RevisionFile[] = [
       links ? bindingFile(links) : { path: "session/disconnected.json", data: JSON.stringify({ from: base.revision }) },
       ...extra,
     ];
-    const v = await this.access.commit(song, base, note, files, inherit);
+    const v = await this.access.commit(song, base, note, files);
     return this.access.inspect(song.id, v.revision);
   }
   async restore(base: Base, n: number) {
@@ -196,6 +175,6 @@ export class Library {
     const audio: RevisionFile[] = [];
     for (const p of old.song.parts)
       if (p.kind === "audio") audio.push({ path: p.file, data: await checkedBytes(old.dir, p.file, p.sha256) });
-    return this.save(base, null, "Restored as an unlinked copy of revision " + n, old.song, audio, old);
+    return this.save(base, null, "Restored as an unlinked copy of revision " + n, old.song, audio);
   }
 }

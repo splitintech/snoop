@@ -19,6 +19,10 @@ The shared level meter in `packages/song/src/levels.ts` adapts the pinned LMMS s
 
 Every MCP tool these projects register is listed in [`contracts/upstream-tools.json`](contracts/upstream-tools.json) and mapped in [`contracts/parity-map.json`](contracts/parity-map.json).
 
+### Native MIDI driver
+
+The bundled @julusian/midi 3.9.0 source and RtMidi retain their upstream licenses inside the package. Snoop's macOS build removes the nonthrowing specification from CoreMIDI client creation and releases the temporary client name when macOS refuses the request. The patched source, both macOS prebuilds and upstream notices are in the locked local npm archive. Rebuild it with the original npm 3.9.0 archive and the pinned Node toolchain. [Driver build script](scripts/pack-midi-driver.mjs)
+
 ### Separate GPL plugin
 
 [Agent Bridge by Jx9x](https://github.com/Jx9x/lmms-mcp-bridge/tree/5e6f57b1c3dc63c3330b559633b2a565a3557ceb/plugin/agentbridge), Copyright (C) 2026 Jx9x, GPL-2.0-or-later. The [macOS port](bridges/lmms-bridge/README.md) includes the original command schema header and [licence](bridges/lmms-bridge/LICENSE). Its entry point, pipe server, validation and live model commands were adapted for LMMS 1.3 on 2026-12-18. The MIT packages communicate over a socket. Binary distribution requires legal review.

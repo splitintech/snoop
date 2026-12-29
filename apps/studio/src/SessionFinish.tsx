@@ -4,16 +4,7 @@ import { request, read, reference, type Revision, type Args, type Action, type P
 export type Send = (name: string, args?: Args) => Promise<unknown>;
 type Review = {
   review: string;
-  lanes: {
-    id: string;
-    name: string;
-    kind: string;
-    player?: string;
-    reason?: string;
-    startFrames?: number;
-    latency?: number;
-    frames?: number;
-  }[];
+  lanes: { id: string; name: string; kind: string; player?: string; reason?:string; startFrames?:number; latency?:number; frames?:number }[];
   warning?: string;
   settings?: { targetLufs: number; ceilingDb: number; fadeOutSeconds: number };
   excluded?: { part: string; reason: string }[];
@@ -95,13 +86,7 @@ export function Finish({
             <small key={l.id}>
               {l.name} · {l.kind === "audio" ? "Saved WAV" : "MIDI"}
               {l.player ? " · " + l.player : ""}
-              {l.reason && (
-                <>
-                  {" "}
-                  · {l.reason} · start {l.startFrames} frames · length {l.frames} frames · compensation {l.latency}{" "}
-                  frames
-                </>
-              )}
+              {l.reason && <> · {l.reason} · start {l.startFrames} frames · length {l.frames} frames · compensation {l.latency} frames</>}
             </small>
           ))}
           {plan.settings && (

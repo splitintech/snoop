@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { chmod, lstat, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setBundledBinModes } from "../scripts/phase9/image.mjs";
 import {
   accepted,
   productionConfig,
@@ -9,6 +13,22 @@ import {
   versionOf,
   requireDraft,
 } from "../scripts/distribution.mjs";
+test("bundled workspace CLI modes agree after fresh and incremental compiles", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "snoop-bin-mode-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const server = join(dir, "server.js");
+  await writeFile(server, "#!/usr/bin/env node\n");
+  for (const mode of [0o644, 0o755]) {
+    await chmod(server, mode);
+    await setBundledBinModes(dir, { server: "server.js", alias: "server.js", excluded: "owner-cli.mjs" });
+    assert.equal((await lstat(server)).mode & 0o777, 0o755);
+  }
+  await assert.rejects(lstat(join(dir, "owner-cli.mjs")), { code: "ENOENT" });
+  await assert.rejects(setBundledBinModes(dir, { misplaced: "../outside" }), /outside/);
+  await symlink(server, join(dir, "link"));
+  await assert.rejects(setBundledBinModes(dir, { linked: "link" }), /regular/);
+});
+
 const team = "A123456789",
   head = "1".repeat(40),
   digest = "2".repeat(64),

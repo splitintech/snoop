@@ -13,6 +13,7 @@ export type App = string;
 
 export interface RunningApp {
   pid: number;
+  launchedAt?: number;
   name: string;
   bundleId?: string;
   path?: string;

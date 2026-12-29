@@ -135,6 +135,7 @@ async function prepareSigned(app, work, version, source, owner) {
   for (const helper of [
     "ax/bin/snoop-ax",
     "ax/bin/studio-clock",
+    "ax/bin/studio-midi",
     "garageband-mcp/bin/gb-helper",
     "garageband-mcp/bin/tab-ocr",
     "garageband-mcp/bin/gm-render",

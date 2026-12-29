@@ -104,6 +104,7 @@ export function system(env: NodeJS.ProcessEnv) {
         version: selected?.version ?? null,
         bundleId: ambiguous ? null : (selected?.id ?? null),
         running: !ambiguous && matches.length === 1,
+        ...(!ambiguous && matches[0]?.launchedAt ? { instance: { pid: matches[0].pid, launchedAt: matches[0].launchedAt } } : {}),
       };
     },
     openCenter,

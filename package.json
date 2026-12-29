@@ -20,7 +20,7 @@
     "check": "npm run lint && npm run check:parity && npm run check:catalogue && npm run check:vendor && npm run build && npm run check:schemas && npm test",
     "check:parity": "node scripts/check-parity.mjs",
     "check:catalogue": "node scripts/generate-catalogue.mjs --check",
-    "check:vendor": "node scripts/pack-spiderman.mjs --verify",
+    "check:vendor": "node scripts/pack-spiderman.mjs --verify && node scripts/pack-midi-driver.mjs --verify",
     "test": "npm run build && node --test \"tests/**/*.test.mjs\" \"packages/{song,midi,ax}/dist/test/**/*.test.js\" \"packages/garageband-mcp/dist/{test,snoop/test}/*.test.js\" && npm test -w @snoop/lmms-mcp",
     "generate:catalogue": "node scripts/generate-catalogue.mjs",
     "pack:spiderman": "node scripts/pack-spiderman.mjs",
@@ -97,6 +97,9 @@
     "packages/snoop-mcp",
     "apps/studio"
   ],
+  "dependencies": {
+    "@julusian/midi": "file:vendor/midi/julusian-midi-3.9.0-snoop.1.tgz"
+  },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.0",
     "@playwright/test": "^1.58.0",

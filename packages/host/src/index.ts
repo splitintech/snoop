@@ -10,7 +10,8 @@ import { digest } from "@splitin/spiderman-core";
 import { appPort } from "./apps.js";
 import { Dispatcher } from "./engine.js";
 import { Music } from "./music.js";
-import { Studio } from "./studio/coordinator.js";
+import { nativeInput } from "./studio/midi-stream.js";
+import { Studio, type ReadyObservation } from "./studio/coordinator.js";
 import { Native, type Adapter } from "./studio/native.js";
 import { Journal, Library, type Access } from "./studio/repository.js";
 import { songTools } from "./songs.js";
@@ -22,6 +23,8 @@ export type Client = Pick<Dispatcher, "list" | "submit">;
 export type Host = Awaited<ReturnType<typeof createHost>>;
 type Options = {
   studioAdapter?: Adapter;
+  onStudioReady?: (observation: ReadyObservation) => Promise<void>;
+  credentialService?: string;
   modelKeys?: Credentials;
   env?: NodeJS.ProcessEnv;
   ports?: Port[];
@@ -112,7 +115,7 @@ export async function createHost(options: Options = {}) {
       return tool.run(args);
     };
     let dispatcher: Dispatcher;
-    const keys = options.modelKeys ?? credentials(ephemeral || !!options.key);
+    const keys = options.modelKeys ?? credentials(ephemeral || !!options.key, options.credentialService);
     const music = new Music(roots.songs, keys, digest(state).slice(0, 16));
     let access!: Access;
     const song = songTools(
@@ -189,6 +192,10 @@ export async function createHost(options: Options = {}) {
       new Journal(store, vault),
       options.studioAdapter ?? new Native(call, roots, socket, join(state, "Bridge")),
       dispatcher.models,
+      options.onStudioReady,
+      ephemeral ? undefined : state,
+      (jobId) => music.status(jobId),
+      options.studioAdapter ? undefined : nativeInput,
     ));
     await dispatcher.init();
     await studio.init();

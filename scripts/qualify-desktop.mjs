@@ -34,6 +34,25 @@ const env = {
   SNOOP_STATE_DIR: join(scratch, "state"),
 };
 
+function editorProcesses() {
+  const rows = run("/bin/ps", ["-axo", "pid=,comm="]).split("\n");
+  return rows.map((row) => row.trim()).filter((row) =>
+    /\/Applications\/(?:GarageBand|LMMS|MPC(?: Beats)?)\.app\/Contents\/MacOS\//.test(row)).sort();
+}
+async function documentInventory(folder) {
+  const documents = [];
+  async function walk(dir, rel) {
+    const entries = await readdir(dir, { withFileTypes: true }).catch((e) => { if(e.code === "ENOENT") return []; throw e; });
+    for (const entry of entries) {
+      const name = join(rel, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (/\.(?:band|mmpz?|xpj)$/i.test(entry.name) || /^rev-\d+$/.test(entry.name)) documents.push(name);
+      else if (entry.isDirectory()) await walk(join(dir, entry.name), name);
+    }
+  }
+  await walk(folder, "");
+  return documents.sort();
+}
 async function probe() {
   const manual = await readFile(join(resources, "Snoop-Manual.pdf"));
   assert.equal(manual.subarray(0, 5).toString(), "%PDF-");
@@ -47,8 +66,12 @@ async function probe() {
   assert.match(manifest.node, /^v24\./);
   for (const path of [
     "node",
+    "node_modules/@snoop/akai-mcp/dist/snoop/server.js",
+    "node_modules/@snoop/garageband-mcp/dist/snoop/server.js",
+    "node_modules/@snoop/lmms-mcp/server.mjs",
     "node_modules/@snoop/ax/bin/snoop-ax",
     "node_modules/@snoop/ax/bin/studio-clock",
+    "node_modules/@snoop/ax/bin/studio-midi",
     "node_modules/@snoop/garageband-mcp/bin/gb-helper",
     "node_modules/@snoop/garageband-mcp/bin/tab-ocr",
     "node_modules/@snoop/garageband-mcp/bin/gm-render",
@@ -71,6 +94,7 @@ async function probe() {
   const session = { mode: "mcp", id: "0".repeat(32) };
   await writeFile(join(scratch, "session.json"), JSON.stringify(session), { flag: "wx", mode: 0o600 });
   const scope = join(scratch, "client.json");
+  const before = editorProcesses(), documentsBefore = await documentInventory(env.SNOOP_SONGS_DIR);
   const child = spawn(node, [join(resources, "sidecar.mjs")], {
     cwd: scratch,
     env: { ...env, SNOOP_EPHEMERAL: "0", SNOOP_QUALIFICATION_DIR: scratch },
@@ -168,7 +192,11 @@ async function probe() {
         assert.ok(Object.values(r.result.helpers).length === 4 && Object.values(r.result.helpers).every(Boolean));
       checks[name] = r.state;
     }
+    const after = editorProcesses(), documentsAfter = await documentInventory(env.SNOOP_SONGS_DIR);
+    assert.deepEqual(after, before, "Passive startup changed the running editors");
+    assert.deepEqual(documentsAfter, documentsBefore, "Passive startup created a document");
     return {
+      passiveStartup: { editorCount: after.length, newProcesses: 0, newDocuments: 0 },
       sourceSha256: manifest.sourceSha256,
       scopeVerified: true,
       node: manifest.node,
@@ -247,10 +275,10 @@ try {
   const log = await readFile(out, "utf8");
   const launchPid = Number(log.match(/Snoop smoke PID (\d+)/)?.[1]);
   assert.ok(launchPid > 0, "No confirmation of app launch");
-  assert.ok(
-    log.includes("Snoop WebView connected to " + result.tools + " tools"),
-    "Packaged studio did not confirm readiness",
-  );
+  const visibleTools = log.match(/Snoop WebView connected to (\d+) tools/)?.[1];
+  const timeout = (await readFile(err, "utf8")).includes("readiness timed out");
+  assert(visibleTools !== undefined, "Packaged WebView did not acknowledge startup" + (timeout ? " before its deadline" : ""));
+  assert.equal(Number(visibleTools), result.tools, "Packaged WebView and sidecar must expose the same tool count");
   console.log(
     JSON.stringify(
       {

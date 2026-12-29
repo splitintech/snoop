@@ -13,7 +13,7 @@ export interface Credentials {
   set(id: string, key: string): void;
   delete(id: string): void;
 }
-export function credentials(ephemeral = false): Credentials {
+export function credentials(ephemeral = false, service = "net.splitin.snoop.models"): Credentials {
   if (ephemeral) {
     const keys = new Map<string, string>();
     return {
@@ -26,7 +26,7 @@ export function credentials(ephemeral = false): Credentials {
       },
     };
   }
-  const entry = (id: string) => new Entry("net.splitin.snoop.models", id);
+  const entry = (id: string) => new Entry(service, id);
   return {
     get: (id) => entry(id).getPassword(),
     set: (id, key) => entry(id).setPassword(key),

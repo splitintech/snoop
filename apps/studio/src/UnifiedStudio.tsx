@@ -18,8 +18,7 @@ const tonics = "C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B".split(" ");
 function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
   const [settings, set] = useState(v.settings),
     [title, name] = useState(""),
-    [song, pick] = useState(""),
-    [copyFrom, selectCopy] = useState(0);
+    [song, pick] = useState(""), [copyFrom,selectCopy]=useState(0);
   const patch = (diff: Partial<Options>) => set({ ...settings, ...diff });
   const row = v.songs?.find((x) => x.id === song);
   return (
@@ -61,27 +60,13 @@ function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
               <input value={title} onChange={(e) => name(e.target.value)} placeholder={v.preview} maxLength={80} />
             </label>
           )}
-          {mode === "Open" && row && row.revisions?.length > 1 && (
-            <label>
-              Song revision
-              <select value={copyFrom} onChange={(e) => selectCopy(Number(e.target.value))}>
-                <option value={0}>Latest · r{row.revision}</option>
-                {row.revisions
-                  .filter((n) => n < row.revision)
-                  .map((n) => (
-                    <option key={n} value={n}>
-                      Copy r{n} into a new revision
-                    </option>
-                  ))}
-              </select>
-              {copyFrom > 0 && (
-                <small role="status">
-                  A new unlinked revision will be saved. Review each project before reconnecting. Earlier revisions stay
-                  available.
-                </small>
-              )}
-            </label>
-          )}
+          {mode==="Open" && row && row.revisions?.length>1 && <label>Song revision
+            <select value={copyFrom} onChange={e=>selectCopy(Number(e.target.value))}>
+              <option value={0}>Latest · r{row.revision}</option>
+              {row.revisions.filter(n=>n<row.revision).map(n=><option key={n} value={n}>Copy r{n} into a new revision</option>)}
+            </select>
+            {copyFrom>0 && <small role="status">A new unlinked revision will be saved. Review each project before reconnecting. Earlier revisions stay available.</small>}
+          </label>}
           <div className="unifiedLine">
             {peers.map((p) => (
               <label key={p}>
@@ -109,16 +94,9 @@ function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
             <button
               className="primary"
               disabled={!row}
-              onClick={() =>
-                send("open", {
-                  song,
-                  selected: settings.selected,
-                  revision: row?.revision,
-                  ...(copyFrom ? { copyFrom } : {}),
-                })
-              }
+              onClick={() => send("open", { song, selected: settings.selected, revision: row?.revision,...(copyFrom?{copyFrom}:{}) })}
             >
-              {copyFrom ? "Copy revision and check projects" : "Check open projects"}
+              {copyFrom?"Copy revision and check projects":"Check open projects"}
             </button>
           ) : (
             <>
@@ -186,6 +164,8 @@ function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
                   </select>
                 </label>
               </div>
+              {settings.selected.includes("garageband") && settings.layout !== "blank" &&
+                <p>GarageBand starter instrument · {settings.layout === "keys" ? "Steinway Grand Piano" : "SoCal drum kit"}</p>}
               <details>
                 <summary>Startup preferences</summary>
                 <label>
@@ -207,10 +187,7 @@ function Form({ v, mode, send }: { v: View; mode: Mode; send: Send }) {
                   Uses these defaults and creates new files in every selected app. Never starts playback, a model or
                   recording.
                 </p>
-                <p role="status">
-                  Next project · {settings.pattern} {v.preview.slice(-14)} ·{" "}
-                  {settings.selected.map((p) => labels[p]).join(", ") || "Snoop only"}
-                </p>
+                <p role="status">Next project · {settings.pattern} {v.preview.slice(-14)} · {settings.selected.map(p=>labels[p]).join(", ")||"Snoop only"}</p>
                 <button onClick={() => send("settings", { settings })}>Save startup preferences</button>
               </details>
               <button
@@ -246,13 +223,7 @@ function Mapping({ v, send }: { v: View; send: Send }) {
               {v.apps.map(({ peer, document }) => (
                 <label key={peer}>
                   {labels[peer]}
-                  {v.matches
-                    ?.filter((m) => m.part === part.id && m.peer === peer)
-                    .map((m) => (
-                      <small key={m.track.id}>
-                        {m.eligible ? "Suggested" : "Check manually"} · {m.track.name} · {m.reason || "No strong match"}
-                      </small>
-                    ))}
+                  {v.matches?.filter(m=>m.part===part.id&&m.peer===peer).map(m=><small key={m.track.id}>{m.eligible?"Suggested":"Check manually"} · {m.track.name} · {m.reason||"No strong match"}</small>)}
                   <select
                     value={row?.tracks[peer]?.id ?? ""}
                     onChange={(e) => {
@@ -374,7 +345,10 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
     [source, port] = useState(""),
     [isolated, consent] = useState(false),
     [channel, ch] = useState("all"),
-    [control, setControl] = useState("");
+    [startTick, setStartTick] = useState(0),
+    [preRollMs, setPreRollMs] = useState(0),
+    [control, setControl] = useState(""),
+    [nativeOff, confirmNativeOff] = useState(false);
   const [bar, seek] = useState(1),
     [offset, start] = useState(0),
     [repeat, loop] = useState(false),
@@ -414,6 +388,9 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
           <input type="number" min={20} max={999} value={tempo} onChange={(e) => bpm(Number(e.target.value))} />
         </label>
         <button onClick={() => send("edit", { field: "tempo", value: tempo })}>Save tempo in Snoop</button>
+        {v.handoffs?.map((h) => <p key={h.peer + h.field} role="status">
+          {labels[h.peer]} · {h.field} · {h.reason === "quantization" ? "Review timing or velocity conversion" : "Live edit unavailable"}. A transfer requires review.
+        </p>)}
         <button onClick={transfers}>Review file transfers</button>
       </div>
       {Object.entries(v.values ?? {}).map(
@@ -485,6 +462,9 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
               Enable only the selected Snoop input in the destination app. USB and five-pin DIN are separate. DIN
               remains unverified.
             </p>
+            {v.ports.length > 0 && <details><summary>MPK endpoints</summary>
+              <ul>{v.ports.map((port) => <li key={port.direction + port.id}>{port.name} · {port.direction} · {port.role} · device {port.deviceId}</li>)}</ul>
+            </details>}
             <button onClick={() => send("devices")}>Check USB ports</button>
             <div className="unifiedGrid">
               <label>
@@ -494,11 +474,12 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
                   onChange={(e) => {
                     port(e.target.value);
                     setControl("");
+                    confirmNativeOff(false);
                   }}
                 >
                   <option value="">Choose a device</option>
                   {v.ports
-                    .filter((x) => x.role === "music")
+                    .filter((x) => x.direction === "input" && x.role === "music")
                     .map((x) => (
                       <option key={x.id} value={x.id}>
                         {x.name} · {x.deviceId}
@@ -538,10 +519,10 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
               </label>
               <label>
                 Transport
-                <select value={control} onChange={(e) => setControl(e.target.value)}>
+                <select value={control} onChange={(e) => { setControl(e.target.value); confirmNativeOff(false); }}>
                   <option value="">Native controls</option>
                   {v.ports
-                    .filter((x) => x.deviceId === input?.deviceId && x.role === "control")
+                    .filter((x) => x.direction === "input" && x.deviceId === input?.deviceId && x.role === "control")
                     .map((x) => (
                       <option key={x.id} value={x.id}>
                         Snoop · {x.name}
@@ -550,8 +531,10 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
                 </select>
               </label>
             </div>
+            {control && <label><input type="checkbox" checked={nativeOff} onChange={(e) => confirmNativeOff(e.target.checked)} />
+              I disabled native transport assignments. Record adds a marker to an armed take.</label>}
             <button
-              disabled={!part || !input || !isolated}
+              disabled={!part || !input || !isolated || (!!control && !nativeOff)}
               onClick={() =>
                 send("route", {
                   route: {
@@ -575,7 +558,11 @@ function Controls({ v, send, transfers }: { v: View; send: Send; transfers: () =
                   {v.route.source}
                 </p>
                 <button onClick={() => send("release")}>Release MIDI route</button>
-                {!v.capture.armed && <button onClick={() => send("arm")}>Arm local MIDI capture</button>}
+                {!v.capture.armed && <>
+                  <label>Arrangement start (ticks)<input type="number" min={0} value={startTick} onChange={(e) => setStartTick(Number(e.target.value))} /></label>
+                  <label>Pre-roll kept in original (ms)<input type="number" min={0} max={30000} value={preRollMs} onChange={(e) => setPreRollMs(Number(e.target.value))} /></label>
+                  <button onClick={() => send("arm", { startTick, preRollMs })}>Arm local MIDI capture</button>
+                </>}
               </>
             )}
             <p>{v.routeError || "Events " + v.events + " · interruptions " + v.interruptions}</p>
@@ -694,7 +681,7 @@ export function UnifiedStudio({
       ...([
         "arm",
         "sound",
-        "discoverSounds",
+        "soundSearch",
         "workflow",
         "publishTake",
         "scanReturns",
@@ -856,18 +843,15 @@ export function UnifiedStudio({
                             Identity {a.document.identity.slice(0, 12)} · {a.document.tracks.length} tracks
                           </p>
                         )}
-                        <p>
-                          {a.edition} · {a.access} · {a.monitor}
-                        </p>
+                        <p>{a.edition} · {a.access} · {a.monitor}</p>
+                        {a.location && <p>{a.location}</p>}
+                        {a.relocation && <p role="status">{a.relocation}</p>}
                         {a.fields.map((f) => (
                           <div key={f.field} className="unifiedField">
                             <span>{f.field}</span>
                             <span>
-                              {f.write ? "Read and write with verification" : f.observe ? "Read only" : "Unqualified"} ·{" "}
-                              {f.state} · {f.source}
-                              <small>
-                                {f.requires} · {f.evidence}
-                              </small>
+                              {f.write ? "Read and write with verification" : f.observe ? "Read only" : "Unqualified"} · {f.state} · {f.source}
+                              <small>{f.requires} · {f.evidence}</small>
                             </span>
                           </div>
                         ))}

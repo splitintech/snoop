@@ -20,12 +20,14 @@ import {
   type Peer,
   type Settings,
   type Inventory,
+  type InstrumentPatch,
   type Links,
   type Mapping,
   type Value,
 } from "./model.js";
 import { invalidate, playback, readStudio, type Journal, type Library, type Base } from "./repository.js";
 import { storage, type Adapter, type Plan } from "./native.js";
+import { nativeInput } from "./midi-stream.js";
 import {
   changes,
   canonical,
@@ -41,7 +43,7 @@ import {
   type Command,
 } from "./sync.js";
 import { endpoints, routeInput, Router, player } from "./routing.js";
-import { rankPatches, soundAction, describe, changeSound, checkSound } from "./sound.js";
+import { soundAction, describe, changeSound, checkSound } from "./sound.js";
 import { Recovery, space } from "./recovery.js";
 import { Workflows, flowInput } from "./workflow.js";
 import type { StudioModels } from "@snoop/models";
@@ -72,15 +74,9 @@ export const request = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("cleanup"), ids: z.array(z.uuid()).min(1).max(250) }),
   z.strictObject({ action: z.literal("workflow"), ...reviewed, flow: flowInput }),
   z.strictObject({ action: z.literal("abandon") }),
-  z.strictObject({
-    action: z.literal("discoverSounds"),
-    ...reviewed,
-    part: Slug,
-    query: z.string().trim().min(2).max(100),
-  }),
   z.strictObject({ action: z.literal("sound"), ...reviewed, sound: soundAction }),
   z.strictObject({ action: z.literal("stop") }),
-  z.strictObject({ action: z.literal("arm"), ...reviewed }),
+  z.strictObject({ action: z.literal("arm"), ...reviewed, startTick: z.int().nonnegative().default(0), preRollMs: z.int().min(0).max(30000).default(0) }),
   z.strictObject({ action: z.literal("finishTake") }),
   z.strictObject({ action: z.literal("release") }),
   z.strictObject({ action: z.literal("take"), id: z.uuid().optional() }),
@@ -97,14 +93,9 @@ export const request = z.discriminatedUnion("action", [
     settings: defaults,
     title: defaults.shape.pattern.removeDefault().optional(),
   }),
-  z.strictObject({
-    action: z.literal("open"),
-    song: Slug,
-    selected: selection,
-    revision: rev.optional(),
-    copyFrom: rev.optional(),
-  }),
+  z.strictObject({ action: z.literal("open"), song: Slug, selected: selection, revision: rev.optional(), copyFrom: rev.optional() }),
   z.strictObject({ action: z.literal("resume") }),
+  z.strictObject({ action: z.literal("soundSearch"), ...reviewed, part: Slug, query: z.string().trim().min(1).max(100) }),
   z.strictObject({ action: z.literal("create"), ...reviewed }),
   z.strictObject({
     action: z.literal("attach"),
@@ -236,6 +227,14 @@ function stopped(p: Inventory) {
 }
 const evidence = "session/alternatives.json";
 
+export type ReadyObservation = {
+  production: string;
+  song: string;
+  revision: number;
+  binding: string;
+  projects: Partial<Record<Peer, string>>;
+};
+
 export class Studio {
   private state: State = { settings: defaults.parse({}), seq: 0, failures: 0 };
   private stage: Stage = "Idle";
@@ -265,9 +264,9 @@ export class Studio {
   private capture: Capture;
   private workflows: Workflows;
   private recovery: Recovery;
-  private catalogue?: ReturnType<typeof rankPatches> & { part: string; query: string; review: string };
   private disk?: Awaited<ReturnType<Recovery["inventory"]>>;
   private folder?: Awaited<ReturnType<typeof available>>;
+  private catalogue?: { production: string; part: string; query: string; candidates: InstrumentPatch[]; incomplete: boolean };
   private pendingArm = false;
   private take?: { id: string; count: number; closed: boolean; revision: number };
   private eventCount = 0;
@@ -280,10 +279,18 @@ export class Studio {
     private journal: Journal,
     private adapter: Adapter,
     models?: StudioModels,
+    private onReady?: (observation: ReadyObservation) => Promise<void>,
+    statePath?: string,
+    musicStatus?: import("./workflow.js").MusicJobStatus,
+    captureSource?: typeof nativeInput,
   ) {
-    this.recovery = new Recovery(journal, lib, this.generation);
-    this.workflows = new Workflows(journal, models);
-    this.capture = new Capture(journal);
+    this.recovery = new Recovery(journal, lib, this.generation, statePath);
+    this.workflows = new Workflows(journal, models, musicStatus);
+    this.capture = new Capture(journal, undefined, async () => {
+      const storage = await this.recovery.storage();
+      if (storage.stateLow || storage.stateBytes >= 20 * 1024 ** 3)
+        throw Error("Host storage is low. Preserve this take and free space before continuing.");
+    }, captureSource);
   }
   async init() {
     await this.workflows.init();
@@ -338,25 +345,20 @@ export class Studio {
       clean([
         this.stage,
         this.generation,
-        this.run?.request,
-        this.run?.settings,
-        this.run?.title,
+        this.run?.request,this.run?.settings,this.run?.title,
         this.base?.manifest,
-        this.apps.map(
-          ({ document, token, status, values, playing, recording, solo, cycle, fields, version, input }) => ({
-            version,
-            input,
-            document,
-            token,
-            status,
-            values,
-            playing,
-            recording,
-            solo,
-            cycle,
-            fields,
-          }),
-        ),
+        this.apps.map(({ document, token, status, values, playing, recording, solo, cycle, fields,version,input }) => ({
+          version,input,
+          document,
+          token,
+          status,
+          values,
+          playing,
+          recording,
+          solo,
+          cycle,
+          fields,
+        })),
         this.delta,
       ]),
     );
@@ -368,21 +370,16 @@ export class Studio {
       token: undefined,
       document: p.document && { ...p.document, locator: undefined },
       fields: capabilities(p),
-      edition:
-        p.peer === "mpc"
-          ? p.status === "ready"
-            ? "MPC 3 Beats"
-            : "Check MPC 3 Beats edition"
-          : p.peer === "lmms"
-            ? "LMMS"
-            : "GarageBand",
-      access:
-        p.status === "denied"
-          ? "Access denied"
-          : p.status === "ready"
-            ? "Project readable"
-            : "Project access unverified",
-      monitor: p.input ?? "Verify direct MIDI monitoring",
+      edition: p.edition ?? (p.peer === "mpc" ? "Unverified MPC edition" : p.peer === "lmms" ? "LMMS" : "GarageBand"),
+      location: p.document && (r?.made[p.peer]?.identity === p.document.identity
+        ? "Snoop " + p.peer + " workspace / " + p.document.name : "Attached document / " + p.document.name),
+      relocation: this.prior?.version === 2 && this.prior.peers[p.peer] &&
+        this.prior.peers[p.peer]!.identity !== p.document?.identity && p.document
+        ? this.prior.peers[p.peer]!.resource && this.prior.peers[p.peer]!.resource === p.document.resource
+          ? "Same filesystem object at a new location. Confirm the move." : "Different filesystem identity. Reconfirm the project."
+        : undefined,
+      access: p.status==="denied"?"Access denied":p.status==="ready"?"Project readable":"Project access unverified",
+      monitor: p.input??"Verify direct MIDI monitoring",
       linked: !!this.links?.peers[p.peer],
     }));
     return clean({
@@ -416,15 +413,17 @@ export class Studio {
       migration: this.prior?.version === 1,
       songs: !r ? await this.lib.list() : undefined,
       revision: this.base?.revision,
-      catalogue: this.catalogue?.review === this.receipt ? this.catalogue : undefined,
+      catalogue: this.links && this.catalogue?.production === this.links.id ? this.catalogue : undefined,
       instruments: this.links && this.base ? describe(this.base.song, this.links) : [],
       parts: this.base?.song.parts.map(({ id, name, kind }) => ({ id, name, kind })),
-      matches:
-        this.stage === "Review links" && this.base
-          ? suggestionsFor(this.base.song, this.apps, this.prior?.version === 2 ? this.prior : undefined)
-          : [],
+      matches: this.stage==="Review links" && this.base ? suggestionsFor(this.base.song,this.apps,this.prior?.version===2?this.prior:undefined) : [],
       links: this.links?.links ?? this.suggestions,
       values: this.links && this.base ? canonical(this.base.song, this.links) : undefined,
+      handoffs: this.links?.handoffs?.filter((h) => {
+        const p = this.apps.find((a) => a.peer === h.peer && a.document?.identity === h.project);
+        const value = p && mappedValues(p, this.links!).values[h.field];
+        return value === undefined || digest(value) !== h.expected;
+      }),
       changes: this.delta,
       rule: this.links && this.state.rule?.target === this.ruleKey() ? this.state.rule : undefined,
       clock: this.history.at(-1),
@@ -501,11 +500,10 @@ export class Studio {
       if (!b) throw Error("Song or volume missing. Select a saved song.");
       if (q.action === "open" && q.revision && q.revision !== b.revision)
         throw Error("Song changed. Review the current revision.");
-      if (q.action === "open" && q.copyFrom !== undefined) {
-        if (!q.revision || q.copyFrom >= b.revision)
-          throw Error("Confirm the latest and historical revisions before copying.");
-        this.base = await this.lib.restore(b, q.copyFrom);
-      } else this.base = b;
+      if (q.action==="open" && q.copyFrom!==undefined) {
+        if(!q.revision || q.copyFrom>=b.revision) throw Error("Confirm the latest and historical revisions before copying.");
+        this.base=await this.lib.restore(b,q.copyFrom);
+      } else this.base=b;
       this.prior = await readStudio(this.base);
       id = b.song.id;
       title = this.base.song.title;
@@ -513,14 +511,9 @@ export class Studio {
     } else {
       if (automatic || (q.action === "new" && !q.title))
         title = settings.pattern + " " + day() + " " + String(this.state.seq + 1).padStart(3, "0");
-      title = title.normalize("NFC");
+      title=title.normalize("NFC");
       newSong(settings, id, title);
-      await this.lib.reserve(id, request, {
-        production,
-        title,
-        settings,
-        outputs: settings.selected.map((p) => id + suffix[p]),
-      });
+      await this.lib.reserve(id,request,{production,title,settings,outputs:settings.selected.map(p=>id+suffix[p])});
       this.state.seq++;
     }
     this.generation = randomUUID();
@@ -631,6 +624,10 @@ export class Studio {
     if (this.signature() !== review) throw Error("Readiness changed. Retry.");
     this.stage = "Creating projects";
     this.receipt = "";
+    for (const p of r.settings.selected) {
+      await this.adapter.reserve?.(p, r, r.request);
+      this.ensure(e);
+    }
     const attempted = !!r.songAttempted;
     r.songAttempted = true;
     await this.save();
@@ -694,18 +691,14 @@ export class Studio {
         this.warnings.push(p.peer + " timing differs. Native playback is blocked.");
       if (!p.values.key) this.warnings.push(p.peer + " key unverified. Keep the Snoop signature.");
     }
-    if (r.mode === "new" && r.settings.layout !== "blank") {
-      for (const p of this.apps) {
-        if (!p.document?.tracks.length)
-          throw Error("Create and save the requested instrument track in " + p.peer + " before linking.");
-        if (!p.document.tracks.some((t) => t.name === base.song.parts[0]?.name))
-          this.warnings.push("Confirm the " + r.settings.layout + " instrument assignment in " + p.peer + ".");
+    if(r.mode==="new" && r.settings.layout!=="blank"){
+      for(const p of this.apps){
+        if(!p.document?.tracks.length) throw Error("Create and save the requested instrument track in "+p.peer+" before linking.");
+        if(!p.document.tracks.some(t=>t.name===base.song.parts[0]?.name))
+          this.warnings.push("Confirm the "+r.settings.layout+" instrument assignment in "+p.peer+".");
       }
     }
-    this.suggestions =
-      prior?.version === 2 && !changed
-        ? prior.links
-        : proposed(base.song, docs, this.apps, prior?.version === 2 ? prior : undefined);
+    this.suggestions = prior?.version === 2 && !changed ? prior.links : proposed(base.song, docs,this.apps,prior?.version===2?prior:undefined);
     this.stage = "Review links";
     this.receipt = this.signature();
     if ((!this.apps.length && !changed) || (r.automatic && r.settings.layout === "blank"))
@@ -718,6 +711,7 @@ export class Studio {
       previous = this.prior;
     const fresh = await this.scan(e);
     fresh.forEach((p, i) => match(p, this.apps[i]!));
+    for (const p of fresh) { await this.adapter.verifyAttachment?.(p); this.ensure(e); }
     this.apps = fresh;
     if (this.signature() !== this.receipt || fresh.some((p) => !stopped(p)))
       throw Error("Project changed after review.");
@@ -761,6 +755,15 @@ export class Studio {
         "A previous change did not finish. Check every destination before applying the saved Snoop version again.",
       );
     }
+    if (this.onReady) {
+      const binding = this.base!.manifest.files.find((file) => file.path === "session/link.json");
+      if (!binding) throw Error("Verified binding missing from the committed revision.");
+      await this.onReady({
+        production: links.id, song: b.song.id, revision: this.base!.revision, binding: binding.sha256,
+        projects: Object.fromEntries(fresh.map((p) => [p.peer, p.document!.identity])),
+      });
+      this.ensure(e);
+    }
     this.stage = "Ready";
     this.reason = "";
     this.observedAt = Date.now();
@@ -777,7 +780,16 @@ export class Studio {
     this.delta = changes(
       l.base,
       canonical(b.song, l),
-      this.apps.map((p) => mappedValues(p, l)),
+      this.apps.map((p) => {
+        const mapped = mappedValues(p, l);
+        for (const h of l.handoffs ?? []) {
+          const observed = mapped.values[h.field];
+          if (h.peer === p.peer && h.project === p.document?.identity && observed !== undefined &&
+              h.observed === digest(observed) && l.base[h.field] !== undefined && digest(l.base[h.field]) === h.expected)
+            delete mapped.values[h.field];
+        }
+        return mapped;
+      }),
     );
     for (const change of this.delta)
       if (this.pending.has(change.field)) {
@@ -815,8 +827,18 @@ export class Studio {
     apps.forEach((p, i) => match(p, previous[i]!));
     this.apps = apps;
     this.observedAt = Date.now();
+    if (this.capture.armed && apps.some((p, i) => p.values.tempo !== previous[i]?.values.tempo || p.values.meter !== previous[i]?.values.meter)) {
+      this.capture.mark("native tempo or meter changed");
+      await this.capture.finish("timing map changed");
+      this.router.stop();
+      throw Error("Timing changed during capture. Inspect the retained prefix and rearm.");
+    }
     if (this.audio.child && !apps.every(stopped)) this.audio.stop();
     const active = this.router.active;
+    if (active?.control !== undefined) {
+      for (const app of apps)
+        if (!(await this.adapter.controlsFree?.(app))) throw Error("Controller ownership changed. Release the MPK route.");
+    }
     if (active && this.adapter.monitor) {
       const dest = player(active, this.links!);
       await this.adapter.monitor(
@@ -869,9 +891,15 @@ export class Studio {
       revise(song, l, c.field, v);
       for (const p of this.apps) {
         const path = destination(c.field, p, l);
+        const observed = mappedValues(p, l).values[c.field];
+        l.handoffs = l.handoffs?.filter((h) => h.field !== c.field || h.peer !== p.peer);
+        const defer = (reason: "unavailable" | "quantization") => {
+          if (!c.field.includes("/") || l.links.some((m) => m.part === c.field.split("/")[0] && m.tracks[p.peer]))
+            (l.handoffs ??= []).push({ peer: p.peer, project: p.document!.identity, field: c.field, expected: digest(v),
+              ...(observed === undefined ? {} : { observed: digest(observed) }), reason });
+        };
         if (!path || p.values[path] === undefined) {
-          if (mappedValues(p, l).values[c.field] !== undefined && !equal(mappedValues(p, l).values[c.field], v))
-            throw Error("Use a reviewed transfer to " + p.peer + ". Live writing is unavailable.");
+          if (observed === undefined || !equal(observed, v)) defer("unavailable");
           continue;
         }
         if (
@@ -884,8 +912,10 @@ export class Studio {
               (n.duration * 48) % b.song.ppq ||
               Math.round((Math.round((n.velocity * 100) / 127) * 127) / 100) !== n.velocity,
           )
-        )
-          throw Error("Use a reviewed transfer to preview LMMS quantization.");
+        ) {
+          defer("quantization");
+          continue;
+        }
         if (!equal(p.values[path], v)) writes.push({ p, field: c.field, path, v });
       }
     }
@@ -1206,10 +1236,13 @@ export class Studio {
           b,
           l,
           apps: this.apps,
+          revision: (n: number) => this.lib.access.inspect(b.song.id, n),
+          inspect: (p: Inventory) => this.inspect(p.peer, e),
           ensure: () => this.ensure(e),
-          save: async (song: Song, id: string) => {
+          save: async (song: Song, id: string, deadline: number) => {
             await this.refresh(e, true);
             this.ensure(e);
+            if (Date.now() >= deadline) throw Error("Workflow step expired before saving.");
             const updated = invalidate(this.base!, song, this.links!);
             this.base = await this.lib.save(this.base!, updated, "Studio plan " + id, song);
             this.links = updated;
@@ -1221,37 +1254,21 @@ export class Studio {
         await this.workflows.perform(q.flow, context);
         break;
       }
-      case "discoverSounds": {
-        if (!this.apps.every(stopped) || this.router.active || this.audio.child || this.capture.armed)
-          throw Error("Stop playback and monitoring before searching.");
-        if (!this.adapter.patches || !l.links.some((x) => x.part === q.part && x.tracks.garageband))
-          throw Error("Link a GarageBand instrument to search.");
-        const found = await this.adapter.patches(q.query);
-        await this.refresh(e, true);
-        this.catalogue = {
-          ...rankPatches(
-            found,
-            q.query,
-            l.sounds?.find((s) => s.part === q.part),
-          ),
-          part: q.part,
-          query: q.query,
-          review: q.review,
-        };
+      case "soundSearch": {
+        const assignment = l.links.find((row) => row.part === q.part);
+        if (!assignment?.tracks.garageband || !this.adapter.sounds) throw Error("Link a GarageBand instrument first.");
+        const found = await this.adapter.sounds(q.query);
+        this.ensure(e);
+        this.catalogue = { ...found, production: l.id, part: q.part, query: q.query };
         break;
       }
       case "sound": {
         if (!this.apps.every(stopped) || this.router.active || this.audio.child || this.capture.armed)
           throw Error("Stop monitoring, playback and capture first.");
-        const updated = await changeSound(
-          b.song,
-          structuredClone(l),
-          this.apps,
-          this.adapter,
-          q.sound,
-          () => this.ensure(e),
-          this.catalogue?.part === q.sound.part && this.catalogue.review === q.review ? this.catalogue.candidates : [],
-        );
+        const candidates = this.catalogue?.production === l.id && this.catalogue.part === q.sound.part
+          ? this.catalogue.candidates : [];
+        const updated = await changeSound(b.song, structuredClone(l), this.apps, this.adapter, q.sound,
+          () => this.ensure(e), candidates);
         this.base = await this.lib.save(b, updated, "Sound review · " + q.sound.operation);
         this.links = updated;
         this.run.revision = this.base.revision;
@@ -1306,7 +1323,8 @@ export class Studio {
         this.ensure(e);
         this.pendingArm = false;
         this.take = undefined;
-        await this.capture.arm(b.song.id, b.revision, this.router.active);
+        if (q.startTick > b.song.lengthTicks) throw Error("Choose a start tick inside the arrangement.");
+        await this.capture.arm(b.song.id, b.revision, this.router.active, { startTick: q.startTick, preRollMs: q.preRollMs });
         this.ensure(e);
         break;
       }
@@ -1388,6 +1406,9 @@ export class Studio {
         break;
       case "route": {
         if (!this.apps.every(stopped) || this.audio.child) throw Error("Stop playback before switching routes.");
+        const previousRoute = this.router.active;
+        if (this.capture.armed && previousRoute && (previousRoute.source !== q.route.source || previousRoute.device !== q.route.device))
+          throw Error("Disarm and save before changing the physical capture source.");
         if (q.route.control !== undefined) {
           for (const p of this.apps)
             if (!(await this.adapter.controlsFree?.(p)))
@@ -1416,6 +1437,10 @@ export class Studio {
             this.capture.tap(q.route, data, undefined, time, delta);
           },
           (cmd) => {
+            if (cmd === "record") {
+              if (this.capture.armed) this.capture.mark("record button");
+              return;
+            }
             void this.command(
               cmd === "stop"
                 ? { action: "stopTransport" }
@@ -1425,6 +1450,7 @@ export class Studio {
             });
           },
           false,
+          () => this.capture.armed,
         );
         if (this.adapter.monitor) await this.adapter.monitor(inv, track, false);
         this.ensure(e);
@@ -1437,7 +1463,6 @@ export class Studio {
     }
   }
   private async clear() {
-    this.catalogue = undefined;
     await this.capture.finish();
     this.pendingArm = false;
     this.folder = undefined;

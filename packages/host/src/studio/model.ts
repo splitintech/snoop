@@ -75,6 +75,7 @@ export type Track = z.infer<typeof track>;
 export const target = z.strictObject({
   name: z.string().min(1),
   locator: z.string().optional(),
+  resource: Sha256.optional(),
   identity: Sha256,
   tracks: z.array(track),
 });
@@ -96,33 +97,65 @@ export type Inventory = {
   document?: Target;
   token?: string;
   version?: string;
+  edition?: string;
+  activation?: "active" | "inactive" | "unknown";
   playing?: boolean;
   recording?: boolean;
   cycle?: boolean;
   solo?: boolean;
-  clock?: { at: number; width: number };
+  clock?: { at: number; width: number; sampledAt?: number; domain?: string };
   values: Values;
   observed?: number;
   input?: string;
   fields?: Partial<Record<Field, "read" | "verified">>;
 };
+type Operation = { read: string; write?: string; readback?: string };
+const gbMix = { read: "gb_get_mix", write: "gb_set_track", readback: "gb_get_mix" };
+const lmMix = { read: "get_arrangement", write: "update_track", readback: "get_arrangement" };
+const clipRead = { read: "get_notes" };
+const operations: Record<Peer, Partial<Record<Field, Operation>>> = {
+  garageband: {
+    tempo: { read: "gb_get_project_settings", write: "gb_set_project_settings", readback: "gb_get_project_settings" },
+    meter: { read: "gb_get_project_settings" }, key: { read: "gb_get_project_settings" },
+    volume: gbMix, pan: gbMix, transport: { read: "gb_transport", write: "gb_transport", readback: "gb_transport" },
+    playhead: { read: "gb_transport" },
+  },
+  lmms: {
+    tempo: { read: "get_arrangement", write: "studio_tempo", readback: "get_arrangement" },
+    meter: { read: "get_arrangement" }, notes: { ...clipRead, write: "replace_notes", readback: "get_notes" },
+    velocity: clipRead, duration: clipRead, position: clipRead,
+    volume: lmMix, pan: lmMix, transport: { read: "get_arrangement", write: "transport", readback: "get_arrangement" },
+    playhead: { read: "get_arrangement" },
+  },
+  mpc: {
+    tempo: { read: "Tempo control", write: "Tempo control", readback: "Tempo control" },
+    meter: { read: "Time Signature control" },
+    transport: { read: "Transport controls", write: "Play/Stop controls", readback: "Transport controls" },
+    playhead: { read: "Bar and Beat controls" },
+  },
+};
 export function capabilities(p: Inventory) {
   return fields.map((field) => {
-    const mode = p.fields?.[field];
+    const op = operations[p.peer][field];
+    const component = p.peer === "lmms" && ["velocity", "duration", "position"].includes(field);
+    const mode = p.fields?.[field] ?? (component && p.fields?.notes ? "read" : undefined);
+    const active = p.status === "ready" && !!mode && !!op;
+    const write = active && mode === "verified" && !!op.write;
+    const verify = active && !!op.readback;
     return {
       field,
       app: p.peer,
       version: p.version ?? "unknown",
-      observe: !!mode,
-      write: mode === "verified",
-      verify: mode === "verified",
-      source: mode ? "poll" : "reviewed transfer",
-      edition: p.peer === "mpc" ? "MPC 3 Beats" : p.peer,
-      qualification: "unqualified" as const,
-      notification: false,
+      observe: active, write, verify, matrixVersion: 2,
+      operations: { observe: active ? op.read : undefined, write: write ? op.write : undefined,
+        verify: verify ? op.readback : undefined },
+      source: active ? "poll" : "reviewed transfer",
+      edition: p.edition ?? (p.peer === "mpc" ? "Unverified" : p.peer === "lmms" ? "LMMS" : "GarageBand"),
+      qualification:"unqualified" as const,
+      notification:false,
       precision: field === "playhead" ? p.clock?.width : field === "notes" && p.peer === "lmms" ? 48 : undefined,
       state: field === "transport" ? "transport" : "stopped",
-      requires: p.peer === "lmms" ? "bridge" : "native access",
+      requires: p.peer === "lmms" ? "matching bridge and project token" : p.peer === "garageband" ? "Accessibility and Automation" : "activated Beats edition and Accessibility",
       evidence: mode ? "Adapter available · live verification pending" : "No live evidence",
     };
   });
@@ -136,6 +169,7 @@ export const patch = z.strictObject({
   preset: patchName,
   pads: z.array(patchName).max(128).optional(),
 });
+export type InstrumentPatch = z.infer<typeof patch>;
 export const sound = z.strictObject({
   part: Slug,
   desired: patchName,
@@ -185,7 +219,12 @@ export const link2 = z
     media: z.strictObject({ links: binding.shape.links, prints: binding.shape.prints }).optional(),
     migration: z.string().optional(),
     retiredAudio: z.array(Sha256).optional(),
+    publishedTakes: z.array(z.uuid()).optional(),
     invalidated: z.array(Slug).default([]),
+    handoffs: z.array(z.strictObject({
+      peer, project: Sha256, field: z.string().min(1), expected: Sha256, observed: Sha256.optional(),
+      reason: z.enum(["unavailable", "quantization"]),
+    })).max(4096).optional(),
     base: z.record(z.string(), value).default({}),
   })
   .superRefine((l, c) => {
@@ -231,82 +270,37 @@ export function decodeBinding(data: unknown, disconnected = false) {
 }
 // A suggestion is never an instruction to write. Changed assignments must
 // pass review and fresh document checks in the coordinator.
-export function suggestionsFor(song: Song, apps: Inventory[], prior?: Links) {
-  const norm = (s: string) => s.trim().normalize("NFC").toLowerCase();
-  return song.parts.flatMap((part, index) =>
-    apps.flatMap((app) => {
-      const doc = app.document;
-      if (!doc) return [];
-      const old =
-        prior?.peers[app.peer]?.identity === doc.identity
-          ? prior?.links.find((x) => x.part === part.id)?.tracks[app.peer]
-          : undefined;
-      const ranked = doc.tracks
-        .map((t, i) => {
-          const notes = app.values[t.id + "/notes"];
-          const content =
-            part.kind === "midi" && !!part.notes.length && Array.isArray(notes) && digest(part.notes) === digest(notes);
-          const name = norm(t.name) === norm(part.name);
-          const role = !t.role || t.role === part.kind;
-          const stable = !!old && old.id === t.id;
-          const moved =
-            stable &&
-            (old.clip !== t.clip ||
-              old.start !== t.start ||
-              old.name !== t.name ||
-              prior!.peers[app.peer]!.tracks.findIndex((k) => k.id === t.id) !== i);
-          const reasons = [
-            stable ? "previous track ID" : "",
-            content ? "matching notes" : "",
-            name ? "matching name" : "",
-            t.role && role ? "matching role" : "",
-            i === index ? "same position" : "",
-            moved ? "changed track or clip" : "",
-            role ? "" : "different role",
-          ].filter(Boolean);
-          return {
-            track: t,
-            score: (stable ? 100 : 0) + (content ? 40 : 0) + (name ? 20 : 0) + (role ? 2 : 0) + (i === index ? 1 : 0),
-            reasons,
-            eligible: role && !moved && (stable || content || name),
-          };
-        })
-        .sort((a, b) => b.score - a.score);
-      const first = ranked[0];
-      if (!first) return [];
-      const ambiguous =
-        ranked.some((x, i) => i > 0 && first.score - x.score <= 1) ||
-        song.parts.some((x) => x.id !== part.id && norm(x.name) === norm(part.name));
-      return [
-        {
-          part: part.id,
-          peer: app.peer,
-          track: first.track,
-          eligible: first.eligible && !ambiguous,
-          reason: (ambiguous ? "Ambiguous · " : "") + first.reasons.join(", "),
-        },
-      ];
-    }),
-  );
+export function suggestionsFor(song:Song,apps:Inventory[],prior?:Links) {
+  const norm=(s:string)=>s.trim().normalize("NFC").toLowerCase();
+  return song.parts.flatMap((part,index)=>apps.flatMap(app=>{
+    const doc=app.document;
+    if(!doc)return [];
+    const old=prior?.peers[app.peer]?.identity===doc.identity?prior?.links.find(x=>x.part===part.id)?.tracks[app.peer]:undefined;
+    const ranked=doc.tracks.map((t,i)=>{
+      const notes=app.values[t.id+"/notes"];
+      const content=part.kind==="midi" && !!part.notes.length && Array.isArray(notes) && digest(part.notes)===digest(notes);
+      const name=norm(t.name)===norm(part.name);
+      const role=!t.role || t.role===part.kind;
+      const stable=!!old && old.id===t.id;
+      const moved=stable && (old.clip!==t.clip || old.start!==t.start || old.name!==t.name || prior!.peers[app.peer]!.tracks.findIndex(k=>k.id===t.id)!==i);
+      const reasons=[stable?"previous track ID":"",content?"matching notes":"",name?"matching name":"",t.role&&role?"matching role":"",i===index?"same position":"",moved?"changed track or clip":"",role?"":"different role"].filter(Boolean);
+      return {track:t,score:(stable?100:0)+(content?40:0)+(name?20:0)+(role?2:0)+(i===index?1:0),reasons,eligible:role&&!moved&&(stable||content||name)};
+    }).sort((a,b)=>b.score-a.score);
+    const first=ranked[0]; if(!first)return [];
+    const ambiguous=ranked.some((x,i)=>i>0&&first.score-x.score<=1)||song.parts.some(x=>x.id!==part.id&&norm(x.name)===norm(part.name));
+    return [{part:part.id,peer:app.peer,track:first.track,eligible:first.eligible&&!ambiguous,reason:(ambiguous?"Ambiguous · ":"")+first.reasons.join(", ")}];
+  }));
 }
-export function proposed(song: Song, peers: Links["peers"], apps?: Inventory[], prior?: Links) {
-  const choices = suggestionsFor(
-    song,
-    apps ??
-      peer.options.flatMap((p) =>
-        peers[p] ? [{ peer: p, status: "ready" as const, detail: "", values: {}, document: peers[p] }] : [],
-      ),
-    prior,
-  );
-  const rows: Mapping[] = [];
-  for (const part of song.parts) {
-    const tracks: Mapping["tracks"] = {};
-    for (const c of choices.filter((c) => c.part === part.id && c.eligible)) {
-      if (choices.filter((x) => x.eligible && x.peer === c.peer && x.track.id === c.track.id).length === 1)
-        tracks[c.peer] = c.track;
+export function proposed(song:Song,peers:Links["peers"],apps?:Inventory[],prior?:Links) {
+  const choices=suggestionsFor(song,apps??peer.options.flatMap(p=>peers[p]?[{peer:p,status:"ready" as const,detail:"",values:{},document:peers[p]}]:[]),prior);
+  const rows:Mapping[]=[];
+  for(const part of song.parts){
+    const tracks:Mapping["tracks"]={};
+    for(const c of choices.filter(c=>c.part===part.id && c.eligible)){
+      if(choices.filter(x=>x.eligible && x.peer===c.peer && x.track.id===c.track.id).length===1)tracks[c.peer]=c.track;
     }
-    const player = peer.options.find((p) => tracks[p]);
-    if (player) rows.push({ part: part.id, player, tracks });
+    const player=peer.options.find(p=>tracks[p]);
+    if(player)rows.push({part:part.id,player,tracks});
   }
   return rows;
 }

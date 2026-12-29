@@ -47,20 +47,21 @@ for (const [server, entry, tool, args] of [
           serverPath,
           ...args,
         ];
+        let output;
         try {
-          return JSON.parse(
-            execFileSync(cli, argv, {
-              env,
-              encoding: "utf8",
-              timeout: 60000,
-              maxBuffer: 16 * 1024 * 1024,
-              stdio: ["ignore", "pipe", "pipe"],
-            }),
-          );
+          output = execFileSync(cli, argv, {
+            env, encoding: "utf8", timeout: 60000,
+            maxBuffer: 16 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"],
+          });
         } catch (e) {
           if (e.code === "ENOENT")
             throw Error("Local MCP Inspector CLI unavailable. Run npm run inspector:setup or set SNOOP_INSPECTOR_BIN.");
-          throw Error("MCP Inspector did not return valid JSON for " + server + " " + args[1]);
+          throw Error("MCP Inspector failed for " + server + " " + args[1] + " (" + (e.code ?? e.signal ?? e.status) + ")");
+        }
+        try {
+          return JSON.parse(output);
+        } catch {
+          throw Error("MCP Inspector returned invalid JSON for " + server + " " + args[1] + " (" + Buffer.byteLength(output) + " bytes)");
         }
       };
       const inventory = invoke("--method", "tools/list");

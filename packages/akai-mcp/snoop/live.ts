@@ -28,8 +28,16 @@ function role(name: string): Role | undefined {
   if (label.includes("din")) return "din";
   if (/(?:midi(?:port)?|mpkmini(?:iv|4))$/.test(label)) return "midi";
 }
+function availablePorts(backend: MidiBackend) {
+  try {
+    return { ...listPorts(backend), service: "available" as const };
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "Failed to initialise RtMidi") throw error;
+    return { inputs: [] as string[], outputs: [] as string[], service: "unavailable" as const };
+  }
+}
 export function detect(backend: MidiBackend) {
-  const ports = listPorts(backend);
+  const ports = availablePorts(backend);
   const matches = roles.map((kind) => ({
     kind,
     inputs: ports.inputs.filter((p) => role(p) === kind),
@@ -37,6 +45,7 @@ export function detect(backend: MidiBackend) {
   }));
   return {
     ports: matches,
+    service: ports.service,
     musicReady: matches.find((m) => m.kind === "midi")!.inputs.length === 1,
     found: matches.some((m) => m.inputs.length || m.outputs.length),
     missing: matches.filter((m) => !m.inputs.length && !m.outputs.length).map((m) => m.kind),
@@ -182,7 +191,8 @@ export function liveRig(
     }
   }
   function refresh() {
-    const ports = listPorts(getBackend());
+    const ports = availablePorts(getBackend());
+    if (ports.service === "unavailable") lastError = "CoreMIDI is unavailable. Recheck the device and service.";
     for (const name of outputs.keys())
       if (!ports.outputs.includes(name)) {
         discard(name);
@@ -368,13 +378,16 @@ export function liveRig(
       "List exact CoreMIDI inputs and outputs, and active jobs.",
       z.object({}),
       "read",
-      async () => ({
-        ...refresh(),
-        musicalInputs: getBackend().inputs().filter(musical),
-        playing: playback?.port ?? null,
-        recording: recording?.name ?? null,
-        lastError,
-      }),
+      async () => {
+        const ports = refresh();
+        return {
+          ...ports,
+          musicalInputs: ports.inputs.filter(musical),
+          playing: playback?.port ?? null,
+          recording: recording?.name ?? null,
+          lastError,
+        };
+      },
     ),
     tool(
       "akai_detect_mpk",

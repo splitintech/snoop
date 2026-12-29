@@ -1,5 +1,5 @@
 import { clearPrints, timelineTools } from "./timeline.js";
-import { finalMaster, masterInput, masterPlan, print, unifiedPlan, unifiedMaster } from "./master.js";
+import { finalMaster, masterInput, masterPlan, print, unifiedPlan, takeHistory, unifiedMaster } from "./master.js";
 import { sessionTools, linkFile, playbackParts, readLink, renderKey } from "./sessions.js";
 import { linkPath, expect, same, verifyGarage } from "./session-native.js";
 import { join } from "node:path";
@@ -71,7 +71,7 @@ const noLink = async (path: string) => {
   });
   if (stat?.isSymbolicLink()) throw new Error("Symbolic link in song folder");
 };
-import { inheritSources, bindingFile, invalidate, playback, readStudio, type Access } from "./studio/repository.js";
+import { bindingFile, invalidate, playback, readStudio, type Access } from "./studio/repository.js";
 export function songTools(
   roots: Roots,
   vault: Vault,
@@ -165,9 +165,20 @@ export function songTools(
       )
         throw new Error("Plans can only reference committed source audio");
   }
-  async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = [], inherit = base) {
+  async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = []) {
     checkAudio(song, base, files);
-    if (inherit) await inheritSources(inherit, files);
+    if (base) {
+      for (const f of base.manifest.files) {
+        if (
+          !/^(?:takes\/(?:raw\.json|original\.mid|quantized\.mid|groove\.mid)|returns\/(?:mix\.wav|report\.json))$/.test(
+            f.path,
+          ) ||
+          files.some((x) => x.path === f.path)
+        )
+          continue;
+        files.push({ path: f.path, data: await checkedBytes(base.dir, f.path, f.sha256) });
+      }
+    }
     if (base && !files.some((f) => f.path === linkPath || f.path === "session/disconnected.json")) {
       const state = await readStudio(base);
       if (state?.version === 2) files.push(bindingFile(invalidate(base, song, state)));
@@ -271,7 +282,7 @@ export function songTools(
     async (q) => {
       const base = (await current(q.songId, q.revision))!;
       const l = await readStudio(base);
-      if (l?.version === 2) return unifiedPlan(base, l, q.settings);
+      if (l?.version === 2) return unifiedPlan(base, l, q.settings, await takeHistory(base));
       return masterPlan(base, await readLink(base));
     },
   );

@@ -168,7 +168,7 @@ async function standalone(path: string, version: string, ramGB: number) {
   if (extname(path).toLowerCase() !== ".xpj") throw new Error("Expected an .xpj project.");
   const { data, format, container } = await decode(path);
   const dataDir = join(dirname(path), basename(path, extname(path)) + "_[ProjectData]");
-  const media = new Set<string>();
+  const media = new Set<string>(), unresolvedMedia = new Set<string>();
   const checks: { name: string; status: "pass" | "warn" | "fail"; detail: unknown }[] = [];
   const check = (name: string, status: "pass" | "warn" | "fail", detail: unknown) =>
     checks.push({ name, status, detail });
@@ -201,16 +201,16 @@ async function standalone(path: string, version: string, ramGB: number) {
       if (depth > 60) throw Error("Project media nesting too deep.");
       if (item && typeof item === "object") {
         for (const value of Object.values(item)) visit(value, depth + 1);
-      } else if (typeof item === "string" && /\.(wav|aiff?|flac)$/i.test(item)) {
+      } else if (typeof item === "string" && /\.(wav|aiff?|mp3|flac)$/i.test(item)) {
         const path = item.replaceAll("\\", "/");
         const candidates = new Set([resolve(dirname(dataDir), path), resolve(dataDir, path)]);
-        for (const candidate of candidates) {
-          const rel = relative(dataDir, candidate);
-          if (files.includes(rel)) media.add(rel);
-        }
+        const matches = [...candidates].map((candidate) => relative(dataDir, candidate)).filter((f) => files.includes(f));
+        if (matches.length === 1) media.add(matches[0]!);
+        else unresolvedMedia.add(item);
       }
     };
     visit(data);
+    check("media references", unresolvedMedia.size ? "fail" : truncated ? "warn" : "pass", { unresolved: [...unresolvedMedia] });
     const samples = files.filter((f) => /\.(wav|aiff?|mp3|flac)$/i.test(f));
     let bytes = 0;
     for (const f of samples) bytes += (await stat(join(dataDir, f))).size;

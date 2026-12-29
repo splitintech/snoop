@@ -13,6 +13,7 @@ type Fixture = {
   selections: number;
   patchPages: number[];
   failPalette?: boolean;
+  midiUnavailable?: boolean;
   manualMissing?: boolean;
   writes: unknown[];
   baseUrl: string;
@@ -100,7 +101,7 @@ const test = base.extend<{ studio: Fixture }>({
         fix: [],
       },
       lmms_environment: { lmmsFound: true, lmmsVersion: "fixture" },
-      akai_detect_mpk: { found: false },
+      akai_detect_mpk: { found: false, musicReady: false, service: "available" },
       akai_midi_ports: { inputs: ["Fixture MIDI"], musicalInputs:["Fixture MIDI"] },
       mpcbeats_status: { installed: false, running: false },
       inmusic_verify_setup: {observed:{center:{installed:false,downloaded:true},mpc:{mpc3:false},instruments:[],ports:{music:true,daw:false}},steps:["Install Software Center."],pending:["Confirm activation."]},
@@ -168,6 +169,8 @@ const test = base.extend<{ studio: Fixture }>({
       validate: async (args) => args,
       run: async (args) => {
         s.calls.push(name);
+        if (name === "akai_detect_mpk" && s.midiUnavailable)
+          return { found: false, musicReady: false, service: "unavailable" };
         if (name === "gb_sound_palette") {
           if (s.failPalette) throw Error("Library temporarily offline");
           const offset = Number(args.offset);
@@ -291,7 +294,11 @@ test("passive startup, connections, shortcuts and minimum window", async ({ page
   await click(page, "Toggle sidebar");
   await click(page, "Check devices");
   await screen(page, "connections");
+  await expect(page.getByText("Connect one MPK mini IV music input over USB and refresh.")).toBeVisible();
+  studio.midiUnavailable = true;
   await click(page, "Refresh devices");
+  await expect(page.getByText("MIDI unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Snoop could not open CoreMIDI/)).toBeVisible();
   await expect(page.getByText("Bundled helpers")).toBeVisible();
   expect(studio.prompts.every((x) => !x)).toBe(true);
   await click(page, "Open Accessibility");
@@ -804,6 +811,8 @@ test("Tools runs read-only checks, prepares changes and preserves false and zero
 });
 
 base("All standard and opt-in tools have searchable musician-facing entries", async ({ page }) => {
+  // Axe checks all 395 catalogue entries before this test exercises the search dialogs.
+  base.slow();
   const { inventory } = await import(new URL("../../../scripts/manual/registry.mjs", import.meta.url).href);
   const { tools }: { tools: Tool[] } = await inventory();
   await page.addInitScript((registry) => {

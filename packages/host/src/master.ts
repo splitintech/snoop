@@ -6,7 +6,7 @@ import type { Links } from "./studio/model.js";
 import { songToMidi } from "@snoop/midi";
 import { digest } from "@splitin/spiderman-core";
 import { z } from "zod";
-import { decodeAudio, RATE, Sha256, type readRevision } from "@snoop/song";
+import { decodeAudio, RATE, Sha256, readRevision, revisionName } from "@snoop/song";
 import { checkedBytes, hash, source, transfer, type Call, type Roots } from "./transfers.js";
 import { expect, type Binding } from "./session-native.js";
 import { playbackParts } from "./sessions.js";
@@ -166,7 +166,28 @@ export async function finalMaster(
   return report;
 }
 
-export function unifiedPlan(base: Base, links: Links, settings = print.parse({})) {
+const takePaths = new Set(["takes/raw.json", "takes/original.mid", "takes/quantized.mid", "takes/groove.mid"]);
+function takeFiles(b: Base) {
+  return b.manifest.files.filter((f) => takePaths.has(f.path));
+}
+export async function takeHistory(base: Base) {
+  const publications = new Map<string, { revision: number; files: ReturnType<typeof takeFiles> }>();
+  const root = dirname(dirname(base.dir));
+  let current = base;
+  while (true) {
+    const files = takeFiles(current);
+    const signature = digest(files);
+    // Descending through parents leaves the earliest verified publication of each distinct take.
+    if (files.length) publications.set(signature, { revision: current.revision, files });
+    const parent = current.manifest.parent;
+    if (parent == null) break;
+    if (parent >= current.revision) throw Error("Invalid take revision ancestry.");
+    current = await readRevision(root, base.song.id, parent);
+  }
+  return [...publications.values()].sort((a, b) => a.revision - b.revision);
+}
+export function unifiedPlan(base: Base, links: Links, settings = print.parse({}),
+  takes: Awaited<ReturnType<typeof takeHistory>> = takeFiles(base).length ? [{ revision: base.revision, files: takeFiles(base) }] : []) {
   const r = verifyReturns(base.song, links);
   const lanes = r.rows.map((row) => ({
     ...row,
@@ -185,6 +206,7 @@ export function unifiedPlan(base: Base, links: Links, settings = print.parse({})
     sampleRate: RATE,
     lanes,
     excluded: r.excluded,
+    takes,
     settings,
     rebuild: [],
   };
@@ -198,7 +220,7 @@ export async function unifiedMaster(
   q: z.infer<typeof masterInput>,
   verify: () => Promise<void>,
 ) {
-  const plan = unifiedPlan(b, l, q.settings);
+  const plan = unifiedPlan(b, l, q.settings, await takeHistory(b));
   expect(
     plan.review === q.review && !q.allowInstrumentRebuild,
     "Review these exact sources and output settings first.",
@@ -267,15 +289,15 @@ export async function unifiedMaster(
     );
     const path = join(dir, "master.wav"),
       receipt = join(dir, "master.json");
-    const takes = [];
-    for (const f of b.manifest.files.filter((f) => f.path.startsWith("takes/"))) {
-      if (!/^takes\/(?:[0-9a-f]{64}\/)?(?:raw\.json|original\.mid|quantized\.mid|groove\.mid)$/.test(f.path))
-        throw Error("Unexpected recording asset");
-      const delivered = f.path.replaceAll("/", "-");
-      await save(delivered, await checkedBytes(b.dir, f.path, f.sha256));
-      takes.push({ ...f, delivered });
+    for (const take of plan.takes) {
+      const source = join(dirname(b.dir), revisionName(take.revision));
+      const destination = "takes/" + revisionName(take.revision);
+      await mkdir(join(stage, destination), { recursive: true, mode: 0o700 });
+      for (const f of take.files) {
+        await save(destination + "/" + f.path.slice("takes/".length), await checkedBytes(source, f.path, f.sha256));
+      }
     }
-    const report = { ...plan, delivery, takes, reconstruction, measured, sha256, duration: decoded.frames / RATE };
+    const report = { ...plan, delivery, reconstruction, measured, sha256, duration: decoded.frames / RATE };
     await save("master.json", Buffer.from(JSON.stringify(report, null, 2)));
     await save(
       "transfer.json",

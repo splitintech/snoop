@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { captureUsage, captureBudget } from "./capture.js";
-import { lstat, statfs, readdir } from "node:fs/promises";
+import { statfs, readdir, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { digest } from "@splitin/spiderman-core";
 import { listRevisions, Slug } from "@snoop/song";
@@ -42,16 +41,31 @@ export class Recovery {
     private journal: Journal,
     private lib: Library,
     private epoch: string,
+    private statePath?: string,
   ) {}
   async init() {
     const saved = await this.journal.read<Log>("checkpoints");
     if (!saved) return;
     this.log = saved;
     const last = saved.recent.at(-1);
-    if (last && last.point !== "complete" && !saved.unresolved.some((x) => x.id === last.id)) {
+    if (last && last.point !== "complete" && !saved.unresolved.some((x) => x.id === last.id))
       saved.unresolved.push(last);
-      await this.persist();
+    const pendingCount = saved.unresolved.length;
+    const unresolved: Entry[] = [];
+    for (const entry of saved.unresolved) {
+      // Only an acknowledged revision commit can be finished without touching its native targets.
+      if (entry.point === "revision committed" && entry.song && entry.revision && entry.manifest) {
+        const found = await this.lib.access.inspect(entry.song, entry.revision).catch(() => null);
+        if (found && digest(found.manifest) === entry.manifest) {
+          this.log.recent.push({ ...entry, seq: ++this.log.seq, epoch: this.epoch, at: Date.now(), point: "complete" });
+          continue;
+        }
+      }
+      unresolved.push(entry);
     }
+    this.log.recent = this.log.recent.slice(-250);
+    this.log.unresolved = unresolved;
+    if (pendingCount || (last && last.point !== "complete")) await this.persist();
   }
   private persist() {
     return this.journal.save("checkpoints", this.log);
@@ -63,11 +77,6 @@ export class Recovery {
     work: () => Promise<T>,
     check: () => void,
   ) {
-    if (
-      this.log.unresolved.length >= 500 &&
-      !["stop", "disarm", "disconnect", "close", "emergency", "end", "revoke", "keep"].includes(action)
-    )
-      throw Error("Review unresolved studio operations before starting more work.");
     const id = randomUUID(),
       input = digest(JSON.parse(JSON.stringify(args))),
       before = current();
@@ -118,8 +127,6 @@ export class Recovery {
     }
     await this.journal.save("keep-" + id, { ...x, reviewed: Date.now() });
     this.log.unresolved = this.log.unresolved.filter((y) => y !== x);
-    if (this.log.recent.at(-1)?.id === id)
-      this.log.recent.push({ ...x, point: "complete", seq: ++this.log.seq, epoch: this.epoch, at: Date.now() });
     await this.persist();
   }
   view() {
@@ -142,42 +149,32 @@ export class Recovery {
     }
     const root = join(this.lib.root, id);
     const incomplete = (await readdir(root)).filter((n) => /^\.(quarantine|incoming)-/.test(n));
+    const otherOutputs = [...incomplete, "masters", "transfers"];
+    let outputBytes = 0;
+    for (const name of otherOutputs) outputBytes += await allocatedBytes(join(root, name));
+    const storage = await this.storage();
     const capacity = await space(root);
-    const takes = await captureUsage(this.journal, id);
-    const diagnostics = Buffer.byteLength(JSON.stringify(this.log));
-    let other = 0,
-      pending = 0;
-    const measure = async (path: string, depth = 0): Promise<void> => {
-      if (depth > 12) throw Error("Review deeply nested recovery files manually.");
-      const info = await lstat(path);
-      if (info.isSymbolicLink()) throw Error("Unsafe recovery path");
-      if (info.isFile()) other += info.size;
-      else if (info.isDirectory())
-        for (const entry of await readdir(path)) {
-          if (/^\.(quarantine|pending)-/.test(entry)) pending++;
-          await measure(join(path, entry), depth + 1);
-        }
-    };
-    for (const name of await readdir(root))
-      if (name === "masters" || incomplete.includes(name)) await measure(join(root, name));
-    const total = bytes + other + diagnostics + takes.bytes;
+    const revisionBytes = bytes;
+    bytes += outputBytes + storage.stateBytes;
     return {
       revisions,
       incomplete,
       bytes,
-      other,
-      pending,
-      diagnostics,
-      takes,
-      total,
       ...capacity,
-      warning:
-        takes.bytes >= 0.9 * captureBudget || diagnostics >= 8 * 1024 ** 2 || total >= 20 * 1024 ** 3 || capacity.low,
+      revisionBytes, outputBytes, ...storage,
+      warning: bytes >= 20 * 1024 ** 3 || capacity.low || storage.stateLow,
       cleanup: this.log.recent
         .filter((x) => x.point === "complete" && x.song === id)
         .slice(0, -1)
         .map((x) => x.id),
     };
+  }
+  async storage() {
+    if (!this.statePath) return { stateBytes: 0, stateLow: false };
+    let stateBytes = 0;
+    for (const file of ["host.sqlite", "host.sqlite-wal", "host.sqlite-shm"])
+      stateBytes += await allocatedBytes(join(this.statePath, file));
+    return { stateBytes, stateLow: (await space(this.statePath)).low };
   }
   async clean(ids: string[], song: string) {
     const { cleanup } = await this.inventory(song);
@@ -186,6 +183,17 @@ export class Recovery {
     this.log.recent = this.log.recent.filter((x) => !ids.includes(x.id));
     await this.persist();
   }
+}
+async function allocatedBytes(path: string): Promise<number> {
+  const stat = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!stat || stat.isSymbolicLink()) return 0;
+  if (stat.isFile()) return stat.size;
+  if (!stat.isDirectory()) return 0;
+  let total = 0;
+  for (const name of await readdir(path)) total += await allocatedBytes(join(path, name));
+  return total;
 }
 export async function space(path: string) {
   const stats = await statfs(path);

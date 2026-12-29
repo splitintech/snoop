@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { once } from "node:events";
+import { createInterface, type Interface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { decodeAudio, RATE, tickToSeconds, type Song } from "@snoop/song";
@@ -65,46 +65,73 @@ export async function render(base: Base, parts: string[], voices: boolean) {
 }
 export class Player {
   child?: ChildProcessWithoutNullStreams;
+  private replies?: Interface;
   status = "Stopped";
   generation = 0;
+
   stop() {
     this.generation++;
     this.child?.stdin.end();
     this.child?.kill();
     this.child = undefined;
+    this.replies?.close();
+    this.replies = undefined;
     this.status = "Stopped";
   }
+
   async play(base: Base, ids: string[], voices: boolean, start: number, loop: boolean, current: () => Promise<void>) {
-    this.stop();
-    const generation = this.generation;
+    const generation = ++this.generation;
     const data = await render(base, ids, voices);
-    if (!Number.isSafeInteger(start) || start < 0 || start >= data.length / 2) throw Error("Invalid start frame");
+    const frames = data.length / 2;
+    if (!Number.isSafeInteger(start) || start < 0 || start >= frames) throw Error("Invalid start frame");
     await current();
     if (generation !== this.generation) throw Error("Playback cancelled");
-    const binary = fileURLToPath(new URL("../../bin/studio-clock", import.meta.resolve("@snoop/ax")));
-    const c = (this.child = spawn(binary, [String(data.length / 2), String(start), loop ? "loop" : "once"]));
-    this.status = "Preparing 48 kHz audio";
-    c.stdin.on("error", () => {});
-    c.once("close", (code) => {
-      if (c === this.child) {
+
+    const mode = loop ? "loop" : "once";
+    const replacing = !!this.child;
+    if (!this.child) {
+      const binary = fileURLToPath(new URL("../../bin/studio-clock", import.meta.resolve("@snoop/ax")));
+      const child = spawn(binary, [String(frames), String(start), mode]);
+      this.child = child;
+      this.replies = createInterface({ input: child.stdout });
+      this.status = "Preparing 48 kHz audio";
+      child.stdin.on("error", () => {});
+      child.once("close", (code) => {
+        if (this.child !== child) return;
         this.child = undefined;
-        this.status =
-          code === 0 ? "Stopped" : code === 4 ? "Set output to 48 kHz" : "Playback interrupted. Recheck the device.";
-      }
-    });
-    c.stdin.write(Buffer.from(data.buffer));
+        this.replies = undefined;
+        this.status = code === 0 ? "Stopped" : code === 4 ? "Set output to 48 kHz" : "Playback interrupted. Recheck the device.";
+      });
+    }
+    const child = this.child, replies = this.replies!;
+    const expected = "Ready " + (replacing ? generation : 0) + " · ";
     try {
-      const result = await Promise.race([
-        once(c.stdout, "data"),
-        once(c, "close").then(() => {
-          throw Error(this.status);
-        }),
-        new Promise<never>((_, reject) => setTimeout(() => reject(Error("Audio engine timeout")), 10000).unref()),
-      ]);
-      if (c === this.child) this.status = String(result[0]).trim();
-    } catch (e) {
-      if (c === this.child) this.stop();
-      throw e;
+      await new Promise<void>((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timer);
+          replies.off("line", ack);
+          child.off("close", closed);
+          child.off("error", failed);
+        };
+        const failed = (error: Error) => { cleanup(); reject(error); };
+        const closed = () => failed(Error(this.status));
+        const ack = (line: string) => {
+          if (!line.startsWith(expected)) return;
+          cleanup();
+          if (generation !== this.generation) return reject(Error("Playback cancelled"));
+          this.status = line;
+          resolve();
+        };
+        const timer = setTimeout(() => failed(Error("Audio engine timeout")), 15000).unref();
+        replies.on("line", ack);
+        child.once("close", closed);
+        child.once("error", failed);
+        if (replacing) child.stdin.write([generation, frames, start, mode].join(" ") + "\n");
+        child.stdin.write(Buffer.from(data.buffer));
+      });
+    } catch (error) {
+      if (child === this.child && generation === this.generation) this.stop();
+      throw error;
     }
   }
 }

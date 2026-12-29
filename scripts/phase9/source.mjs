@@ -22,6 +22,7 @@ export async function fingerprint() {
       "packages",
       "contracts",
       "vendor/spiderman",
+      "vendor/midi",
       "LICENSE",
       "THIRD_PARTY_NOTICES.md",
       "package.json",

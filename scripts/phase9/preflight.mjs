@@ -36,7 +36,8 @@ export async function preflight() {
       )?.[0] ?? null;
     const blockers = [];
     let device = null;
-    if (ports.length !== 1) blockers.push("Connect one MPK mini IV MIDI input");
+    if (mpk.service === "unavailable") blockers.push("Restore the CoreMIDI service and check the physical MPK input.");
+    else if (ports.length !== 1) blockers.push("Connect one MPK mini IV MIDI input");
     else {
       try {
         device = await identify(ports[0]);
@@ -54,6 +55,7 @@ export async function preflight() {
       report: {
         kind: "preflight",
         at: new Date().toISOString(),
+        midiService: mpk.service ?? "unverified",
         mpkInputs: ports.length,
         mpkPorts: mpk.ports.map(({ kind, inputs, outputs }) => ({
           kind,

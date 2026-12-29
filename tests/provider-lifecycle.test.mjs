@@ -133,6 +133,9 @@ test("a reviewed off-Mac reference is tied to destination, UUID, digest and exac
   await m.tail;
   assert.equal(uploads, 1);
   await assert.rejects(m.start({ ...q, requestId: randomUUID() }), /possible charges/);
+  await assert.rejects(m.start({ ...q, requestId: randomUUID(), repeatOf: requestId }), /possible charges/);
+  await tool(m, "check", { provider, destination, job: requestId, history: "owner reviewed fixture reference" });
+  assert.equal((await m.status(requestId)).reconciliation.outcome, "owner checked");
   const usage = await tool(m, "usage", { provider });
   assert.equal(usage.uncertain, 1);
   assert.equal(usage.reportedCents, null);
@@ -145,6 +148,31 @@ test("a reviewed off-Mac reference is tied to destination, UUID, digest and exac
   await tool(m, "favorite", { id: reference.id, favorite: true });
   assert.equal((await m.status(reference.id)).favorite, true);
   assert.equal((await m.clip(reference)).sha256, reference.sha256);
+});
+test("Provider reconciliation resumes a pending task by ID without submitting or storing its prompt", async (t) => {
+  const started = Promise.withResolvers(), release = Promise.withResolvers();
+  const { root, m } = await isolated(t, async (_q,_c,_s,_ref,_fetch,progress) => {
+    await progress({stage:"processing",referenceId:"task-94"});
+    started.resolve(); await release.promise; throw Error("interrupted");
+  });
+  m.configure({ provider: "ace-step" });
+  const q = job();
+  await m.start(q); await started.promise;
+  const stored = JSON.parse(await readFile(join(root,".music",q.requestId,"job.json"),"utf8"));
+  assert.equal(stored.referenceId,"task-94");
+  release.resolve(); await m.tail;
+  let calls = 0;
+  t.mock.method(globalThis,"fetch",async (url,opts)=>{
+    assert.equal(url,q.destination+"/query_result");
+    assert.deepEqual(JSON.parse(opts.body),{task_id_list:["task-94"]});
+    calls++;
+    return Response.json({data:[{task_id:"task-94",status:calls===1?0:2}]});
+  });
+  const args = {job:q.requestId,provider:q.provider,destination:q.destination};
+  assert.equal((await tool(m,"check",args)).reconciliation.outcome,"processing");
+  assert.equal((await tool(m,"check",args)).reconciliation.outcome,"failed");
+  assert.equal(calls,2);
+  assert.equal((await m.status(q.requestId)).state,"failed");
 });
 test("Lyria request binds the approved bytes and never follows a redirect", async () => {
   const bytes = Buffer.from("mock clip"),

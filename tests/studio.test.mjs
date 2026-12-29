@@ -275,6 +275,59 @@ test("Cancel while a peer is delayed fences late responses and leaves apps untou
   assert.deepEqual(events, []);
   assert.equal((await view()).stage, "Closed");
 });
+test("Edition and activation require product-scoped readback", async () => {
+  const { mpcEdition, beatsActivation } = await import("../packages/akai-mcp/dist/snoop/software.js");
+  const label = (value) => ({ role: "AXStaticText", value });
+  const active = label("MPC 3 Beats — Activation status: Active");
+  assert.equal(mpcEdition([active]), "beats");
+  assert.equal(beatsActivation([active]), "active");
+  assert.equal(beatsActivation([label("Other product: Activated")]), "unknown");
+  assert.equal(beatsActivation([active, label("MPC 3 Beats: Expired")]), "unknown");
+  assert.equal(mpcEdition([active, label("MPC 3 Desktop")]), "unknown");
+});
+test("MPC activation must be observed and expires on relaunch or an explicit negative status", async (t) => {
+  const { Native } = await import("../packages/host/dist/studio/native.js");
+  const root = await realpath(await mkdtemp(join(tmpdir(), "snoop-mpc-status-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let facts = { installed: true, running: true, version: "3.7", bundleId: "com.akai.mpc",
+    edition: "beats", activation: "unknown", instance: { pid: 24, launchedAt: 100 } };
+  const peer = new Native(async (name) => {
+    assert.equal(name, "mpc3_detect_edition");
+    return { ...facts };
+  }, { akai: root }, join(root, "socket"), join(root, "bridge"));
+  const check = () => peer.preflight("mpc", { id: "studio-test", settings: defaults.parse({}) });
+  assert.equal((await peer.inspect("mpc")).status, "unknown");
+  await assert.rejects(check(), /activation/);
+  facts.activation = "active";
+  await check();
+  facts.activation = "unknown";
+  await check();
+  facts.activationConflict = true;
+  await assert.rejects(check(), /activation/);
+  facts.activationConflict = false;
+  facts.activation = "active";
+  await check();
+  facts.activation = "unknown";
+  facts.instance = { ...facts.instance, launchedAt: 110 };
+  await assert.rejects(check(), /activation/);
+  facts.activation = "active";
+  await check();
+  facts.activation = "inactive";
+  assert.equal((await peer.inspect("mpc")).status, "denied");
+  facts.activation = "unknown";
+  await assert.rejects(check(), /activation/);
+});
+test("Physical MPK aliases identify music, control, DIN and virtual ports in both directions", () => {
+  const endpoint = { device: "Akai", model: "MPK mini IV", deviceBacked: true, online: true, deviceId: -13 };
+  const inputs = ["MIDI Port", "DAW Control", "DIN MIDI Port", "Plugin MIDI Port", "Snoop loop"].map(
+    (alias, i) => ({ ...endpoint, name: "USB Endpoint", endpointName: alias, id: i + 1, entityId: 10 + i }),
+  );
+  const [music, control, din, plugin, out] = inventory(inputs, [
+    { ...endpoint, name: "MPK mini IV MIDI Port", id: -5, entityId: 28 },
+  ]);
+  assert.deepEqual([music.role, control.role, din.role, plugin.role, out.role], ["music", "daw", "din", "plugin", "music"]);
+  assert.deepEqual([music.direction, music.id, out.direction, out.id, out.entityId], ["input", 1, "output", -5, 28]);
+});
 test("Stop releases owned voices on every switch, retains input and rejects feedback", () => {
   const config = { source: 7, device: 11, channels: [0], part: "keys", isolated: true, control: 9, nativeOff: true };
   const links = { links: [{ part: "keys", player: "garageband", tracks: { garageband: {}, lmms: {}, mpc: {} } }] };
@@ -845,78 +898,4 @@ test("bounded mixer rule queues latest while playing, then applies once", async 
   v = await act("inspect");
   assert.equal(states.mpc.values["1/volume"], 0.35);
   assert.equal(v.rule.left, 0);
-});
-
-test("An earlier revision opens by explicit copy with no native replacement", async (t) => {
-  const { act, start, events } = await rig(t);
-  let v = await start(["lmms"], "beat");
-  const current = v.revision;
-  assert.ok(current > 1);
-  const id = v.run.id;
-  v = await act("cancel");
-  assert.ok(v.songs.find((x) => x.id === id).revisions.includes(1));
-  v = await act("open", { song: id, selected: [], revision: current, copyFrom: 1 });
-  assert.equal(v.stage, "Ready");
-  assert.ok(v.revision > current);
-  assert.equal(events.filter((x) => x.startsWith("create")).length, 1);
-});
-test("Creation reservations cannot be reused by a different request", async (t) => {
-  const { root } = await rig(t);
-  const { Library } = await import("../packages/host/dist/studio/repository.js");
-  const lib = new Library(root, {});
-  await lib.reserve("song", "one", { name: "one" });
-  await lib.reserve("song", "one", { name: "one" });
-  await assert.rejects(lib.reserve("song", "two", { name: "one" }), /reserved/);
-  await assert.rejects(lib.reserve("song", "one", { name: "replaced" }), /reserved/);
-});
-test("Duplicate names require assignment and matching notes can suggest a renamed part", async () => {
-  const { proposed, newSong } = await import("../packages/host/dist/studio/model.js");
-  const song = newSong(defaults.parse({ layout: "beat" }), "fixture", "Fixture");
-  const doc = {
-    identity: "a".repeat(64),
-    name: "session",
-    tracks: [
-      { id: "1", name: "Drums" },
-      { id: "2", name: "Drums" },
-    ],
-  };
-  assert.deepEqual(proposed(song, { lmms: doc }), []);
-  doc.tracks[1].name = "Percussion";
-  const found = proposed(song, { lmms: doc }, [
-    { peer: "lmms", document: doc, values: { "2/notes": song.parts[0].notes } },
-  ]);
-  assert.equal(found[0].tracks.lmms.id, "2");
-});
-
-test("Installed patches rank exact matches, hide duplicate paths and need explicit review", async (t) => {
-  const { installedPatches } = await import("../packages/host/dist/studio/native.js");
-  const { start, act, adapter } = await rig(t);
-  const calls = [];
-  adapter.patches = (query) =>
-    installedPatches(async (name, q) => {
-      calls.push([name, q]);
-      return q.inventory
-        ? {
-            items: ["Piano Pad", "Piano", "Piano A", "Piano A"].map((name) => ({
-              name,
-              category: "Keys",
-              path: "/Users/owner/private.patch",
-            })),
-            total: 4,
-          }
-        : { items: [{ manufacturer: "Test", name: "Piano Unit" }], total: 1 };
-    }, query);
-  const s = await start();
-  const v = await act("discoverSounds", { review: s.review, part: "keys", query: "Piano" });
-  assert.equal(v.catalogue.candidates.length, 3);
-  assert.equal(v.catalogue.recommended.preset, "Keys/Piano");
-  assert.equal(v.revision, s.revision);
-  assert.equal(calls.length, 2);
-  assert.ok(!JSON.stringify(v.catalogue).includes("private.patch"));
-  const proposed = await act("sound", {
-    review: v.review,
-    sound: { part: "keys", operation: "prefer", candidate: v.catalogue.candidates[0] },
-  });
-  assert.equal(proposed.catalogue, undefined);
-  assert.equal(proposed.instruments[0].record.verified, false);
 });

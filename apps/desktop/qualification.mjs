@@ -1,7 +1,7 @@
 // Active only for the explicit --qualify launch. The operator owns this
 // private workspace. It never contains the desktop's owner capability.
 import { capturePiano, pianoChange } from "./readback.mjs";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { lstat, readFile, writeFile, unlink, rename } from "node:fs/promises";
 import { join, isAbsolute } from "node:path";
 
@@ -18,25 +18,19 @@ export async function session(root) {
   const info = await lstat(root);
   if (!isAbsolute(root) || !info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077) !== 0)
     throw Error("Qualification requires a private directory");
-  const { mode, id, unified } = JSON.parse(await readFile(join(root, "session.json"), "utf8"));
+  const { mode, id } = JSON.parse(await readFile(join(root, "session.json"), "utf8"));
   if (!modes.includes(mode) || !/^[a-f0-9]{32}$/.test(id)) throw Error("Invalid qualification session");
-  let key, stamp;
-  if (unified) {
-    if (typeof unified !== "string" || unified.replaceAll("-", "") !== id) throw Error("Invalid unified session");
-    const binding = JSON.parse(await readFile(join(root, "binding.json"), "utf8"));
-    if (
-      binding.session !== unified ||
-      binding.id !== id ||
-      binding.mode !== mode ||
-      !/^([0-9a-f]{64})$/.test(binding.candidate)
-    )
-      throw Error("Wrong unified binding");
-    const path = join(root, ".run-key");
-    const stat = await lstat(path);
-    if (!stat.isFile() || stat.nlink !== 1 || stat.size !== 32 || stat.uid !== process.getuid() || stat.mode & 0o077)
-      throw Error("Invalid local run key");
-    key = await readFile(path);
-    stamp = { session: unified, candidate: binding.candidate, mode, boot: randomUUID() };
+  const binding = await readFile(join(root, "binding.json"), "utf8").then(JSON.parse).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  let launch;
+  if (binding) {
+    const runtime = await readFile(new URL("runtime.json", import.meta.url));
+    const runtimeSha = createHash("sha256").update(runtime).digest("hex");
+    if (binding.kind !== "unified-desktop" || binding.id !== id || binding.mode !== mode ||
+        !/^[a-f0-9]{64}$/.test(binding.candidate) || binding.runtimeSha !== runtimeSha ||
+        JSON.parse(runtime).sourceSha256 !== binding.source) throw Error("Candidate launch binding changed");
+    launch = { id, mode, candidate: binding.candidate, runtimeSha };
   }
   const scope = join(root, "client.json");
   const emit = async (name, record) => {
@@ -75,7 +69,24 @@ export async function session(root) {
     playback;
   return {
     observe,
-    isolation: key ? { ephemeral: false, key } : { ephemeral: true },
+    hostOptions: launch ? {
+      ephemeral: false,
+      credentialService: "net.splitin.snoop.qualification." + id,
+      async onStudioReady(observation) {
+        if (Object.keys(observation.projects).sort().join(",") !== "garageband,lmms,mpc") return;
+        const path = join(root, "ready-" + observation.production + ".json");
+        const record = { ...launch, ...observation };
+        try {
+          await writeFile(path, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+        } catch (error) {
+          if (error.code !== "EEXIST") throw error;
+          const prior = JSON.parse(await readFile(path, "utf8"));
+          if (prior.id !== id || prior.song !== record.song || prior.candidate !== record.candidate ||
+              ["garageband", "lmms", "mpc"].some((peer) => prior.projects?.[peer] !== record.projects[peer]))
+            throw Error("Production changed since its first verified attachment");
+        }
+      },
+    } : { ephemeral: true },
     env: {
       ...process.env,
       SNOOP_SONGS_DIR: join(root, "songs"),
@@ -85,36 +96,7 @@ export async function session(root) {
       SNOOP_AKAI_DIR: join(root, "songs/akai"),
     },
     async start(host, api) {
-      if (stamp) {
-        const studio = host.dispatcher.studio;
-        if (!studio) throw Error("Unified Studio required");
-        const invoke = studio.command.bind(studio);
-        const record = async (kind, body) =>
-          emit(kind + "-" + randomUUID() + ".json", { ...stamp, ...body, at: Date.now() });
-        await record("boot", { id });
-        studio.command = async (input) => {
-          const result = await invoke(input);
-          // Never retain prompts, credentials, paths, MIDI data or approval capabilities.
-          if (!["inspect", "devices", "inventory"].includes(input.action)) {
-            try {
-              const subject = result.run?.id;
-              await record("studio", {
-                action: input.action,
-                stage: result.stage,
-                revision: result.revision,
-                armed: result.capture?.armed === true,
-                subject: subject && createHash("sha256").update(subject).digest("hex"),
-                workflow: input.action === "workflow" ? result.workflow?.active?.status : undefined,
-              });
-            } catch {
-              await emit("failed.json", { id });
-              throw Error("Action returned but the receipt is unavailable. Inspect before retrying.");
-            }
-          }
-          return result;
-        };
-      }
-      await emit("started.json", { id, mode, ...stamp });
+      await emit("started.json", launch ?? { id, mode });
       if (mode === "mcp") await emit("client.json", { port: api.port, token: api.mcpToken });
       const poll = async () => {
         const read = async (name, args = {}) => {
@@ -212,7 +194,6 @@ export async function session(root) {
       stopped = true;
       clearInterval(timer);
       await busy;
-      if (stamp) await emit("closed-" + stamp.boot + ".json", stamp);
       if (mode === "mcp") await unlink(scope).catch(() => {});
     },
   };

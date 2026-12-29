@@ -4,24 +4,7 @@ import { digest } from "@splitin/spiderman-core";
 import { patch, sound, type Inventory, type Links, type Track } from "./model.js";
 import type { Adapter } from "./native.js";
 
-export type Patch = z.infer<typeof patch>;
-export type Discovery = { candidates: Patch[]; warnings: string[] };
-export function rankPatches(data: Discovery, query: string, existing?: z.infer<typeof sound>) {
-  const key = (s: string) => s.normalize("NFC").trim().toLowerCase();
-  const target = key(query);
-  const score = (p: Patch) =>
-    (existing?.locked && existing.choice.preset === p.preset && existing.choice.kind === p.kind ? 20 : 0) +
-    (existing?.verified && existing.observed?.preset === p.preset && existing.observed?.kind === p.kind ? 10 : 0) +
-    (key(p.preset) === target ? 6 : key(p.preset.split("/").at(-1)!) === target ? 4 : 0) +
-    (p.kind === "library" ? 1 : 0);
-  const candidates = data.candidates
-    .map((x) => patch.parse(x))
-    .sort((a, b) => score(b) - score(a) || a.preset.localeCompare(b.preset, "en"));
-  const exact = candidates.filter((x) => key(x.preset) === target || key(x.preset.split("/").at(-1)!) === target);
-  const recommended =
-    exact.length === 1 && !existing?.locked ? choose(candidates, exact[0]!.preset, existing, exact[0]) : undefined;
-  return { ...data, candidates, recommended };
-}
+type Patch = z.infer<typeof patch>;
 type Sound = z.infer<typeof sound>;
 export const soundAction = z.strictObject({
   part: Slug,
@@ -75,7 +58,7 @@ export async function changeSound(
   adapter: Adapter,
   q: z.infer<typeof soundAction>,
   ensure: () => void,
-  options: Patch[] = [],
+  candidates: Patch[] = [],
 ) {
   const row = l.links.find((x) => x.part === q.part),
     part = describe(song, l).find((x) => x.id === q.part);
@@ -85,9 +68,10 @@ export async function changeSound(
   const proposal = op === "restore" ? old?.previous : op === "prefer" ? q.candidate : old?.choice;
   if (!proposal) throw Error("Review a specific patch first.");
   if (old?.locked && digest(old.choice) !== digest(proposal)) throw Error("Unlock the current instrument first.");
-  const suggested = choose(options, proposal.preset, old, proposal);
-  // A recommendation must never redirect a reviewed choice to a different player or pad map.
-  const choice = digest(proposal) === digest(suggested) ? suggested : proposal;
+  // Restore and explicit alternate selections keep their reviewed identity.
+  const choice = op === "prefer" && proposal.app === "garageband" && !part.drums
+    ? choose(candidates.length ? candidates : [proposal], proposal.preset, old, proposal)
+    : proposal;
   const route = soundRoute(l, q.part, choice);
   const inv = apps.find((p) => p.peer === choice.app)!,
     track = row.tracks[choice.app]!;

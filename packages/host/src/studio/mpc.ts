@@ -37,17 +37,19 @@ async function tree(app: string, dialog = false) {
   if (!dialog) ax.noDialogs(result.nodes);
   return result.nodes;
 }
+export function mpcControlsDisabled(nodes: AxNode[]) {
+  return ["MPK mini IV Control Surface", "MPK mini IV MIDI Control"].every((name) => {
+    const rows = matching(nodes, name);
+    if (rows.length !== 1) return false;
+    const node = rows[0]!;
+    if (node.role === "AXCheckBox") return [false, 0, "0"].includes(node.value ?? "");
+    return ["AXPopUpButton", "AXComboBox"].includes(node.role) && /^(off|none|disabled)$/i.test(String(node.value));
+  });
+}
 export function mpcState(nodes: AxNode[]) {
   const num = (label: string) => {
     const match = matching(nodes, label);
     return match.length === 1 ? Number(match[0]!.value) : NaN;
-  };
-  const unique = (label: string) => {
-    const controls = matching(nodes, label);
-    const value = controls.length === 1 ? controls[0]!.value : undefined;
-    return (typeof value === "string" && value.trim()) || (typeof value === "number" && Number.isFinite(value))
-      ? value
-      : undefined;
   };
   const bpm = num("Tempo"),
     bar = num("Bar"),
@@ -65,8 +67,9 @@ export function mpcState(nodes: AxNode[]) {
     cycle: pressed(nodes, "Loop"),
     solo: pressed(nodes, "Solo"),
     tracks: tracks.map((n) => ({ name: n.title!, id: n.identifier! })),
-    sequence: unique("Sequence"),
-    bank: unique("Pad Bank"),
+    sequence: matching(nodes, "Sequence").length === 1 ? matching(nodes, "Sequence")[0]?.value : undefined,
+    bank: matching(nodes, "Pad Bank").length === 1 ? matching(nodes, "Pad Bank")[0]?.value : undefined,
+    program: matching(nodes, "Program").length === 1 ? matching(nodes, "Program")[0]?.value : undefined,
   };
 }
 export async function readMpc(app: string) {
@@ -116,7 +119,7 @@ export async function mpcChange(app: string, file: string, op: Command | "tempo"
   });
 }
 // Only use a newly created empty directory, a confirmed New window and a standard Save sheet.
-export async function createMpc(app: string, root: string, id: string, bpm: number) {
+export async function createMpc(app: string, root: string, id: string, bpm: number, layout: "keys" | "beat" | "blank" = "blank") {
   const dir = join(root, id),
     file = join(dir, id + ".xpj");
   await mkdir(root, { recursive: true });
@@ -135,6 +138,25 @@ export async function createMpc(app: string, root: string, id: string, bpm: numb
   const current = await readMpc(app);
   if (current.file || current.bpm !== bpm || current.w.title !== fresh.w.title)
     throw Error("Check MPC title and tempo.");
+  const expectedType = layout === "beat" ? "Drum" : "Keygroup";
+  const readType = (nodes: AxNode[]) => String(control(nodes, "Track Type").value ?? "");
+  if (layout !== "blank" && readType(current.nodes).toLowerCase() !== expectedType.toLowerCase()) {
+    const selector = control(current.nodes, "Track Type");
+    if (!["AXPopUpButton", "AXComboBox"].includes(selector.role)) throw Error("Choose the starter track type in MPC.");
+    await ax.press(app, ax.targetOf(selector));
+    const choices = (await tree(app, true)).filter((n) => n.role === "AXMenuItem" && n.enabled !== false && ax.labelMatches(n, expectedType));
+    await ax.press(app, ax.targetOf(ax.onlyNode(choices, expectedType)));
+  }
+  const verifyStarter = (s: Awaited<ReturnType<typeof readMpc>>) => {
+    if (s.bpm !== bpm || s.meter !== "4/4" || s.playing !== false || s.recording !== false)
+      throw Error("Confirm the starter tempo, meter and stopped transport in MPC.");
+    if (layout !== "blank" && (readType(s.nodes).toLowerCase() !== expectedType.toLowerCase() || !s.tracks.length ||
+        !String(s.program ?? "").trim() || s.sequence == null || (layout === "beat" && s.bank == null)))
+      throw Error("Expose the starter program, sequence and pad bank in MPC before linking.");
+  };
+  const configured = await readMpc(app);
+  if (configured.file || configured.w.title !== fresh.w.title) throw Error("MPC target changed during starter setup.");
+  verifyStarter(configured);
   await menu(app, /^save (project )?as$/);
   async function panel() {
     const nodes = await tree(app, true);
@@ -175,5 +197,9 @@ export async function createMpc(app: string, root: string, id: string, bpm: numb
   await ax.press(app, ax.targetOf(control(controls, "Save")));
   await until(async () => (locationOf(await mainWindow(app)) === file ? true : undefined));
   if (!(await lstat(file)).isFile()) throw Error("MPC project was not saved.");
+  const saved = await readMpc(app);
+  if (saved.file !== file || saved.program !== configured.program || saved.sequence !== configured.sequence ||
+      saved.bank !== configured.bank) throw Error("MPC starter identity changed after the save.");
+  verifyStarter(saved);
   return file;
 }

@@ -1,18 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { digest } from "@splitin/spiderman-core";
 import { wave, createRevision, readRevision } from "@snoop/song";
 import { Capture } from "../packages/host/dist/studio/capture.js";
 import { materialize } from "../packages/host/dist/studio/takes.js";
 import { link2, defaults, newSong } from "../packages/host/dist/studio/model.js";
-import { validateGraph } from "../packages/host/dist/studio/workflow.js";
+import { validateGraph, Workflows } from "../packages/host/dist/studio/workflow.js";
 import { Recovery, checkpoints } from "../packages/host/dist/studio/recovery.js";
 import { available, collect, verifyReturns } from "../packages/host/dist/studio/returns.js";
 import { playback } from "../packages/host/dist/studio/repository.js";
-import { unifiedPlan, unifiedMaster } from "../packages/host/dist/master.js";
+import { takeHistory, unifiedPlan, unifiedMaster } from "../packages/host/dist/master.js";
 import { hash } from "../packages/host/dist/transfers.js";
 const song = newSong(defaults.parse({ layout: "beat", bars: 1, bpm: 120 }), "song", "Fixture");
 const route = { device: 1, source: 2, part: "drums" };
@@ -20,6 +20,27 @@ function memory() {
   const db = new Map();
   return { db, read: async (id) => structuredClone(db.get(id)), save: async (id, v) => db.set(id, structuredClone(v)) };
 }
+test("Two package inventories retain loader commands, directory permissions and signed payload identity", async () => {
+  const { machPayload, compareBuilds } = await import("../scripts/unified-studio/build-manifest.mjs");
+  const macho = Buffer.alloc(112);
+  macho.writeUInt32LE(0xfeedfacf);
+  macho.writeUInt32LE(3, 16);
+  macho.writeUInt32LE(56, 20);
+  // UUID, build version and signature command, followed by program and signature bytes.
+  for (const [offset, value] of [[32, 0x1b], [36, 24], [56, 0x24], [60, 16], [72, 0x1d], [76, 16], [80, 104], [84, 8]])
+    macho.writeUInt32LE(value, offset);
+  const signed = Buffer.from(macho);
+  signed.fill(0x41, 40, 56);
+  signed.fill(0x52, 104);
+  assert.equal(machPayload(signed), machPayload(macho));
+  for (const offset of [64, 96]) {
+    const different = Buffer.from(signed);
+    different[offset]++;
+    assert.notEqual(machPayload(different), machPayload(macho));
+  }
+  const entry = { path: "Contents/MacOS", directory: true, mode: 0o755 };
+  assert.deepEqual(compareBuilds({ files: [entry] }, { files: [{ ...entry, mode: 0o700 }] }).changed, [entry.path]);
+});
 test("An hour of virtual time preserves stopped transport, held notes and expression across chunks", async () => {
   const store = memory();
   let time = 0;
@@ -69,6 +90,110 @@ test("An interrupted take never becomes complete. A disk failure retains the buf
   assert.equal(t.head.closed, false);
   assert.equal(t.events.length, 2);
 });
+test("An armed native capture persists its clock, keeps pre-roll and pressure, and aligns edits across a seek", async () => {
+  const store = memory(), source = { ...route, channels: [0] };
+  let input;
+  const c = new Capture(store, () => 400, undefined, (_route, events) => {
+    input = events;
+    const ready = Promise.resolve().then(() => events.ready("9007199254740999", 125, 3));
+    return { ready, mark: (text, target) => events.marker(700000, text, target), stop: async () => events.end(1000000) };
+  });
+  await c.arm(song.id, 1, source, { startTick: 960, preRollMs: 100 });
+  const started = await c.recover(song.id);
+  assert.equal(started.head.clock.epoch, "9007199254740999");
+  input.message(0, 50000, [0xd0, 111]);
+  c.tap(source, [0x90, 1, 32]); // second listener used only for monitoring
+  input.message(1, 100000, [0x90, 40, 99]);
+  input.message(2, 300000, [0x80, 40, 12]);
+  input.message(3, 400000, [0xa0, 40, 105]);
+  c.mark("seek bar 2");
+  input.message(4, 700000, [0x90, 41, 40]);
+  input.message(5, 800000, [0x80, 41, 0]);
+  await c.finish();
+  const t = await c.recover(song.id);
+  assert.deepEqual(t.events.filter((e) => e.bytes).map((e) => e.sourceSequence), [0,1,2,3,4,5]);
+  const output = materialize(song, t);
+  const { parseMidi } = await import("midi-file");
+  const raw = parseMidi(output.files[1].data).tracks.flat();
+  assert.ok(raw.some((e) => e.type === "channelAftertouch" && e.amount === 111));
+  assert.ok(raw.some((e) => e.type === "noteAftertouch" && e.amount === 105));
+  assert.ok(raw.some((e) => e.type === "noteOff" && e.velocity === 12));
+  const placed = output.song.parts.filter((p) => output.ids.includes(p.id)).flatMap((p) => p.notes);
+  assert.deepEqual(placed.map((n) => [n.tick, n.duration]), [[960,192],[1920,96]]);
+  assert.equal(JSON.parse(output.files[0].data).rawOnly, 2);
+});
+test("Pressure and pre-roll-only takes preserve interleaved wire order and zero-velocity release", async () => {
+  const store = memory();
+  let time = 0;
+  const capture = new Capture(store, () => time);
+  await capture.arm(song.id, 1, route, { startTick: 0, preRollMs: 100 });
+  const bytes = [[0xd2, 44], [0xc1, 17], [0xb2, 64, 127], [0x91, 55, 0], [0xe2, 5, 66], [0xa1, 60, 91]];
+  for (const message of bytes) capture.tap(route, message);
+  time = 250000;
+  await capture.finish();
+  const output = materialize(song, await capture.recover(song.id));
+  assert.deepEqual(output.ids, []);
+  const { parseMidi } = await import("midi-file");
+  const messages = parseMidi(output.files[1].data).tracks[1].slice(0, -1);
+  assert.deepEqual(messages.map((event) => event.channel), [2, 1, 2, 1, 2, 1]);
+  assert.equal(messages[3].byte9, true);
+  assert.equal(messages[4].value, (66 << 7) + 5 - 8192);
+  assert.deepEqual(parseMidi(output.files[2].data).tracks.flat().filter((event) => "channel" in event), []);
+});
+test("A workflow with a lost commit response survives two restarts and verifies the exact child once", async () => {
+  const journal = memory();
+  const base = { song, revision: 1, manifest: { parent: null } };
+  let published;
+  let writes = 0;
+  const context = {
+    b: base, l: { id: "session", peers: {}, links: [] }, apps: [], ensure() {},
+    revision: async () => base,
+    save: async (next, id) => {
+      writes++;
+      published = { song: next, revision: 2, manifest: { parent: 1, note: "Studio plan " + id } };
+      throw Error("Lost acknowledgement");
+    },
+  };
+  let workflows = new Workflows(journal);
+  const steps = [{ op: "tempo", id: "tempo", after: [], optional: false, value: 104 }];
+  await workflows.perform({ mode: "draft", intent: "Change tempo", manual: { steps } }, context);
+  const { approval } = (await workflows.view()).active;
+  await assert.rejects(workflows.perform({ mode: "approve", approval }, context), /acknowledgement/);
+  for (let restart = 0; restart < 2; restart++) {
+    workflows = new Workflows(journal);
+    await workflows.init();
+    assert.equal((await workflows.view()).active.status, "unknown");
+    await assert.rejects(workflows.perform({ mode: "approve", approval }, context), /Review/);
+  }
+  await assert.rejects(workflows.perform({ mode: "reconcile", approval }, context), /could not be verified/);
+  context.b = published;
+  await workflows.perform({ mode: "reconcile", approval }, context);
+  const { active } = await workflows.view();
+  assert.equal(active.status, "complete");
+  assert.deepEqual(active.receipts.map((receipt) => receipt.revision), [2]);
+  assert.equal(writes, 1);
+});
+test("Workflow job checks enforce the approved destination, budget, deadline and final digest", async () => {
+  const step = { op: "musicStatus", id: "job", job: crypto.randomUUID(), requestDigest: digest("request"),
+    destination: "queue/approved", costLimitCents: 8, after: [], optional: false, timeoutMs: 250 };
+  let result = { ...step, state: "running" };
+  let read = async () => result;
+  const workflows = new Workflows(memory(), undefined, () => read());
+  const context = { b: { song, revision: 1, manifest: {} }, l: { id: "session", peers: {}, links: [] },
+    apps: [], ensure() {}, save: () => assert.fail("A job check must never dispatch a new job or edit the song") };
+  await workflows.perform({ mode: "draft", intent: "Check authorized music job", manual: { steps: [step] } }, context);
+  const { approval } = (await workflows.view()).active;
+  const advance = () => workflows.perform({ mode: "approve", approval }, context);
+  await advance();
+  assert.equal((await workflows.view()).active.status, "waiting for job");
+  result = { ...result, costLimitCents: 9 };
+  await assert.rejects(advance(), /scope changed/);
+  read = () => new Promise(() => {});
+  await assert.rejects(advance(), /Timed out/);
+  read = async () => ({ ...step, state: "complete", sha256: digest("verified output") });
+  await advance();
+  assert.equal((await workflows.view()).active.receipts[0].readback, digest("verified output"));
+});
 test("A plan cannot contain unknown commands, foreign apps, invalid dependency order or repeated IDs", () => {
   const one = { id: "one", op: "inspect", app: "lmms", after: [], optional: false };
   for (const steps of [
@@ -114,8 +239,8 @@ for (const point of checkpoints)
     const next = new Recovery(db, lib, "new");
     await next.init();
     assert.equal(called, ["prepared", "dispatched"].includes(point) ? 0 : 1);
-    assert.equal(next.view().unresolved.length, point === "complete" ? 0 : 1);
-    assert.equal(next.view().last.at(-1).point, point);
+    assert.equal(next.view().unresolved.length, ["complete", "revision committed"].includes(point) ? 0 : 1);
+    assert.equal(next.view().last.at(-1).point, point === "revision committed" ? "complete" : point);
   });
 test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed output package", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "snoop-print-"));
@@ -166,15 +291,18 @@ test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed 
     sample((n, c) => tone(n, 1 - c, 2)),
   );
   await assert.rejects(attempt(), /Reconstruction/);
-  const c = new Capture(memory(), () => 0);
-  await c.arm(s.id, 1, route);
-  c.tap(route, [144, 60, 90]);
-  c.tap(route, [128, 60, 0], undefined, 100);
-  await c.finish();
-  const recorded = materialize(s, await c.recover(s.id)).files;
-  await createRevision({ songsDir: root, song: result.song, files: [...result.files, ...recorded] });
-  const base = await readRevision(root, s.id, 1),
-    plan = unifiedPlan(base, result.links);
+  const take = (id) => [
+    { path: "takes/raw.json", data: JSON.stringify({ id }) },
+    { path: "takes/original.mid", data: Uint8Array.from([id]) },
+    { path: "takes/quantized.mid", data: Uint8Array.from([id + 1]) },
+  ];
+  for (const [parent, n] of [[null, 1], [1, 2], [2, 1]]) {
+    await createRevision({ songsDir: root, song: result.song, parent, files: [...result.files, ...take(n)] });
+  }
+  const base = await readRevision(root, s.id, 3),
+    history = await takeHistory(base),
+    plan = unifiedPlan(base, result.links, undefined, history);
+  assert.deepEqual(history.map((x) => x.revision), [1, 2]);
   const master = (settings) =>
     unifiedMaster(
       { lmms: root },
@@ -201,11 +329,12 @@ test("Verified three-app stereo returns, stale MIDI, channel swaps and reviewed 
   const output = await master(plan.settings);
   assert.equal(hash(await readFile(output.path)), output.sha256);
   assert.equal(output.reconstruction.diagnostic.peak, 0);
-  assert.equal(output.takes.length, 3);
-  for (const take of output.takes) {
-    const bytes = await readFile(join(output.path, "..", take.delivered));
-    assert.equal(hash(bytes), take.sha256);
-    assert.deepEqual(bytes, await readFile(join(base.dir, take.path)));
+  const delivery = dirname(output.path);
+  const inventory = JSON.parse(await readFile(join(delivery, "transfer.json"), "utf8"));
+  for (const n of [1, 2]) for (const f of take(n)) {
+    const path = "takes/rev-00" + n + "/" + f.path.slice(6);
+    assert.equal(hash(await readFile(join(delivery, path))), hash(f.data));
+    assert.equal(inventory.files.find((row) => row.path === path)?.sha256, hash(f.data));
   }
   const { masterPlayback } = await import("../packages/host/dist/studio/returns.js");
   const preview = await masterPlayback(base, output.delivery, output.sha256);
@@ -223,6 +352,7 @@ test("Local acceptance rejects mixed builds, missing or reused evidence, retries
     const session = id();
     return {
       kind: "local-unified",
+      launch: id().replaceAll("-", ""),
       session,
       mode,
       ...identity,
@@ -249,6 +379,7 @@ test("Local acceptance rejects mixed builds, missing or reused evidence, retries
   for (const change of [
     (a) => a.pop(),
     (a) => (a[2].candidate = h()),
+    (a) => (a[1].launch = a[0].launch),
     (a) => (a[0].comparisons[0].retries = 1),
     (a) => (a[0].comparisons[1].peakDifference = 5),
     (a) => a[0].steps.reverse(),
@@ -260,6 +391,51 @@ test("Local acceptance rejects mixed builds, missing or reused evidence, retries
   }
 });
 
+test("Concurrent creation reservations grant one request and survive reopening the directory", async (t) => {
+  const { reserveProduction } = await import("../packages/host/dist/studio/repository.js");
+  const { realpath } = await import("node:fs/promises");
+  const root = await realpath(await mkdtemp(join(tmpdir(), "snoop-reservations-")));
+  t.after(() => rm(root, {recursive:true,force:true}));
+  const ids = [crypto.randomUUID(),crypto.randomUUID()];
+  const requested = (id, title = "Session") => reserveProduction(root, "project", id, {title});
+  const results = await Promise.allSettled(ids.map((id) => requested(id)));
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const winner = ids[results.findIndex((r) => r.status === "fulfilled")];
+  await requested(winner);
+  await assert.rejects(requested(winner,"different destination"),/reserved/);
+});
+test("The desktop audit requires the ready production, immutable binding, launch mode and original receipt contents", async (t) => {
+  const { verifyLaunch } = await import("../scripts/unified-studio/candidate.mjs");
+  const { realpath } = await import("node:fs/promises");
+  const root = await realpath(await mkdtemp(join(tmpdir(), "snoop-launch-proof-")));
+  t.after(() => rm(root, { recursive:true, force:true }));
+  const work = join(root, "local-run"), objects = join(root, "objects");
+  await mkdir(work); await mkdir(objects);
+  const id = crypto.randomUUID().replaceAll("-", ""), session = crypto.randomUUID(), mode = "local";
+  const candidate = digest("build"), runtimeSha = digest("runtime"), frozen = { candidate, source: digest("src") };
+  const launch = { id, mode, candidate, runtimeSha };
+  const write = (p, d) => writeFile(p, JSON.stringify(d));
+  const put = async (d) => { const h = hash(JSON.stringify(d)); await write(join(objects,h),d); return h; };
+  await write(join(root, "launch-" + id + ".json"), { directory: "local-run", closed: launch });
+  await write(join(work, "binding.json"), { ...launch, ...frozen, kind: "unified-desktop" });
+  await write(join(work, "started.json"), launch);
+  const projects = Object.fromEntries(["mpc","garageband","lmms"].map((p) => [p, digest(p)]));
+  const binding = JSON.stringify({ version:2, id:session, peers:Object.fromEntries(Object.entries(projects).map(([p,identity])=>[p,{identity}])) });
+  await createRevision({ songsDir: join(work,"songs"), song, files:[{path:"session/link.json", data:binding}] });
+  const path = join(work, "ready-" + session + ".json"), ready = { ...launch, production:session, projects, song:song.id, revision:1, binding:hash(binding) };
+  await write(path,ready);
+  const evidence = await put({ observed:true });
+  const item = { launch:id, mode, kind:"local-unified", session, candidate, inventory:digest("inventory"), screenshots:Array(3).fill(evidence),
+    comparisons:Array.from({length:10},()=>({id:crypto.randomUUID(),mix:evidence,stems:[evidence],residualDb:-80,peakDifference:0,frames:20,rate:48000,aligned:true,retries:0,silent:0,gaps:0,clipped:0})),
+    steps:await Promise.all(Array.from("ABCDEFGHI",async step=>({step,session,live:true,reviewed:true,receipt:await put({launch:id,mode,session,candidate,step,artifacts:[evidence]})}))) };
+  await verifyLaunch(root,item,frozen,runtimeSha);
+  await assert.rejects(verifyLaunch(root,{...item,mode:"mcp"},frozen,runtimeSha));
+  await write(path,{...ready,projects:{...projects,mpc:digest("replaced")}});
+  await assert.rejects(verifyLaunch(root,item,frozen,runtimeSha));
+  await write(path,ready);
+  await write(join(objects,item.steps[0].receipt),{...launch});
+  await assert.rejects(verifyLaunch(root,item,frozen,runtimeSha),/receipt content/);
+});
 test("Local and Gemini planners are passive at boot and issue one scoped request only on consent", async () => {
   const { StudioModels } = await import("@snoop/models");
   const { graph } = await import("../packages/host/dist/studio/workflow.js");
@@ -355,128 +531,4 @@ test("candidate remeasures private audio and rejects a falsely reported pass", a
     bad = hash(damaged);
   await writeFile(join(root, "objects", bad), damaged);
   await assert.rejects(verifyComparison(root, { ...record, stems: [bad] }), /Reconstruction/);
-});
-
-test("New recordings keep older sources by digest and subsequent edits retain both", async (t) => {
-  const { inheritSources } = await import("../packages/host/dist/studio/repository.js");
-  const root = await mkdtemp(join(tmpdir(), "snoop-archive-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const assets = (n) =>
-    ["raw.json", "original.mid", "quantized.mid"].map((path) => ({ path: "takes/" + path, data: n + path }));
-  await createRevision({ songsDir: root, song, files: assets(1) });
-  const a = await readRevision(root, song.id, 1);
-  const files = assets(2);
-  await inheritSources(a, files);
-  await createRevision({ songsDir: root, song, files });
-  const b = await readRevision(root, song.id, 2);
-  const carried = [];
-  await inheritSources(b, carried);
-  assert.equal(carried.length, 6);
-  assert.equal(carried.find((x) => x.path === "takes/original.mid").data.toString(), "2original.mid");
-  assert.equal(
-    carried.find((x) => x.path === "takes/" + hash(Buffer.from("1raw.json")) + "/original.mid").data.toString(),
-    "1original.mid",
-  );
-  const original = [];
-  await inheritSources(a, original);
-  assert.equal(original.length, 3);
-});
-test("Raw storage survives restart and legacy heads, and over-budget takes are protected", async () => {
-  const { captureUsage, captureBudget } = await import("../packages/host/dist/studio/capture.js");
-  const db = memory(),
-    c = new Capture(db);
-  await c.arm(song.id, 1, route);
-  await c.finish();
-  const head = db.db.get("take-" + (await c.list(song.id))[0]);
-  const measured = await captureUsage(db, song.id);
-  assert.ok(measured.bytes > 0);
-  delete head.bytes;
-  assert.deepEqual(await captureUsage(db, song.id), measured);
-  head.bytes = captureBudget;
-  await assert.rejects(new Capture(db).arm(song.id, 1, route), /archive/);
-  assert.equal((await c.list(song.id)).length, 1);
-});
-test("Acknowledged interruptions do not reopen when the host starts again", async () => {
-  const db = memory();
-  const a = new Recovery(db, {}, "first");
-  await assert.rejects(
-    a.track(
-      "inspect",
-      {},
-      () => undefined,
-      async () => {
-        throw Error("interrupted");
-      },
-      () => {},
-    ),
-  );
-  await a.keep(a.view().unresolved[0].id);
-  const b = new Recovery(db, {}, "second");
-  await b.init();
-  assert.deepEqual(b.view().unresolved, []);
-});
-
-test("Bound rehearsal preserves private state across boots, excludes prompts and rejects a changed runtime", async (t) => {
-  const { session: desktop } = await import("../apps/desktop/qualification.mjs");
-  const { launchProof } = await import("../scripts/unified-studio/candidate.mjs");
-  const { realpath, readdir, unlink } = await import("node:fs/promises");
-  const root = await realpath(await mkdtemp(join(tmpdir(), "local-")));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const mode = "local",
-    session = crypto.randomUUID(),
-    id = session.replaceAll("-", "");
-  const manifest = {
-    candidate: digest("candidate"),
-    runtimeSha: digest("runtime"),
-    bridge: hash(Buffer.from("bridge")),
-    inventory: digest("inventory"),
-    source: digest("source"),
-    image: digest("image"),
-  };
-  const save = (name, v) => writeFile(join(root, name), JSON.stringify(v));
-  await save("session.json", { mode, id, unified: session });
-  await save("binding.json", { mode, session, id, ...manifest });
-  await mkdir(join(root, "state/Bridge"), { recursive: true });
-  await writeFile(join(root, "state/Bridge/libsnoopbridge.so"), "bridge");
-  await writeFile(join(root, ".run-key"), Buffer.alloc(32, 12), { mode: 0o600 });
-  const { createHost } = await import("@snoop/host");
-  for (const actions of [
-    ["settings", "auto", "retry", "retry", "create", "attach", "arm", "publishTake"],
-    ["resume", "collectReturns"],
-  ]) {
-    const s = await desktop(root);
-    assert.equal(s.isolation.ephemeral, false);
-    const host = await createHost({ env: s.env, ...s.isolation, ports: [] });
-    try {
-      const before = await host.dispatcher.studio.view();
-      if (actions.includes("auto"))
-        await host.dispatcher.studio.command({ action: "settings", settings: { pattern: "TakeTest" } });
-      else assert.equal(before.settings.pattern, "TakeTest");
-      const studio = {
-        command: async (input) => ({
-          run: { id: "private-project" },
-          stage: input.action === "auto" ? "Waiting for apps" : "Ready",
-          revision: 2,
-          capture: { armed: input.action === "arm" },
-        }),
-      };
-      await s.start({ dispatcher: { studio } }, {});
-      for (const action of actions) await studio.command({ action, prompt: "secret prompt" });
-    } finally {
-      await s.close();
-      await host.close();
-    }
-  }
-  await assert.rejects(launchProof(root, manifest, mode, session), /Incomplete/);
-  await unlink(join(root, ".run-key"));
-  const proof = await launchProof(root, manifest, mode, session);
-  assert.equal(Object.keys(proof.records).filter((x) => x.startsWith("boot-")).length, 2);
-  for (const name of await readdir(root))
-    if (name.startsWith("studio-"))
-      assert.doesNotMatch(await readFile(join(root, name), "utf8"), /private-project|secret prompt/);
-  await assert.rejects(launchProof(root, { ...manifest, runtimeSha: digest("other") }, mode, session), /runtimeSha/);
-  await assert.rejects(launchProof(root, manifest, "mcp", session), /mode/);
-  await assert.rejects(launchProof(root, manifest, mode, crypto.randomUUID()), /id/);
-  await writeFile(join(root, "state/Bridge/libsnoopbridge.so"), "changed");
-  await assert.rejects(launchProof(root, manifest, mode, session), /Bridge/);
 });

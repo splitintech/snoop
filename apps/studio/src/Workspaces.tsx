@@ -65,6 +65,9 @@ type Job = {
   seconds?: number;
   message?: string;
   costLimitCents: number;
+  referenceId?: string;
+  configuration?: string;
+  reconciliation?: { outcome: string };
   estimatedCents?: number;
   favorite?: boolean;
   position?: number;
@@ -264,7 +267,7 @@ export function MusicPage(props: Props) {
   const visibleJobs = showSaved ? jobs.filter((j) => j.favorite || queue.includes(j)) : jobs;
   const usage = jobs.filter((job) => job.provider === provider);
   const uncertain = usage.filter(
-    (j) => j.state === "unknown_outcome" || j.state === "submitted" || j.state === "cancelled",
+    (j) => j.state === "unknown_outcome" || j.state === "submitted" || j.state === "cancelled" || j.reconciliation?.outcome === "failed",
   );
   const other = jobs.find((job) => job.id === compareId && job.id !== id && job.state === "complete");
   const cap = caps.find((c) => c.provider === provider),
@@ -570,7 +573,7 @@ export function MusicPage(props: Props) {
                       Repeat after checking provider charges
                       <select name="repeatOf" defaultValue="">
                         <option value="">New request only</option>
-                        {uncertain.map((j) => (
+                        {uncertain.filter((j) => ["owner checked", "failed"].includes(j.reconciliation?.outcome ?? "")).map((j) => (
                           <option key={j.id} value={j.id}>
                             {j.id} · {j.state}
                           </option>
@@ -671,6 +674,23 @@ export function MusicPage(props: Props) {
               </div>
             )}
             {active?.message && <p>{active.message}</p>}
+            {active && cap && active.provider === provider && ["unknown_outcome", "submitted", "cancelled", "failed"].includes(active.state) && (
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                const history = new FormData(e.currentTarget).get("history");
+                void perform(() => propose("snoop_music_check", { provider, destination: cap.destination,
+                  job: active.id, ...(history ? { history: String(history) } : {}) }));
+              }}>
+                {active.referenceId && <small>Provider job {active.referenceId}</small>}
+                {(!active.referenceId || !active.configuration || !["ace-step", "stable-audio"].includes(provider)) && (
+                  <label>Reference from your review of this request and its charges in provider history
+                    <input name="history" minLength={3} maxLength={128} required />
+                  </label>
+                )}
+                {active.reconciliation && <p>Last provider review · {active.reconciliation.outcome}</p>}
+                <button disabled={busy}>Reconcile existing request</button>
+              </form>
+            )}
             {active?.state === "complete" && (
               <>
                 <button

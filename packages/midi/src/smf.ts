@@ -88,6 +88,75 @@ export function songToMidi(song: Song, partIds?: string[], extras: {
   return Uint8Array.from(writeMidi({ header: { format: 1, numTracks: tracks.length, ticksPerBeat: song.ppq }, tracks }));
 }
 
+function capturedBytes(event: MidiEvent): number[] {
+  if (!("channel" in event)) throw Error("Unexpected capture meta event");
+  const ch = event.channel;
+  switch (event.type) {
+    case "noteOff": return [(event.byte9 ? 0x90 : 0x80) | ch, event.noteNumber, event.velocity];
+    case "noteOn": return [0x90 | ch, event.noteNumber, event.velocity];
+    case "noteAftertouch": return [0xa0 | ch, event.noteNumber, event.amount];
+    case "controller": return [0xb0 | ch, event.controllerType, event.value];
+    case "programChange": return [0xc0 | ch, event.programNumber];
+    case "channelAftertouch": return [0xd0 | ch, event.amount];
+    case "pitchBend": {
+      const bend = event.value + 8192;
+      return [0xe0 | ch, bend & 127, bend >> 7];
+    }
+    default: throw Error("Unexpected capture channel event");
+  }
+}
+
+/** Encode and verify one performance track so simultaneous cross-channel events retain wire order. */
+export function capturedMidi(song: Song, events: { tick: number; bytes?: number[]; marker?: string }[], end: number) {
+  const markers = events.flatMap((event) => event.marker ? [{ tick: event.tick, text: event.marker }] : []);
+  const file = parseMidi(songToMidi(song, [], { markers }));
+  const track: MidiEvent[] = [];
+  let lastTick = 0;
+  for (const { tick, bytes } of events) {
+    if (!bytes) continue;
+    const [status = 0, a = -1, b = 0] = bytes, kind = status >> 4, channel = status & 15;
+    if (kind < 8 || kind > 14 || bytes.length !== ([12, 13].includes(kind) ? 2 : 3) ||
+        !bytes.slice(1).every((v) => Number.isInteger(v) && v >= 0 && v < 128)) throw Error("Invalid capture message");
+    if (!Number.isSafeInteger(tick) || tick < lastTick) throw Error("Invalid capture tick");
+    const time = { channel, deltaTime: tick - lastTick };
+    let value: MidiEvent;
+    switch (kind) {
+      case 8: value = { ...time, type: "noteOff", noteNumber: a, velocity: b }; break;
+      case 9: value = { ...time, type: "noteOn", noteNumber: a, velocity: b }; break;
+      case 10: value = { ...time, type: "noteAftertouch", noteNumber: a, amount: b }; break;
+      case 11: value = { ...time, type: "controller", controllerType: a, value: b }; break;
+      case 12: value = { ...time, type: "programChange", programNumber: a }; break;
+      case 13: value = { ...time, type: "channelAftertouch", amount: a }; break;
+      default: value = { ...time, type: "pitchBend", value: (b << 7) + a - 8192 };
+    }
+    track.push(value);
+    lastTick = tick;
+  }
+  track.push({ type: "endOfTrack", meta: true, deltaTime: Math.max(0, end - lastTick) });
+  file.tracks.push(track);
+  file.header.numTracks = file.tracks.length;
+  const encoded = Uint8Array.from(writeMidi(file, { useByte9ForNoteOff: false }));
+  const decoded = parseMidi(encoded);
+  const performance = decoded.tracks[1];
+  if (decoded.header.ticksPerBeat !== song.ppq || !performance || performance.length !== track.length)
+    throw Error("Original MIDI round trip changed the track layout");
+  let cursor = 0;
+  let tick = 0;
+  for (const original of events) {
+    if (!original.bytes) continue;
+    const actual = performance[cursor++]!;
+    tick += actual.deltaTime;
+    const bytes = capturedBytes(actual);
+    if (tick !== original.tick || bytes.length !== original.bytes.length ||
+        bytes.some((value, i) => value !== original.bytes![i]))
+      throw Error("Original MIDI round trip changed a channel event");
+  }
+  const final = performance[cursor]!;
+  if (final.type !== "endOfTrack" || tick + final.deltaTime !== Math.max(end, lastTick))
+    throw Error("Original MIDI round trip changed the final tick");
+  return encoded;
+}
+
 function slugify(name: string, fallback: string, taken: Set<string>): string {
   let base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
   if (!base || !/^[a-z0-9]/.test(base)) base = fallback;
