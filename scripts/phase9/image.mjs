@@ -46,3 +46,20 @@ export async function verifyOfflineBundle(root) {
   }
   await walk(root);
 }
+
+// Keep Finder files created after staging out of the signed app. Tauri's
+// recursive directory mapping otherwise takes a second, different inventory.
+export async function runtimeResources(root) {
+  const files = [];
+  async function visit(dir) {
+    for (const e of await readdir(join(root, dir), { withFileTypes: true })) {
+      if (e.name === ".DS_Store") continue;
+      const relative = join(dir, e.name);
+      if (e.isDirectory()) await visit(relative);
+      else if (e.isFile() && ![..."*?[]"].some(c => relative.includes(c))) files.push(join("runtime", relative));
+      else throw Error("Unexpected runtime resource " + relative);
+    }
+  }
+  await visit("");
+  return Object.fromEntries(files.sort().map(file => [file, file]));
+}

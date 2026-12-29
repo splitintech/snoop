@@ -590,3 +590,19 @@ test("Owner review binds the exact candidate, date and all three sessions",async
   assert.throws(()=>ownerDecision({...input,sessions:[...input.sessions.slice(1),input.sessions[1]]},candidate,runs));
   assert.throws(()=>ownerDecision({...input,at:"2099-01-01T00:00:00.000Z"},candidate,runs));
 });
+
+test("an explicit runtime manifest excludes late Finder metadata and refuses symbolic links", async t => {
+  const { runtimeResources } = await import("../scripts/phase9/image.mjs");
+  const { symlink } = await import("node:fs/promises");
+  const root = await mkdtemp(join(tmpdir(), "snoop-resources-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "module"));
+  await writeFile(join(root, "module", "bin"), "cli");
+  await writeFile(join(root, ".DS_Store"), "finder");
+  const manifest = await runtimeResources(root);
+  assert.deepEqual(manifest, { [join("runtime", "module", "bin")]: join("runtime", "module", "bin") });
+  await writeFile(join(root, "module", ".DS_Store"), "late");
+  assert.deepEqual(await runtimeResources(root), manifest);
+  await symlink(join(root, "module", "bin"), join(root, "link"));
+  await assert.rejects(runtimeResources(root), /Unexpected runtime resource/);
+});
