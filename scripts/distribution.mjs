@@ -158,6 +158,11 @@ export function versionOf(version) {
   );
   return version;
 }
+// macOS can take several minutes to attach the temporary source volume.
+// Keep image creation separate from the shorter read-only checks. A timeout
+// leaves this attempt unqualified and never triggers an automatic rebuild.
+const imageCreationTimeout = 600000;
+
 // Do not drive Finder to lay out a background image. Headless machines can
 // build exactly the same offline preview without an Automation permission.
 async function preview() {
@@ -174,7 +179,7 @@ async function preview() {
     run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app]);
     const filename = "Snoop_0.0.0_aarch64.dmg",
       dmg = join(work, filename);
-    run("/usr/bin/hdiutil", ["create", "-volname", "Snoop", "-format", "UDZO", "-srcfolder", stage, dmg]);
+    run("/usr/bin/hdiutil", ["create", "-volname", "Snoop", "-format", "UDZO", "-srcfolder", stage, dmg], imageCreationTimeout);
     run("/usr/bin/hdiutil", ["verify", dmg]);
     assert.equal(await fingerprint(), source);
     await rename(dmg, join(output, filename));
@@ -205,7 +210,7 @@ async function packageApp(options) {
     if (owner) submissions.push(await prepareSigned(app, work, version, source, owner));
     const name = "Snoop_" + version + "_aarch64.dmg",
       image = join(output, name);
-    run("/usr/bin/hdiutil", ["create", "-volname", "Snoop", "-format", "UDZO", "-srcfolder", stage, image]);
+    run("/usr/bin/hdiutil", ["create", "-volname", "Snoop", "-format", "UDZO", "-srcfolder", stage, image], imageCreationTimeout);
     if (owner) {
       sign(image, owner, undefined, true);
       submissions.push(notarize(image, owner.profile));

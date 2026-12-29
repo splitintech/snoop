@@ -136,6 +136,7 @@ test('native sample renders exclude other processes, release on exit and never r
   const dir = await temp();
   t.after(() => rm(dir, { recursive: true, force: true }));
   const gate = (samples, job, timeoutMs = 3000) => withRenderSlot({ samples, timeoutMs, temp: dir }, job);
+  assert.equal(await gate(true, budget => budget, 1), 1);
   await gate(false, async () => {
     assert.equal(await gate(false, () => 'parallel'), 'parallel');
     await assert.rejects(gate(true, assert.fail, 120), { code: 'render-busy' });
