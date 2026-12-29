@@ -415,3 +415,68 @@ test("Acknowledged interruptions do not reopen when the host starts again", asyn
   await b.init();
   assert.deepEqual(b.view().unresolved, []);
 });
+
+test("Bound rehearsal preserves private state across boots, excludes prompts and rejects a changed runtime", async (t) => {
+  const { session: desktop } = await import("../apps/desktop/qualification.mjs");
+  const { launchProof } = await import("../scripts/unified-studio/candidate.mjs");
+  const { realpath, readdir, unlink } = await import("node:fs/promises");
+  const root = await realpath(await mkdtemp(join(tmpdir(), "local-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const mode = "local",
+    session = crypto.randomUUID(),
+    id = session.replaceAll("-", "");
+  const manifest = {
+    candidate: digest("candidate"),
+    runtimeSha: digest("runtime"),
+    bridge: hash(Buffer.from("bridge")),
+    inventory: digest("inventory"),
+    source: digest("source"),
+    image: digest("image"),
+  };
+  const save = (name, v) => writeFile(join(root, name), JSON.stringify(v));
+  await save("session.json", { mode, id, unified: session });
+  await save("binding.json", { mode, session, id, ...manifest });
+  await mkdir(join(root, "state/Bridge"), { recursive: true });
+  await writeFile(join(root, "state/Bridge/libsnoopbridge.so"), "bridge");
+  await writeFile(join(root, ".run-key"), Buffer.alloc(32, 12), { mode: 0o600 });
+  const { createHost } = await import("@snoop/host");
+  for (const actions of [
+    ["settings", "auto", "retry", "retry", "create", "attach", "arm", "publishTake"],
+    ["resume", "collectReturns"],
+  ]) {
+    const s = await desktop(root);
+    assert.equal(s.isolation.ephemeral, false);
+    const host = await createHost({ env: s.env, ...s.isolation, ports: [] });
+    try {
+      const before = await host.dispatcher.studio.view();
+      if (actions.includes("auto"))
+        await host.dispatcher.studio.command({ action: "settings", settings: { pattern: "TakeTest" } });
+      else assert.equal(before.settings.pattern, "TakeTest");
+      const studio = {
+        command: async (input) => ({
+          run: { id: "private-project" },
+          stage: input.action === "auto" ? "Waiting for apps" : "Ready",
+          revision: 2,
+          capture: { armed: input.action === "arm" },
+        }),
+      };
+      await s.start({ dispatcher: { studio } }, {});
+      for (const action of actions) await studio.command({ action, prompt: "secret prompt" });
+    } finally {
+      await s.close();
+      await host.close();
+    }
+  }
+  await assert.rejects(launchProof(root, manifest, mode, session), /Incomplete/);
+  await unlink(join(root, ".run-key"));
+  const proof = await launchProof(root, manifest, mode, session);
+  assert.equal(Object.keys(proof.records).filter((x) => x.startsWith("boot-")).length, 2);
+  for (const name of await readdir(root))
+    if (name.startsWith("studio-"))
+      assert.doesNotMatch(await readFile(join(root, name), "utf8"), /private-project|secret prompt/);
+  await assert.rejects(launchProof(root, { ...manifest, runtimeSha: digest("other") }, mode, session), /runtimeSha/);
+  await assert.rejects(launchProof(root, manifest, "mcp", session), /mode/);
+  await assert.rejects(launchProof(root, manifest, mode, crypto.randomUUID()), /id/);
+  await writeFile(join(root, "state/Bridge/libsnoopbridge.so"), "changed");
+  await assert.rejects(launchProof(root, manifest, mode, session), /Bridge/);
+});

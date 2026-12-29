@@ -28,7 +28,7 @@ try {
     });
   }
   if (!scratch && process.env.SNOOP_QUALIFICATION_DIR) proof = await session(process.env.SNOOP_QUALIFICATION_DIR);
-  host = await createHost(proof ? { env: proof.env, ephemeral: true } : {});
+  host = await createHost(proof ? { env: proof.env, ...proof.isolation } : {});
   api = await serveLocal(host.dispatcher, { observe: proof?.observe });
   await proof?.start(host, api);
   process.stdout.write(JSON.stringify({ port: api.port, token: api.ownerToken }) + "\n");
