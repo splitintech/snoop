@@ -1,5 +1,5 @@
 import { clearPrints, timelineTools } from "./timeline.js";
-import { finalMaster, masterInput, masterPlan } from "./master.js";
+import { finalMaster, masterInput, masterPlan, print, unifiedPlan, takeHistory, unifiedMaster } from "./master.js";
 import { sessionTools, linkFile, playbackParts, readLink, renderKey } from "./sessions.js";
 import { linkPath, expect, same, verifyGarage } from "./session-native.js";
 import { join } from "node:path";
@@ -71,6 +71,7 @@ const noLink = async (path: string) => {
   });
   if (stat?.isSymbolicLink()) throw new Error("Symbolic link in song folder");
 };
+import { bindingFile, invalidate, playback, readStudio, type Access } from "./studio/repository.js";
 export function songTools(
   roots: Roots,
   vault: Vault,
@@ -79,6 +80,7 @@ export function songTools(
   apps: Tool[],
   music: import("./music.js").Music,
   now = Date.now,
+  register?: (access: Access) => void,
 ) {
   const tools: Tool[] = music.tools();
   const songsDir = roots.songs;
@@ -165,9 +167,22 @@ export function songTools(
   }
   async function commit(song: Song, base: Base | null, note?: string, files: RevisionFile[] = []) {
     checkAudio(song, base, files);
+    if (base) {
+      for (const f of base.manifest.files) {
+        if (
+          !/^(?:takes\/(?:raw\.json|original\.mid|quantized\.mid|groove\.mid)|returns\/(?:mix\.wav|report\.json))$/.test(
+            f.path,
+          ) ||
+          files.some((x) => x.path === f.path)
+        )
+          continue;
+        files.push({ path: f.path, data: await checkedBytes(base.dir, f.path, f.sha256) });
+      }
+    }
     if (base && !files.some((f) => f.path === linkPath || f.path === "session/disconnected.json")) {
-      const state = await readLink(base);
-      if (state) files.push(linkFile(state));
+      const state = await readStudio(base);
+      if (state?.version === 2) files.push(bindingFile(invalidate(base, song, state)));
+      else if (state) files.push(linkFile(state.source));
     }
     for (const part of song.parts) {
       if (part.kind === "midi") files.push({ path: "parts/" + part.id + ".mid", data: songToMidi(song, [part.id]) });
@@ -262,10 +277,12 @@ export function songTools(
   add(
     "snoop_master_review",
     "Verify an immutable song and list exactly which parts will reach the final master.",
-    source,
+    source.extend({ settings: print.optional() }),
     "read",
     async (q) => {
       const base = (await current(q.songId, q.revision))!;
+      const l = await readStudio(base);
+      if (l?.version === 2) return unifiedPlan(base, l, q.settings, await takeHistory(base));
       return masterPlan(base, await readLink(base));
     },
   );
@@ -276,10 +293,11 @@ export function songTools(
     "write",
     async (q) => {
       const base = (await current(q.songId, q.revision))!;
+      const l = await readStudio(base);
+      if (l?.version === 2) return unifiedMaster(roots, call, base, l, q, () => recheck(base));
       return finalMaster(roots, call, base, await readLink(base), q, () => recheck(base));
     },
     true,
-    "songId",
   );
   for (const target of ["garageband", "lmms", "mpc", "export"] as const) {
     const input = target === "export" ? selection.extend({ format: z.enum(["midi", "mix", "stems"]) }) : selection;
@@ -298,7 +316,10 @@ export function songTools(
         const base = (await current(q.songId, q.revision))!;
         const dest =
           target === "export" ? z.enum(["midi", "mix", "stems"]).parse("format" in q ? q.format : undefined) : target;
-        const state = await readLink(base);
+        const binding = await readStudio(base);
+        if (binding?.version === 2 && dest !== "garageband" && dest !== "midi")
+          q.partIds = playback(base.song, binding, q.partIds);
+        const state = binding?.version === 1 ? binding.source : null;
         if (state && dest !== "garageband" && dest !== "midi") q.partIds = playbackParts(base.song, state, q.partIds);
         return transfer(roots, call, base, q, dest, () => recheck(base));
       },
@@ -577,5 +598,15 @@ export function songTools(
     },
     true,
   );
+  register?.({
+    inspect,
+    commit,
+    create: async (song) => {
+      const plan = (await tools.find((t) => t.name === "snoop_plan")!.run({ song, baseRevision: null })) as {
+        planId: string;
+      };
+      return tools.find((t) => t.name === "snoop_apply_to_copy")!.run({ planId: plan.planId });
+    },
+  });
   return tools;
 }

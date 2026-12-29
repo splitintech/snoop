@@ -33,6 +33,7 @@ fn digest(id: &str) -> bool {
 fn allowed(method: &str, path: &str) -> bool {
     let parts: Vec<_> = path.split('/').collect();
     match (method, parts.as_slice()) {
+        ("GET" | "POST", ["", "v1", "studio"]) => true,
         ("GET", ["", "v1", "tools" | "actions" | "models"]) => true,
         ("POST", ["", "v1", "commands" | "call" | "chat" | "models"]) => true,
         ("POST", ["", "v1", "music", "settings"] | ["", "v1", "models", "discover"]) => true,
@@ -249,6 +250,8 @@ mod tests {
         let id = "a".repeat(64);
         for (method, path) in [
             ("GET", "/v1/tools"),
+            ("GET", "/v1/studio"),
+            ("POST", "/v1/studio"),
             ("POST", "/v1/chat"),
             ("POST", "/v1/models/home/probe"),
             ("POST", "/v1/models/home/rotate"),

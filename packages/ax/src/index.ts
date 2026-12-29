@@ -13,6 +13,7 @@ export type App = string;
 
 export interface RunningApp {
   pid: number;
+  launchedAt?: number;
   name: string;
   bundleId?: string;
   path?: string;
@@ -26,6 +27,8 @@ export interface Snapshot {
 
 export interface WindowInfo extends Omit<AxNode, "path"> {
   path?: number[];
+  document?: string;
+  edited?: boolean;
   main: boolean;
   minimized: boolean;
 }

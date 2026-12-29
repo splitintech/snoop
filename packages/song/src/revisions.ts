@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, stat, open, lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -111,6 +111,17 @@ function partStates(song: Song, files: Map<string, string>, missing: Record<stri
   });
 }
 
+async function durable(path:string,data:string|Uint8Array,replace=false){
+  const handle=await open(path,replace?"w":"wx",0o600)
+  try{await handle.writeFile(data);await handle.sync()}finally{await handle.close()}
+  const bytes=await readFile(path)
+  if(bytes.length!==Buffer.byteLength(data)||sha256(bytes)!==sha256(data))throw Error("Staging verification failed")
+}
+async function flushDirectory(path:string){
+  if(process.platform==="win32")return
+  const handle=await open(path,"r")
+  try{await handle.sync()}finally{await handle.close()}
+}
 /**
  * Writes a new revision. Existing revisions are never changed: the files are written to a
  * hidden folder, then renamed to the next free rev-NNN in one step. Files are made read-only.
@@ -132,12 +143,13 @@ export async function createRevision(input: NewRevision): Promise<Revision> {
 
   await mkdir(base, { recursive: true });
   const incoming = join(base, `.incoming-${process.pid}-${randomUUID()}`);
-  await mkdir(incoming);
+  await mkdir(incoming,{mode:0o700});
   try {
     const written: Manifest["files"] = [];
     const write = async (path: string, data: Uint8Array | string) => {
       await mkdir(dirname(join(incoming, path)), { recursive: true });
-      await writeFile(join(incoming, path), data, { flag: "wx" });
+      await durable(join(incoming, path), data);
+      await flushDirectory(dirname(join(incoming,path)))
       written.push({ path, sha256: sha256(data), bytes: typeof data === "string" ? Buffer.byteLength(data) : data.byteLength });
     };
     await write("song.json", JSON.stringify(song, null, 2) + "\n");
@@ -164,10 +176,15 @@ export async function createRevision(input: NewRevision): Promise<Revision> {
         files: written,
         parts,
       };
-      await writeFile(join(incoming, "manifest.json"), JSON.stringify(ManifestSchema.parse(manifest), null, 2) + "\n");
+      await durable(join(incoming, "manifest.json"), JSON.stringify(ManifestSchema.parse(manifest), null, 2) + "\n",attempt>0);
+      await flushDirectory(incoming)
       const dir = join(base, revisionName(number));
       try {
+        if (await lstat(dir).catch((err: NodeJS.ErrnoException) => {
+          if (err.code !== "ENOENT") throw err;
+        })) continue;
         await rename(incoming, dir);
+        await flushDirectory(base)
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === "ENOTEMPTY" || code === "EEXIST") continue; // another writer took this number
@@ -178,7 +195,7 @@ export async function createRevision(input: NewRevision): Promise<Revision> {
     }
     throw new Error("Could not claim a revision number after 20 attempts");
   } catch (error) {
-    await rm(incoming, { recursive: true, force: true });
+    await rename(incoming,join(base,".quarantine-"+randomUUID())).catch(()=>{})
     throw error;
   }
 }

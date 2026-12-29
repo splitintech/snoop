@@ -10,6 +10,10 @@ import { digest } from "@splitin/spiderman-core";
 import { appPort } from "./apps.js";
 import { Dispatcher } from "./engine.js";
 import { Music } from "./music.js";
+import { nativeInput } from "./studio/midi-stream.js";
+import { Studio, type ReadyObservation } from "./studio/coordinator.js";
+import { Native, type Adapter } from "./studio/native.js";
+import { Journal, Library, type Access } from "./studio/repository.js";
 import { songTools } from "./songs.js";
 import type { Args, Port, Tool } from "./tools.js";
 export type { Args, Port, Tool, Spec } from "./tools.js";
@@ -18,6 +22,9 @@ export { serveLocal, hostClient } from "./http.js";
 export type Client = Pick<Dispatcher, "list" | "submit">;
 export type Host = Awaited<ReturnType<typeof createHost>>;
 type Options = {
+  studioAdapter?: Adapter;
+  onStudioReady?: (observation: ReadyObservation) => Promise<void>;
+  credentialService?: string;
   modelKeys?: Credentials;
   env?: NodeJS.ProcessEnv;
   ports?: Port[];
@@ -37,8 +44,10 @@ export async function createHost(options: Options = {}) {
     garageband: expand(env.GARAGEBAND_MCP_DIR || join(songs, "garageband")),
     akai: expand(env.SNOOP_AKAI_DIR || join(songs, "akai")),
   };
+  const socket = env.SNOOP_LMMS_BRIDGE_SOCKET || "/private/tmp/snoop-" + randomUUID() + "/bridge.sock";
   const config = {
     ...env,
+    SNOOP_LMMS_BRIDGE_SOCKET: socket,
     SNOOP_SONGS_DIR: songs,
     LMMS_WORKSPACE: roots.lmms,
     GARAGEBAND_MCP_DIR: roots.garageband,
@@ -106,9 +115,21 @@ export async function createHost(options: Options = {}) {
       return tool.run(args);
     };
     let dispatcher: Dispatcher;
-    const keys = options.modelKeys ?? credentials(ephemeral || !!options.key);
+    const keys = options.modelKeys ?? credentials(ephemeral || !!options.key, options.credentialService);
     const music = new Music(roots.songs, keys, digest(state).slice(0, 16));
-    const song = songTools(roots, vault, call, (id) => dispatcher.status(id), apps, music, now);
+    let access!: Access;
+    const song = songTools(
+      roots,
+      vault,
+      call,
+      (id) => dispatcher.status(id),
+      apps,
+      music,
+      now,
+      (a) => {
+        access = a;
+      },
+    );
     let taking = false;
     const guard = (tool: Tool): Tool => {
       if (tool.name === "akai_listen_controls")
@@ -166,7 +187,18 @@ export async function createHost(options: Options = {}) {
       };
     };
     dispatcher = new Dispatcher(store, vault, [...apps, ...song].map(guard), keys, music, now);
+    const studio = (dispatcher.studio = new Studio(
+      new Library(roots.songs, access),
+      new Journal(store, vault),
+      options.studioAdapter ?? new Native(call, roots, socket, join(state, "Bridge")),
+      dispatcher.models,
+      options.onStudioReady,
+      ephemeral ? undefined : state,
+      (jobId) => music.status(jobId),
+      options.studioAdapter ? undefined : nativeInput,
+    ));
     await dispatcher.init();
+    await studio.init();
     const cleanup = setInterval(() => void vault.purge().catch(() => {}), 60000);
     cleanup.unref();
     let closing: Promise<void> | undefined;
@@ -176,8 +208,9 @@ export async function createHost(options: Options = {}) {
       roots,
       close() {
         clearInterval(cleanup);
-        return (closing ??= dispatcher
-          .drain()
+        return (closing ??= studio
+          .close()
+          .finally(() => dispatcher.drain())
           .finally(() => music.close())
           .finally(release));
       },

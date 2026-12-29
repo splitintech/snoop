@@ -1,6 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { AxeBuilder } from "@axe-core/playwright";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHost, serveLocal, type Tool } from "@snoop/host";
@@ -13,6 +13,7 @@ type Fixture = {
   selections: number;
   patchPages: number[];
   failPalette?: boolean;
+  midiUnavailable?: boolean;
   manualMissing?: boolean;
   writes: unknown[];
   baseUrl: string;
@@ -23,7 +24,7 @@ type Fixture = {
 };
 const test = base.extend<{ studio: Fixture }>({
   studio: async ({ page }, use) => {
-    const dir = await mkdtemp(join(tmpdir(), "studio-"));
+    const dir = await realpath(await mkdtemp(join(tmpdir(), "studio-")));
     const provider = await (await import(fixtureUrl.href)).fakeProvider();
     const s: Fixture = {
       baseUrl: provider.baseUrl,
@@ -100,7 +101,7 @@ const test = base.extend<{ studio: Fixture }>({
         fix: [],
       },
       lmms_environment: { lmmsFound: true, lmmsVersion: "fixture" },
-      akai_detect_mpk: { found: false },
+      akai_detect_mpk: { found: false, musicReady: false, service: "available" },
       akai_midi_ports: { inputs: ["Fixture MIDI"], musicalInputs:["Fixture MIDI"] },
       mpcbeats_status: { installed: false, running: false },
       inmusic_verify_setup: {observed:{center:{installed:false,downloaded:true},mpc:{mpc3:false},instruments:[],ports:{music:true,daw:false}},steps:["Install Software Center."],pending:["Confirm activation."]},
@@ -168,6 +169,8 @@ const test = base.extend<{ studio: Fixture }>({
       validate: async (args) => args,
       run: async (args) => {
         s.calls.push(name);
+        if (name === "akai_detect_mpk" && s.midiUnavailable)
+          return { found: false, musicReady: false, service: "unavailable" };
         if (name === "gb_sound_palette") {
           if (s.failPalette) throw Error("Library temporarily offline");
           const offset = Number(args.offset);
@@ -291,7 +294,11 @@ test("passive startup, connections, shortcuts and minimum window", async ({ page
   await click(page, "Toggle sidebar");
   await click(page, "Check devices");
   await screen(page, "connections");
+  await expect(page.getByText("Connect one MPK mini IV music input over USB and refresh.")).toBeVisible();
+  studio.midiUnavailable = true;
   await click(page, "Refresh devices");
+  await expect(page.getByText("MIDI unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Snoop could not open CoreMIDI/)).toBeVisible();
   await expect(page.getByText("Bundled helpers")).toBeVisible();
   expect(studio.prompts.every((x) => !x)).toBe(true);
   await click(page, "Open Accessibility");
@@ -343,7 +350,9 @@ test("save a beat, edit a copy, revisit history and prepare capture", async ({ p
   await page.getByRole("dialog").getByText("Technical details", { exact: true }).click();
   await expect(page.getByRole("dialog").locator("pre").last()).toContainText("snoop_export");
   await click(page, "Close");
-  await click(page, "New session");
+  await click(page, "New chat");
+  await expect(page.getByText("Summer night · Revision 2")).toBeVisible();
+  await click(page, "Remove song context");
   await click(page, "Record MIDI");
   await page
     .getByRole("main")
@@ -628,7 +637,7 @@ test("Instruments browses every page, keeps a draft and requires review for a pa
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await send(page, "/help");
   await expect.poll(() => studio.chatMessages.at(-1)).toBe("/help");
-  await click(page, "New session");
+  await click(page, "New chat");
   await expect(page.getByLabel("Remove instrument")).toHaveCount(0);
 });
 test("Instruments switches libraries, loads Akai presets on request and supports keyboard dismissal", async ({
@@ -802,6 +811,8 @@ test("Tools runs read-only checks, prepares changes and preserves false and zero
 });
 
 base("All standard and opt-in tools have searchable musician-facing entries", async ({ page }) => {
+  // Axe checks all 395 catalogue entries before this test exercises the search dialogs.
+  base.slow();
   const { inventory } = await import(new URL("../../../scripts/manual/registry.mjs", import.meta.url).href);
   const { tools }: { tools: Tool[] } = await inventory();
   await page.addInitScript((registry) => {
@@ -848,3 +859,47 @@ base("All standard and opt-in tools have searchable musician-facing entries", as
   await rows.first().click();
   await expect(page.getByRole("dialog").locator("pre,code").first()).toBeHidden();
 });
+test("Production chooser keeps chat separate and reconnects an empty Snoop song",async ({page,studio})=>{
+  await click(page,"New")
+  const dialog=page.getByRole("dialog")
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel("Song title").fill("Morning light")
+  await click(page,"Prepare new song")
+  await click(page,"Create production")
+  await expect(dialog.getByRole("status")).toContainText("Ready")
+  await expect(dialog).toContainText("Morning light")
+  await click(page,"End session and keep projects")
+  await page.keyboard.press("Escape")
+  await click(page,"New chat")
+  await click(page,"Resume")
+  await dialog.getByRole("button",{name:"Morning light"}).click()
+  await expect(dialog.getByRole("status")).toContainText("Revision 2")
+  await page.keyboard.press("Escape")
+  await click(page,"Stop")
+  expect(studio.writes).toEqual([])
+})
+test("Review a two-step local production edit with keyboard and no model",async({page,studio})=>{
+ await page.emulateMedia({reducedMotion:"reduce"})
+ await page.setViewportSize({width:990,height:700})
+ await click(page,"New")
+ const dialog=page.getByRole("dialog")
+ await dialog.getByLabel("Song title").fill("Studio ".repeat(8).trim())
+ await dialog.getByLabel("Starting tracks").selectOption("beat")
+ await click(page,"Prepare new song")
+ await click(page,"Create production")
+ const plan=dialog.getByText("Plan edits & review activity")
+ await plan.focus()
+ await page.keyboard.press("Enter")
+ await dialog.getByText("Manual plan · no model").click()
+ await dialog.getByLabel("Also change tempo").check()
+ await click(page,"Review manual plan")
+ await expect(dialog).toContainText("waiting for user")
+ await click(page,"Approve remaining steps")
+ await expect(dialog).toContainText("Verified revision 4")
+ await expect(dialog).toContainText("complete")
+ await dialog.getByText(/Recovery & storage/).click()
+ await click(page,"Inspect storage & verify revisions")
+ await expect(dialog).toContainText("Revision 4 · Verified · protected")
+ expect(await dialog.evaluate(x=>x.scrollWidth<=x.clientWidth)).toBe(true)
+ expect(studio.writes).toEqual([])
+})

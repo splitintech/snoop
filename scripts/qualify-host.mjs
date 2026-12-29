@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHost, serveLocal, hostClient } from "@snoop/host";
-import { createRevision, demoSong, verifyRevision, wave } from "@snoop/song";
+import { decodeAudio, createRevision, demoSong, verifyRevision, wave } from "@snoop/song";
 import { midiToSong } from "@snoop/midi";
 import { checkStems, compareAttempts } from "../packages/host/dist/transfers.js";
 const repeat = process.argv.includes("--repeat");
@@ -128,7 +128,26 @@ async function qualify(d) {
       const files = { mix: join(folder, name + ".wav"), stems: rendered.stems.map((s) => join(folder, name, s.file)) };
       const comparison = reference ? await compareAttempts(reference, files) : [];
       reference ??= files;
-      rounds.push({ ...check, comparison });
+      const evidence = await Promise.all(
+        [files.mix, ...files.stems].map(async (file) => {
+          const { pcm, info, frames } = await decodeAudio(file);
+          let firstFrame = null;
+          for (let i = 0; i < frames; i++)
+            if (pcm.readInt32LE(i * 4) !== 0) {
+              firstFrame = i;
+              break;
+            }
+          return {
+            sha256: sha(await readFile(file)),
+            frames,
+            firstFrame,
+            channels: info.channels,
+            rate: info.sampleRate,
+            order: "LR",
+          };
+        }),
+      );
+      rounds.push({ ...check, comparison, evidence });
       await writeFile(join(root, name + "-analysis.json"), JSON.stringify(rounds.at(-1)), { flag: "wx" });
       assert.ok(check.verified, JSON.stringify({ check, comparison }));
       assert.deepEqual(comparison, [], "Independent render changed beyond rounding tolerance");

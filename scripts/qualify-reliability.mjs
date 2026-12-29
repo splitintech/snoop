@@ -22,6 +22,15 @@ for (let i = 0; i < 3; i++) {
   for (const r of mixedAudio) {
     assert.ok(r.verified && r.aligned && r.residualDb !== null && r.residualDb <= -60 && r.diagnostic.peak <= 4);
     assert.deepEqual(r.diagnostic.gaps, []);
+    assert.deepEqual(r.diagnostic.silentStems, []);
+    assert.equal(r.diagnostic.clipped, 0);
+    assert.equal(r.evidence.length, 5);
+    for (const stem of r.evidence) {
+      assert.equal(stem.rate, 48000);
+      assert.equal(stem.channels, 2);
+      assert.equal(stem.frames, r.frames);
+      assert.notEqual(stem.firstFrame, null);
+    }
     assert.deepEqual(r.comparison, [], "Independent render changed beyond rounding tolerance");
   }
   sessions.push({

@@ -22,6 +22,30 @@
     }
   ],
   "paths": {
+    "/v1/studio": {
+      "get": {
+        "summary": "Inspect production readiness, links and pending changes without launching applications",
+        "responses": { "200": { "description": "Owner view with redacted project locations" } }
+      },
+      "post": {
+        "summary": "Execute a strict, owner-only Studio command. Mutations require a fresh review digest.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object", "required": ["action"],
+            "properties": {
+              "action": { "enum": ["new","open","resume","recover","settings","skip","auto","retry","inspect","create","attach","route","devices","edit","resolve","alternative","rule","listen","transport","arm","finishTake","take","release","stop","disconnect","restore","cancel"] },
+              "review": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+            }
+          } } }
+        },
+        "responses": {
+          "200": { "description": "Updated Studio owner view" },
+          "400": { "description": "Invalid state, parameters, authority or stale review" },
+          "403": { "description": "Owner credential required" }
+        }
+      }
+    },
     "/v1/tools": {
       "get": {
         "operationId": "listTools",

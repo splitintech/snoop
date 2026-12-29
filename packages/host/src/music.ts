@@ -1,6 +1,6 @@
 import type { EngineCheck } from "./music-readiness.js";
-import { mkdir, writeFile, readdir, lstat, rename } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, writeFile, readdir, lstat, rename, open } from "node:fs/promises";
+import { join, basename } from "node:path";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -10,6 +10,7 @@ import type { Credentials } from "@snoop/models";
 import {
   authorize,
   verifyEngine,
+  existingResult,
   type Progress,
   capabilities,
   generate,
@@ -38,6 +39,10 @@ const record = z.strictObject({
   originalSha256: z.string().optional(),
   referenceSha256: z.string().optional(),
   chargeDigest: z.string().optional(),
+  destination: z.string().max(300).optional(),
+  configuration: z.string().optional(),
+  reconciliation: z.object({ at: z.int(), outcome: z.enum(["processing", "failed", "complete", "owner checked"]),
+    evidence: z.string().optional() }).optional(),
   estimatedCents: z.int().nonnegative().optional(),
   requestedSeconds: z.number().optional(),
   durationVerified: z.boolean().optional(),
@@ -66,6 +71,13 @@ const fresh = { flag: "wx", mode: 0o600 } as const;
 async function dir(path: string, create = false) {
   if (create) await mkdir(path, { recursive: true, mode: 0o700 });
   if (!(await lstat(path)).isDirectory()) throw Error("Unsafe music directory");
+}
+async function keepFile(folder: string, path: string, data: Buffer) {
+  try { await writeFile(path, data, fresh); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    await checkedBytes(folder, basename(path), hash(data));
+  }
 }
 export function waveform(pcm: Buffer) {
   const peaks: number[] = [];
@@ -124,8 +136,11 @@ export class Music {
     await dir(this.root);
     await dir(folder);
     const path = join(folder, randomUUID() + ".tmp");
-    await writeFile(path, JSON.stringify(row), fresh);
+    const file = await open(path, "wx", 0o600);
+    try { await file.writeFile(JSON.stringify(row)); await file.sync(); } finally { await file.close(); }
     await rename(path, join(folder, "job.json"));
+    const directory = await open(folder, "r");
+    try { await directory.sync(); } finally { await directory.close(); }
   }
   async status(id: string) {
     job.parse({ id });
@@ -157,8 +172,15 @@ export class Music {
     return { wav, sha256: hash(wav), seconds: (b - a) / RATE, peaks: waveform(pcm), provider: row.provider };
   }
   private async finish(q: Generation, c: Settings, row: RecordRow, signal: AbortSignal, ref?: Buffer) {
-    const folder = join(this.root, row.id);
     const progress = this.active.get(row.id)!.progress;
+    let checkpoint = Promise.resolve();
+    const update = (event: Progress) => {
+      Object.assign(progress, event);
+      if (!event.referenceId && !event.cancelConfirmed) return;
+      const snapshot = { ...row, ...progress };
+      checkpoint = checkpoint.then(() => this.save(snapshot));
+      return checkpoint;
+    };
     try {
       signal.throwIfAborted();
       if (JSON.stringify(c) !== JSON.stringify(this.config(c.provider))) throw Error("Configuration changed");
@@ -167,7 +189,8 @@ export class Music {
       if (q.reference && c.provider === "lyria-4" && !q.instrumentalReference)
         throw Error("Confirm instrumental reference");
       // The installed transport verifies each configured service before first use.
-      const data = await this.render(q, c, signal, ref, fetch, (p) => Object.assign(progress, p), check);
+      const data = await this.render(q, c, signal, ref, fetch, update, check);
+      await checkpoint;
       signal.throwIfAborted();
       if (progress.stage === "submitted" && !data.length) {
         await this.save({
@@ -178,41 +201,9 @@ export class Music {
         });
         return;
       }
-      progress.stage = "validating";
-      const path = join(folder, data.toString("ascii", 0, 4) === "RIFF" ? "original.wav" : "original.mp3");
-      await writeFile(path, data, fresh);
-      const { pcm, frames, info } = await decodeAudio(path);
-      signal.throwIfAborted();
-      if (frames < RATE || frames > 600 * RATE || !waveform(pcm).some((v) => v > 0.0001))
-        throw Error("Invalid or silent output");
-      const seconds = frames / RATE;
-      const durationVerified = Math.abs(seconds - q.seconds) <= Math.max(1, q.seconds * 0.05);
-      const formatVerified =
-        info.channels >= 1 &&
-        info.channels <= 2 &&
-        info.sampleRate >= 16000 &&
-        (q.provider !== "lyria-4" ||
-          (info.channels === 2 && info.sampleRate === 48000 && seconds >= 45 && seconds <= 300));
-      const take = wave(pcm);
-      await writeFile(join(folder, "take.wav"), take, fresh);
-      await this.save({
-        ...row,
-        ...progress,
-        stage: "finished",
-        percent: 100,
-        state: "complete",
-        seconds,
-        sampleRate: info.sampleRate,
-        channels: info.channels,
-        durationVerified,
-        formatVerified,
-        ...(!durationVerified || !formatVerified
-          ? { message: "Duration or format differs from the request. Inspect the full take before use." }
-          : {}),
-        sha256: hash(take),
-        originalSha256: hash(data),
-      });
+      await this.retain(row, data, progress, signal);
     } catch {
+      await checkpoint.catch(() => {});
       const local = capabilities(c.provider, c).mode === "local";
       await this.save({
         ...row,
@@ -224,6 +215,74 @@ export class Music {
           : "No verified take. A submitted job may still run upstream. Inspect it before retrying.",
       });
     }
+  }
+  private async retain(row: RecordRow, data: Buffer, progress: Partial<Progress>, signal: AbortSignal) {
+    if (!row.requestedSeconds) throw Error("Missing original job duration.");
+    const folder = join(this.root, row.id);
+    progress.stage = "validating";
+    const path = join(folder, data.toString("ascii", 0, 4) === "RIFF" ? "original.wav" : "original.mp3");
+    await keepFile(folder, path, data);
+    const { pcm, frames, info } = await decodeAudio(path);
+    signal.throwIfAborted();
+    if (frames < RATE || frames > 600 * RATE || !waveform(pcm).some((v) => v > 0.0001))
+      throw Error("Invalid or silent output");
+    const seconds = frames / RATE;
+    const durationVerified = Math.abs(seconds - row.requestedSeconds!) <= Math.max(1, row.requestedSeconds! * 0.05);
+    const formatVerified =
+      info.channels >= 1 &&
+      info.channels <= 2 &&
+      info.sampleRate >= 16000 &&
+      (row.provider !== "lyria-4" ||
+        (info.channels === 2 && info.sampleRate === 48000 && seconds >= 45 && seconds <= 300));
+    const take = wave(pcm);
+    await keepFile(folder, join(folder, "take.wav"), take);
+    await this.save({
+      ...row,
+      ...progress,
+      message: undefined,
+      stage: "finished",
+      percent: 100,
+      state: "complete",
+      seconds,
+      sampleRate: info.sampleRate,
+      channels: info.channels,
+      durationVerified,
+      formatVerified,
+      ...(!durationVerified || !formatVerified
+        ? { message: "Duration or format differs from the request. Inspect the full take before use." }
+        : {}),
+      sha256: hash(take),
+      originalSha256: hash(data),
+    });
+  }
+  private reconciling = new Set<string>();
+  private async reconcile(p: Provider, destination: string, id: string, history?: string) {
+    if (this.active.has(id) || this.reconciling.has(id)) throw Error("Job already active.");
+    this.reconciling.add(id);
+    try {
+      const row = await this.status(id);
+      const c = this.config(p);
+      if (!c || row.provider !== p || (row.destination && row.destination !== destination) ||
+          capabilities(p, c).destination !== destination || (row.configuration && row.configuration !== this.configId(c)))
+        throw Error("Review the original job and its provider configuration.");
+      if (!["unknown_outcome", "cancelled", "submitted", "failed"].includes(row.state) || row.cancelConfirmed)
+        throw Error("Select an interrupted or submitted request.");
+      const signal = AbortSignal.timeout(30000);
+      const at = Date.now();
+      if (row.configuration && row.referenceId && ["ace-step", "stable-audio"].includes(p)) {
+        const result = await existingResult(c, row.referenceId, signal);
+        const latest = this.config(p);
+        if (!latest || this.configId(latest) !== row.configuration) throw Error("Provider changed.");
+        const next = { ...row, reconciliation: { at, outcome: result.state } };
+        if (result.state === "complete") await this.retain(next, result.data, {}, signal);
+        else await this.save({ ...next, state: result.state === "failed" ? "failed" : "submitted",
+          message: result.state === "failed" ? "Provider reports the task failed. Check charges before repeating." : "Existing provider task is still processing." });
+      } else {
+        if (!history) throw Error("Check the original request and charges in provider history, then supply its review reference.");
+        await this.save({ ...row, reconciliation: { at, outcome: "owner checked", evidence: hash(Buffer.from(history)) } });
+      }
+      return this.status(id);
+    } finally { this.reconciling.delete(id); }
   }
   private checkMap = new Map<Provider, { config: string; check: EngineCheck }>();
   private refs = new Map<string, { input: string; config: string; expires: number }>();
@@ -344,9 +403,9 @@ export class Music {
       if (
         previous &&
         (previous.state === "unknown_outcome" ||
-          previous.state === "submitted" ||
+          previous.state === "submitted" || previous.reconciliation?.outcome === "failed" ||
           (previous.state === "cancelled" && !previous.cancelConfirmed)) &&
-        previous.id !== repeatOf
+        (previous.id !== repeatOf || !["owner checked", "failed"].includes(previous.reconciliation?.outcome ?? ""))
       )
         throw Error("Inspect possible charges and explicitly review a repeat of " + previous.id);
     }
@@ -377,6 +436,8 @@ export class Music {
       costLimitCents: q.costLimitCents,
       estimatedCents: c.requestCents,
       requestedSeconds: q.seconds,
+      destination: q.destination,
+      configuration: this.configId(c),
       chargeDigest,
       requestDigest: hash(Buffer.from(JSON.stringify(q))),
       referenceSha256: q.reference?.sha256,
@@ -485,9 +546,10 @@ export class Music {
     add(
       "check",
       "Contact the approved service for model, worker, account, or connector readiness. Sends no prompts or clips.",
-      z.strictObject({ provider, destination: z.string().max(300) }),
+      z.strictObject({ provider, destination: z.string().max(300), job: z.uuid().optional(),
+        history: z.string().trim().min(3).max(128).optional() }),
       "write",
-      (q) => this.connect(q.provider, q.destination),
+      (q) => q.job ? this.reconcile(q.provider, q.destination, q.job, q.history) : this.connect(q.provider, q.destination),
     );
     add(
       "authorize_reference",

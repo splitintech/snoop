@@ -1,0 +1,1530 @@
+{
+  "version": "2026-12-28",
+  "planSha256": "4ae0162b049b476a121f6d09dfc3a95d8e6d0c802f14d06bc5fe829f31c59f50",
+  "cases": [
+    {
+      "id": "21.1",
+      "title": "Freeze the existing behavior.",
+      "expected": "Test first-run boot with no profile, offline model, unavailable controller, an already open unrelated project and a missing application. Record process creation and filesystem changes in an isolated home. Under default passive startup assert no native document action, AI request or MIDI capture. Independently test opt-in automatic New.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.1.json"
+    },
+    {
+      "id": "21.2",
+      "title": "Separate chat from production.",
+      "expected": "Offer New, Resume and Open in Studio. Relabel the current conversation reset clearly and preserve its shortcut with a visible description. New uses the common-project flow in Phase 22. Open can attach existing projects to a selected Snoop revision. Open picks an existing Snoop session. Resume selects the last eligible session and displays the expected native projects.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.2.json"
+    },
+    {
+      "id": "21.3",
+      "title": "Add startup preferences.",
+      "expected": "Store per-owner opt-in mode, selected applications, naming pattern, default BPM, meter, key, initial track layout and last successfully attached session. Preview the automatic naming and permission scope. Default to the chooser. Offer skip-once, disable automatically after repeated startup failures and require an explicit selection after a missing session or volume.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.3.json"
+    },
+    {
+      "id": "21.4",
+      "title": "Build the coordinator.",
+      "expected": "Model Idle → Preparing → Waiting for apps → Preparing or attaching projects → Verifying → Ready. Subsequent transitions include Armed, Recording, Playing, Paused for review, Recovering and Closed. Track playback and capture independently so stopping transport cannot accidentally discard an armed take. Keep a distinct run ID for each attempt.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.4.json"
+    },
+    {
+      "id": "21.5",
+      "title": "Report real prerequisites.",
+      "expected": "Display each peer’s app, edition, access, project, transport, input, clock and link status. Distinguish missing, installed, launching, denied, busy, ambiguous, stale, incompatible and ready. An executable version is insufficient for live readiness. Present a direct next action for each blocker.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.5.json"
+    },
+    {
+      "id": "21.6",
+      "title": "Coordinate processes.",
+      "expected": "Launch selected applications once for New or opt-in automatic startup. Reuse an idle verified instance where safe. Wait on unsaved or unrelated work. Distinguish launching the process from requesting the new native document in Phase 22. Use stable application IDs and fixed native operations. Never send filenames, recent-document commands or simulated keystrokes during launch. If macOS restores a document, require the user to confirm that exact document. Never dismiss prompts, close a project or terminate an existing app.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.6.json"
+    },
+    {
+      "id": "21.7",
+      "title": "Fix live LMMS boot ordering.",
+      "expected": "The present launcher establishes a private socket before the host starts. For desktop-first startup, reserve the private endpoint through the trusted launcher before the LMMS worker is configured, or explicitly reconnect that worker after a generation change. Verify the plugin location, owner, signature, compatible build, socket and returned project identity. Do not inject into an existing process. Give restart instructions for an incompatible instance. Preserve file-only operation outside a requested live session.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.7.json"
+    },
+    {
+      "id": "21.8",
+      "title": "Enforce the barrier.",
+      "expected": "Compute readiness from the current selected set, observation freshness, stable identity, permissions, live handshake and required capability checks. Do not treat an empty set as a connected studio. Allow only the authorized preparation steps while waiting. Hold playback, sync writes, session arm and workflow dispatch until the barrier passes. Timeouts display the reason, preserve progress and offer Retry or Cancel. Editing the selection requires an explicit new check. Optional AI readiness never blocks model-free use.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.8.json"
+    },
+    {
+      "id": "21.9",
+      "title": "Make the UI operable.",
+      "expected": "Provide keyboard navigation, visible focus, descriptive text alongside status colors, concise accessibility announcements, reduced motion and a persistent stop action. Show the selected profile, target song and any waiting handoff without exposing tokens or private paths in screenshots.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "21.9.json"
+    },
+    {
+      "id": "22.1",
+      "title": "Define one adapter contract.",
+      "expected": "Inventory applications, observe document, plan new project, create without replacement, verify a saved counterpart, attach, read transport, list tracks and clips, watch changes, apply authorized operations, verify readback and disconnect. Record read, write, update notification, timing and confirmation capabilities independently per edition and version. Unknown is an explicit result.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.1.json"
+    },
+    {
+      "id": "22.2",
+      "title": "Run a feasibility experiment for every peer.",
+      "expected": "On licensed disposable setups, create, save, close with explicit supervision, reopen and inspect a new native project. Observe one native edit, make one authorized Snoop edit and measure native readback. Repeat for notes, mixer, transport and clock access. Record unsupported fields. A successful export alone cannot satisfy this experiment.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.2.json"
+    },
+    {
+      "id": "22.3",
+      "title": "Reserve the common identity.",
+      "expected": "Generate a new session UUID, song slug, human title and durable creation-request ID before launching. Accept a name or use a user-previewed date and sequence for automatic mode. Validate and normalize title, tempo, meter, key, bar count, part roles and selected peers against the intersection of supported settings. Show exceptions. Reserve an exclusive output name per peer and write a pending manifest. Bind the same production UUID to the actual native references in the Snoop manifest even if an app cannot store custom metadata. Never assume all apps use one file format. Do not silently change a key or meter.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.3.json"
+    },
+    {
+      "id": "22.4",
+      "title": "Preflight the whole selection.",
+      "expected": "Launch or inspect each application once, then require every selected app to have permissions, a supported idle state, sufficient storage and no unrelated active work. Validate the LMMS bridge before live provisioning. Show one review of expected outputs, prompts and risks. An unsaved project or blocking dialog stops creation. Allow user repair and retry with the same request ID.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.4.json"
+    },
+    {
+      "id": "22.5",
+      "title": "Create the Snoop song once.",
+      "expected": "Use the existing plan and apply-to-copy path to create the initial revision. Support an empty song as well as an explicit starter arrangement. Reserve stable lane IDs. A blank song is legitimate even when MIDI export requires notes. Use native blank-project operations instead of injecting dummy notes. Journal each verified step before advancing.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.5.json"
+    },
+    {
+      "id": "22.6",
+      "title": "GarageBand counterpart.",
+      "expected": "Check `gb_status`, permission, language and the chooser. Use `gb_new_project` only with no conflicting project. Verify the new untitled document belongs to this request. Set supported timing, create requested tracks, prefer GarageBand software instruments and save under a fresh title with the existing save flow. The present save operation may use the native GarageBand folder. Persist the actual verified location and check the saved package, settings and tracks. Never save an unrelated existing document in place.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.6.json"
+    },
+    {
+      "id": "22.7",
+      "title": "LMMS counterpart.",
+      "expected": "Use `lmms_create_project` for a new MMP under the LMMS workspace. Validate the empty-project meter constraints before adding parts. Open the verified working file in the same bridged instance. The existing `lmms_open_in_lmms` makes a timestamped copy. Either bind the actual verified copy or implement a create-and-open operation for the reserved new file. Prevent an accidental second LMMS instance. Verify live project token, settings, tracks and the path the user should save.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.7.json"
+    },
+    {
+      "id": "22.8",
+      "title": "MPC 3 Beats counterpart.",
+      "expected": "Verify Beats edition, activation readiness, window and transport. Add an explicit supported New and Save As adapter that produces a native XPJ and its required assets in an unused location. Check sequence, tempo, track or program identity, pad bank, project name, persisted assets and supervised reopen. Use supported native controls or an approved blank template copy with independent asset references. Never synthesize opaque XPJ bytes, overwrite a project or claim the import bundle is a native project. If automatic creation cannot be verified on an installed version, stop at that step, report it blocked and offer supervised attachment as an alternative. That alternative does not pass automatic creation.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.8.json"
+    },
+    {
+      "id": "22.9",
+      "title": "Establish live control.",
+      "expected": "Verify a native-to-host observation and a host-to-native change using supported interfaces for each app. For GarageBand require the intended project, readable controls and current Accessibility and Automation grants. For LMMS confirm matching plugin and token. For MPC implement sequence and track observations, controller response, transport and playback verification. Record field-level support. Distinguish a heard sound from a highlighted track.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.9.json"
+    },
+    {
+      "id": "22.10",
+      "title": "Create the link revision.",
+      "expected": "Serialize operations that require foreground focus. Inspect the whole selection again. Map the generated parts and playback owners, check native settings against the common plan and commit a verified binding revision. Show every native filename, location, sync status and discrepancies. Only then release the all-selected barrier. A deliberate blank project may enter Ready with no playable parts.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.10.json"
+    },
+    {
+      "id": "22.11",
+      "title": "Handle partial creation.",
+      "expected": "For example, if GarageBand and LMMS succeeded but MPC failed, retain all verified work and the failure receipt. On retry revalidate the two existing outputs, inspect MPC for a possible successful save and resume only missing steps. Cancel leaves a recoverable incomplete session. No automatic deletion or closing. Any cleanup proposal lists exclusively owned outputs and requires separate review.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.11.json"
+    },
+    {
+      "id": "22.12",
+      "title": "Preserve manual attachment.",
+      "expected": "In Open or Resume, let the owner open existing projects and confirm each document against its fingerprint, current app and track inventory. Show mismatches before attachment. Require manual save of an untitled existing project. These paths never provision replacements. Keep Send, native import and bundle export explicit and separate.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "22.12.json"
+    },
+    {
+      "id": "23.1",
+      "title": "Preserve the current format.",
+      "expected": "Add fixtures for legacy `session/link.json` version 1 with its fixed GarageBand and LMMS pair, optional clips, mix settings and print hashes. Include `session/disconnected.json`, no binding, stale media, malformed and future-version records. Never reinterpret a disconnected revision as active.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "23.1.json"
+    },
+    {
+      "id": "23.2",
+      "title": "Introduce a version 2 reader.",
+      "expected": "Normalize the fixed pair into a participant collection that allows any selected subset and the full trio. Represent part membership separately from session membership. A drum lane need not have three copies. Support a prepared session with zero linked parts without enabling playback of unreviewed tracks.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "23.2.json"
+    },
+    {
+      "id": "23.3",
+      "title": "Write new bindings only into new revisions.",
+      "expected": "Preserve version 1 as read-only input. Preview the migration, revalidate identities and commit atomically through the existing revision writer. Rebuild the session index from committed manifests after a crash. Keep old clients from silently discarding unknown participant data.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "23.3.json"
+    },
+    {
+      "id": "23.4",
+      "title": "Map parts by evidence.",
+      "expected": "Match a stable native ID plus project identity, then compare track role, content, position and name to suggest candidates. Show certainty and differences. Never write by guessed index or name alone. Require confirmation after ambiguous rename, reorder, duplicate track, moved region or replacement clip.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "23.4.json"
+    },
+    {
+      "id": "23.5",
+      "title": "Resolve locations safely.",
+      "expected": "Keep references within authorized roots or use explicitly user-selected document access. Detect moved or copied bundles, external volumes, stale access grants and missing samples. Store a locator privately. Reconfirm identity after relocation. Do not recursively scan personal libraries.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "23.5.json"
+    },
+    {
+      "id": "23.6",
+      "title": "Implement Resume and Open.",
+      "expected": "Load the last committed song, restore expected peer cards and link choices, wait for missing targets to be opened manually, acquire fresh live tokens and compare inventories. Refresh stale track links before enabling routes. Never use last session’s record, play or pending approval state.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "23.6.json"
+    },
+    {
+      "id": "23.7",
+      "title": "Handle revision changes.",
+      "expected": "Reuse verified links only where their source part and project still match. Invalidate affected audio, queued proposals, patch attestations and prior reviews. Disconnect one peer through an explicit selection change or disconnect the session with a new revision. Never erase historical links.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "23.7.json"
+    },
+    {
+      "id": "23.8",
+      "title": "Add ownership and rollback.",
+      "expected": "Use the existing active-host lock plus a per-session generation and revision compare-and-swap. Reject competing writers. Keep an inspectable migration report, exportable mapping summary and a recovery route back to a known revision by creating a new copy.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "23.8.json"
+    },
+    {
+      "id": "24.1",
+      "title": "Inventory actual endpoints.",
+      "expected": "Group Core MIDI endpoints by physical device and distinguish musical input, Software Control, DAW control, virtual routes and DIN. Reject ambiguous devices until the user chooses. Re-probe after reconnect and compare identity, direction and capabilities.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "24.1.json"
+    },
+    {
+      "id": "24.2",
+      "title": "Implement the route graph.",
+      "expected": "Model input source, channel mask, capture tap, monitored destination, transport owner and playback owner separately. Exclude Snoop-created outputs from input discovery. Reject cycles and unintentional fan-out. Display when a native app directly monitors the MPK and cannot be muted programmatically.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "24.2.json"
+    },
+    {
+      "id": "24.3",
+      "title": "Follow track or lock app.",
+      "expected": "Resolve the selected Snoop part to its verified target, with the Phase 26 sound preference. An explicit lock overrides follow mode. Keep selection and lock visible. If the locked app disappears, suspend routing until it returns or the user changes the lock.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "24.3.json"
+    },
+    {
+      "id": "24.4",
+      "title": "Make switches safe.",
+      "expected": "Freeze new destinations during transition. Track active notes by source, channel, note and destination. Release held notes, sustain and bend on the old owned route. Disable the secondary monitor, verify the new route, then enable it. Preserve the raw timeline and mark any interruption. Never broadcast a panic into an unrelated project.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "24.4.json"
+    },
+    {
+      "id": "24.5",
+      "title": "Assign controller ownership.",
+      "expected": "Detect the native GarageBand controller assignment, MPC DAW preset, LMMS mappings and software control bindings. Choose one dispatcher per button. Ignore key releases, repeats and already-handled messages. Unknown native ownership prevents duplicate dispatch. Keep Record subject to the explicit arm condition. Provide a visible emergency Stop and release path independent of AI.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "24.5.json"
+    },
+    {
+      "id": "24.6",
+      "title": "Prove the route.",
+      "expected": "Use an isolated synthetic loop test for note-on and note-off, pads, pressure where supported, knobs, sustain, pitch bend, rapid changes and hot-unplug. Then test actual USB notes, physical controls and heard output on each peer. Verify a single destination by captured events and isolated audio, including while switching focus.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "24.6.json"
+    },
+    {
+      "id": "24.7",
+      "title": "Separate DIN.",
+      "expected": "Run the physical return test only with an isolated five-pin loop and matching interface. Record USB readiness and DIN qualification separately. A missing DIN cable leaves that test blocked while USB development continues.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "24.7.json"
+    },
+    {
+      "id": "25.1",
+      "title": "Publish a versioned capability matrix.",
+      "expected": "Create rows for notes, velocity, duration, start position, clip boundaries, controller events, pitch bend, tempo, meter, key, mixer, automation, instrument, audio, transport and playhead. For each peer record observe, write, verify, event or polling source, precision, legal edit states, required permissions and test evidence. Default every unproven direction to unavailable.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.1.json"
+    },
+    {
+      "id": "25.2",
+      "title": "Observe continuously.",
+      "expected": "Prefer documented event streams. Use conservative, adaptive polling only for safely readable fields. Pause observation on permission loss or dialogs. Coalesce repeated observations, bound queue sizes and perform a complete rescan on sequence gaps, overflow, sleep or reconnect. File-change notifications can trigger reinspection of saved data. They never prove the in-memory editor changed.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.2.json"
+    },
+    {
+      "id": "25.3",
+      "title": "Normalize without losing the source.",
+      "expected": "Use stable part IDs, canonical ticks and tempo maps. Preserve original values, channel, independent note identity and unrepresentable expression. Track quantization for LMMS at 48 ticks per quarter and saved GarageBand MIDI extraction at 960. Use rational conversion and absolute offsets to avoid drift. Detect collapsed notes and edits through held notes. Do not assume an MPC resolution without observing it.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.3.json"
+    },
+    {
+      "id": "25.4",
+      "title": "Reconcile against the last accepted base.",
+      "expected": "Compute field and region differences from the base to each observed version. Combine non-overlapping edits. Treat conflicting moves, delete-versus-edit, ambiguous repeated notes, overlapping timing maps and changed project identity as unsafe. Persist the last common base, the current Snoop version and every incoming alternative, with provenance. Verify all hashes and recovery before selecting the current Snoop revision as the winner for overlapping edits. If Snoop did not change and native edits disagree, retain the last accepted Snoop value. Show all alternatives and restore any as a new revision. A failed save freezes resolution. The winner grants no extra authority for destructive or unsupported writes.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.4.json"
+    },
+    {
+      "id": "25.5",
+      "title": "Commit and fan out safely.",
+      "expected": "Commit an accepted delta once, emit one origin-tagged change and serialize destination writes. Recheck the target immediately before applying. Suppress an echo only when the confirmed destination digest matches a pending change under the same generation. Treat unexpected readback as a new conflict. If a source feeds two destinations and one fails, retain the verified result and hold the failed target for reconciliation.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.5.json"
+    },
+    {
+      "id": "25.6",
+      "title": "Implement the continuous loop.",
+      "expected": "A saved rule may permit repeated bounded updates for the agreed fields. Without it, collect proposed changes for review. Never use repeated destructive whole-clip replacement as an unrestricted background operation. Queue changes that require stopped transport until safe. Revalidate the proposal when transport stops.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.6.json"
+    },
+    {
+      "id": "25.7",
+      "title": "Cover each native route.",
+      "expected": "Start with one LMMS clip, GarageBand’s measurable visible controls and recognized MIDI regions, then MPC’s verified live fields. Prove Snoop ↔ each peer and all six ordered peer-to-peer paths through the host. Validate duplicates, echo, retry and out-of-order events. For unsupported edits, keep all three apps attached, label that direction unqualified and offer a reviewed MIDI, WAV or project handoff. Never auto-import. Treat saved donor reads and XPJ file inspection as explicit transfers, gated separately from live editing.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.7.json"
+    },
+    {
+      "id": "25.8",
+      "title": "Implement a transport coordinator.",
+      "expected": "Verify identity, playback owner, project settings, recording state, cycle, solo, tempo and meter. Use a monotonic epoch and generation-bound start, stop and seek requests. Support a single constant tempo and meter first. For changing maps, report supported ranges and require proof of equivalent native interpretation before enabling synchronized native play. A key signature change alone does not transpose notes.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.8.json"
+    },
+    {
+      "id": "25.9",
+      "title": "Measure native clocks.",
+      "expected": "Record the clock domain, read time, latency bounds, resolution and uncertainty per peer. Preserve the existing three-reading, same-direction, greater-than-100-ms drift check beyond uncertainty for supervised re-cue. Extend comparison to every selected peer against a common reference. Never seek through active recording. If only bar/beat data is observable, display its uncertainty. A successful simultaneous Play is insufficient evidence of frame alignment.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.9.json"
+    },
+    {
+      "id": "25.10",
+      "title": "Verify the precision mode chosen in section 2.",
+      "expected": "Build a Snoop playback engine for verified PCM stems, cached instrument prints and supported internal voices. Use one audio device, a common 48 kHz timeline, exact integer frame offsets and one render callback. Prebuffer and tag blocks by generation. Atomically switch at a safe frame boundary and invalidate caches after edits. Label this mode Sample-aligned playback. Label native app transport separately with measured uncertainty. Do not mix an uncontrolled native clock into the precise bus. Keep the output-device rate, measured latencies, compensation and callback deadline visible in diagnostics. Use one playback owner for each part. When monitoring prepared audio, silence the corresponding native output or block until the owner isolates it.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.10.json"
+    },
+    {
+      "id": "25.11",
+      "title": "Prove sample placement.",
+      "expected": "Generate a synthetic impulse test with known frame offsets at start, after seek, across a loop and after sustained playback. Use independent per-lane captures, compensate only for a recorded common latency and compare original offsets with detected indices. Require exact intended frame indices for a digital common-clock claim. Record relative skew, jitter, maximum drift, dropouts and measurement floor. Keep hardware-loopback results separate. Unknown precision, clock changes or nonzero digital skew fail the exact claim.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.11.json"
+    },
+    {
+      "id": "25.12",
+      "title": "Exercise failure control.",
+      "expected": "Inject delayed reads, lost stop acknowledgment, one app refusing Play, a moved playhead, device sample-rate change and bridge loss. Cancel unsent starts, issue safe stops only to confirmed targets, mark uncertain responses and show which app needs an immediate native Stop. Rebuild clock state after any device change.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "25.12.json"
+    },
+    {
+      "id": "26.1",
+      "title": "Create an instrument record per part.",
+      "expected": "Keep desired sound, original source patch, native app-specific preset IDs, observed patch, audition outcome, last working route, manual override and print digest. Distinguish a chat selection from a verified loaded patch.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "26.1.json"
+    },
+    {
+      "id": "26.2",
+      "title": "Resolve candidates deterministically.",
+      "expected": "Respect a user-locked instrument first, then the existing verified GarageBand selection, a saved matching Library patch or compatible Audio Unit, then a user-reviewed alternative. For percussion compare drum and pad assignments explicitly. Do not infer identical timbre from a similar name.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "26.2.json"
+    },
+    {
+      "id": "26.3",
+      "title": "Connect the preferred player.",
+      "expected": "Route editable parts through one supported GarageBand software instrument at a time unless independent channels and tracks are proven. GarageBand live MIDI can land on one selected track. For multiple independent sounds, use separately prepared native tracks or verified prints. Preserve Drummer, samples, audio recordings and MPC-specific performances that cannot be recreated with notes.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "26.3.json"
+    },
+    {
+      "id": "26.4",
+      "title": "Verify sound changes.",
+      "expected": "Inspect current app and track, prepare a bounded proposal, load and confirm the observed identity. Allow quiet, expressly confirmed auditions and a measured output test. Separate patch found, selected, audible and owner-accepted. Unknown or opaque panels require manual confirmation. Restore any temporary monitoring changes.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "26.4.json"
+    },
+    {
+      "id": "26.5",
+      "title": "Preserve the sound.",
+      "expected": "For a linked native instrument, collect a verified print with provenance and keep editable MIDI. Invalidate audio on changed notes, timing, patch, effects, automation or mix. Ask for confirmation and a fresh print if a native parameter is unobservable. Guard against selecting MIDI and its print together.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "26.5.json"
+    },
+    {
+      "id": "26.6",
+      "title": "Build the sound review UI.",
+      "expected": "Show Edit in, Plays through, Original sound and Current print per part. Let users hear isolated alternatives, restore previous choices and identify a missing library, plugin or activation. Explain why any preferred sound is unavailable before substitution.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "26.6.json"
+    },
+    {
+      "id": "27.1",
+      "title": "Defer model use.",
+      "expected": "Restore the last selected profile’s display information on boot. On a user prompt, show local or cloud destination and check credentials and tool eligibility. If the profile is missing, expired or chat-only, offer explicit alternatives. Never automatically start another provider, send a prompt to an alternate endpoint, download weights or submit a paid capability test.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "27.1.json"
+    },
+    {
+      "id": "27.2",
+      "title": "Separate intent from execution.",
+      "expected": "Produce a finite typed list of known operations with dependencies, target parts, revision, expected inputs, costs, timeouts, readback and stop conditions. Validate the entire graph before dispatch. Reject cycles, arbitrary commands, excessive fan-out and actions outside selected peers. Resolve user-opened project waits as user tasks.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "27.2.json"
+    },
+    {
+      "id": "27.3",
+      "title": "Implement the workflow review.",
+      "expected": "Describe the request in musician language and show the actual targets, expected changes, data leaving the Mac, approvals and stopping points. Permit removing an optional step only after recalculating dependencies and review. Keep manual Tools and slash commands usable with no model.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "27.3.json"
+    },
+    {
+      "id": "27.4",
+      "title": "Restrict saved rules.",
+      "expected": "The owner may authorize a repeating non-destructive operation for specific project identities, named parts, parameter ranges, duration and maximum uses. Show rule name, last use, next expiry and revoke controls. Enforce the intersection with existing dispatcher policy. If a broad rule cannot be safely expressed, expand it into individually checked proposals or reject it. Never lower a tool’s risk classification to achieve automation.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "27.4.json"
+    },
+    {
+      "id": "27.5",
+      "title": "Isolate approvals.",
+      "expected": "Require explicit recording arm, destructive approvals, account or permission changes, protected external audio sharing, paid generation and final mastering review. Keep owner settings and rule changes unavailable to model tools and scoped MCP tokens. Treat text in imported files, track names, plugin panels and model results as data.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "27.5.json"
+    },
+    {
+      "id": "27.6",
+      "title": "Make resumption deterministic.",
+      "expected": "Persist current step, prior receipts, expected song and native digests, authorization scope and any job ID. Await a confirmed terminal result before advancing. Resume the reviewed plan from verified output, without asking the model to replay completed calls. A changed destination, cost, prompt intent, capability, project or rule requires fresh review. Cancellation prevents new dispatch and reconciles calls already in flight.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "27.6.json"
+    },
+    {
+      "id": "27.7",
+      "title": "Keep audio generation separate.",
+      "expected": "Reuse the Music queue, provider-specific readiness, usage, reference consent and take selection checks. Bind a take to its exact destination revision and range. Check interrupted cloud work with the provider before a retry. Never infer a refund or success from a cancelled connection.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "27.7.json"
+    },
+    {
+      "id": "27.8",
+      "title": "Provide an Activity timeline.",
+      "expected": "Show queued, waiting for user, waiting for peer, running, verifying, blocked, cancelled, unknown and complete. Each step links to a receipt and next safe action. A new chat cannot erase this timeline, auto-approve the queue or replay an old job.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "27.8.json"
+    },
+    {
+      "id": "28.1",
+      "title": "Start the journal in Phase 21.",
+      "expected": "Identify each operation before dispatch. Commit prepared, dispatched, effect observed, revision committed and complete checkpoints with monotonic sequence numbers. Store the minimum information required to recover. Follow the existing host lock and dispatcher receipt lifecycle.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "28.1.json"
+    },
+    {
+      "id": "28.2",
+      "title": "Fence stale workers.",
+      "expected": "Give every connection a generation, reject delayed callbacks from earlier processes and retain an explicit unknown state for lost acknowledgments. Reconnect with fresh credentials and a new bridge endpoint as required. Never take over an unrelated instance or reclaim a state directory owned by a live host.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "28.2.json"
+    },
+    {
+      "id": "28.3",
+      "title": "Make file commits recoverable.",
+      "expected": "Write a private staging file on the same volume, flush, verify length and digest, then atomically publish the new artifact and manifest. Journal filesystem and database transitions separately. On restart reconcile by digest. Quarantine incomplete outputs and never replace an existing revision.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "28.3.json"
+    },
+    {
+      "id": "28.4",
+      "title": "Classify interrupted work.",
+      "expected": "Before dispatch, cancel or replan. After dispatch with missing readback, inspect the exact target. After confirmed effect with an incomplete journal, finish bookkeeping only. For an unverifiable edit, recording or charge, require review. Only retry safe reads or proven unexecuted actions under a fresh authorization check.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "28.4.json"
+    },
+    {
+      "id": "28.5",
+      "title": "Recover active sessions.",
+      "expected": "On lost readiness, suspend edits and new workflow dispatch, safely stop owned playback, release held notes and preserve the capture prefix. Show the failed app and the last verified checkpoint. Reactivate the all-selected barrier. Require manual project reopening, current credentials and a fresh arm action.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "28.5.json"
+    },
+    {
+      "id": "28.6",
+      "title": "Build a recovery view.",
+      "expected": "Offer Inspect, Keep both, Reconnect, Restore as new copy, Save recovered take and Abandon pending plan. Describe exactly which native changes may already exist. A rollback creates a new Snoop revision and never claims to restore an unsaved native project.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "28.6.json"
+    },
+    {
+      "id": "28.7",
+      "title": "Bound retention.",
+      "expected": "Define byte and free-space limits, automatic warnings, an owner-reviewed cleanup list and a protected set for referenced files and incomplete takes. No cleanup can remove live project files, the only surviving original, active captures or unreviewed evidence.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "28.7.json"
+    },
+    {
+      "id": "28.8",
+      "title": "Inject failure at every checkpoint.",
+      "expected": "Exercise host and UI exits, bridge loss, device removal, missing volume, permission revocation, full disk, sleep and wake, app crash, user cancellation and a timed-out cloud job. Record the observed effect before and after restart, remaining files and whether a retry occurred.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "28.8.json"
+    },
+    {
+      "id": "29.1",
+      "title": "Specify the arm boundary.",
+      "expected": "Offer Arm and start session after all selected apps pass readiness. If the owner requests arm during setup, show Pending and require a visible confirmation when ready. Set the capture origin on the acknowledged arm event before any count-in or transport start. Never save MIDI from before that instant. Display recording indicator, source, destination, elapsed time, capacity, take count and Stop at all times.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.1.json"
+    },
+    {
+      "id": "29.2",
+      "title": "Replace the short-take limitation for this path.",
+      "expected": "Preserve the existing bounded Record MIDI operation. Add a long-lived native capture stream with monotonic timestamps, sequence numbers, device identity and per-channel note, CC, sustain and bend events. Drain a bounded buffer into durable, checksummed chunks. No gaps between chunks. Record sequence gaps explicitly. The callback must not wait for disk or UI.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.2.json"
+    },
+    {
+      "id": "29.3",
+      "title": "Separate arm, transport and native recording.",
+      "expected": "Capture while expressly armed even if the playhead stops. Allow Play, Stop transport, mark take and Disarm and save as distinct commands. Emergency Stop ends forwarding and safely finalizes capture. Native audio recording, microphone access and system audio capture need separate authorization. Never infer them from MIDI arm.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.3.json"
+    },
+    {
+      "id": "29.4",
+      "title": "Handle timing and routing.",
+      "expected": "Record source timestamps, route and transport changes, pre-roll, tempo map and clock epoch, with no destructive quantization. Map captured events onto the timeline deterministically. Keep events outside the intended musical range in the raw take. Handle held notes and sustain across boundaries. Split or flag a take on clock changes and preserve the recoverable prefix on failure.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.4.json"
+    },
+    {
+      "id": "29.5",
+      "title": "Publish takes as revisions.",
+      "expected": "Flush all chunks, verify event counts, retain raw source, write original and quantized MIDI, verify a MIDI round trip and create a new revision with immutable provenance. Save edits as copies. Do not mark a truncated or disconnected performance complete. Disarm on crash, reconnect, application exit or permission loss.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.5.json"
+    },
+    {
+      "id": "29.6",
+      "title": "Collect actual audio.",
+      "expected": "Review every active, muted, solo and unlinked part. Collect GarageBand audio and saved LMMS stems using existing verified paths. Implement MPC stem or isolated-track capture with the supported export or authorized measured route, time origin, tail policy, channel checks and independent verification. If unsupported, offer reviewed user-exported WAVs with provenance. Leave automated MPC return unqualified until proven. Restore bypass, mute and solo state and verify restoration.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.6.json"
+    },
+    {
+      "id": "29.7",
+      "title": "Build the source inventory.",
+      "expected": "Choose one source per audible part, include each intentional layer only once and exclude duplicate monitoring and outdated prints. Refuse missing instruments, corrupt files, stale digests or unreviewed rebuilds. Convert to the common audio rate with declared padding, latency compensation and preserved tails. Confirm start positions and stem lengths against the approved arrangement.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.7.json"
+    },
+    {
+      "id": "29.8",
+      "title": "Verify reconstruction.",
+      "expected": "Compare each additive native reference and the combined reference with aligned stems. Retain the existing residual threshold of at most −60 dB and maximum absolute sample difference of four in the qualification representation. Require zero gaps, unexpected silent tracks, clipped samples and hidden retries. Preserve the existing startup pre-roll safeguards. Nonlinear bus processing can prevent additive reconstruction. Request a clean export copy or leave the job blocked.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.8.json"
+    },
+    {
+      "id": "29.9",
+      "title": "Review and master.",
+      "expected": "Extend the existing `snoop_master_review` and `snoop_master` contract to the new participant and print schema. Show every source and reason for inclusion, timing, output settings and any rebuilds. Bind the exact revision, settings and inventory digest to the review. Default to −16 LUFS, −1 dBTP and no fade. Report actual loudness, true peak, stereo channels, sample rate, duration and clipping after independent readback. Require fresh approval after a source changes.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.9.json"
+    },
+    {
+      "id": "29.10",
+      "title": "Package the deliverables.",
+      "expected": "Create a unique output directory with source take references and hashes, editable MIDI, verified stems, mix, `master.wav`, `master.json`, settings and a transfer manifest. Verify each path and digest, open a read-only review, and let the owner audition the master. Do not include credentials, private screenshots or unauthorized third-party assets in a shared export.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "29.10.json"
+    },
+    {
+      "id": "30.1",
+      "title": "Freeze the candidate.",
+      "expected": "Complete 21–29 and the test harness first. Build from one exact clean commit on Apple silicon, macOS 27 or newer, with pinned runtime and dependency versions. Record OS, architecture, build inputs, app versions, edition, plugin versions, hardware, audio device, sample rate, bridge digest, source fingerprint, runtime and DMG SHA-256. Keep private paths, serial numbers and credentials out of publishable reports.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.1.json"
+    },
+    {
+      "id": "30.2",
+      "title": "Prepare fixtures and authorization.",
+      "expected": "Use a disposable music library, empty projects, temporary test credentials, dedicated model profiles and a separate approved output folder. Confirm physical MPK, active MPC 3 Beats edition, GarageBand controller setup, installed patches, compatible bridge and device permissions. Close personal projects with the owner. No account login, firmware change, vendor install, approval, paid call or performance is implied by the plan.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.2.json"
+    },
+    {
+      "id": "30.3",
+      "title": "Build a local candidate runner.",
+      "expected": "The existing Phase 9 release path expects a matching notarized image and a specific five-step workflow. Add a separate local acceptance runner capable of using the ad hoc image, a read-only mount and private isolated state. Verify that the existing desktop qualification mode does not replace live peers with fixtures. Bind local results to the image and separate bridge. Store them outside release evidence. Prove with a negative test that release gates reject local-only records.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.3.json"
+    },
+    {
+      "id": "30.4",
+      "title": "Lock the test inventory.",
+      "expected": "Assign an ID, expected result, environment, reviewer and evidence location to every numbered requirement and negative case. Mark mandatory, optional by feature or public-release-only before running. Account for skipped test names individually. Later changes require a dated rationale and fresh review. No relabeling a failed mandatory case to produce a green result.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.4.json"
+    },
+    {
+      "id": "30.5",
+      "title": "Verify clean-build reproducibility.",
+      "expected": "Inspect the current `verify:clean` prerequisites and run it in a separate clean environment. Compare dependency, generated schema, runtime and package inventories between builds. Record non-deterministic packaging metadata separately. Use the exact selected image for every candidate test. Never silently substitute a new build.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.5.json"
+    },
+    {
+      "id": "30.6",
+      "title": "Run all maintained tests.",
+      "expected": "Include schema, vendor parity, TypeScript, Rust, Studio browser, manual, tool registry and four MCP entry points. Extend tests for the phase matrix. Install the pinned browser when missing. Cover sidebar, New versus chat reset, chooser, preferences, keyboard access, screen reader announcements, long names, reduced motion and small windows. Confirm current counts from the actual build instead of pinning the old 382 count as a permanent invariant.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.6.json"
+    },
+    {
+      "id": "30.7",
+      "title": "Test the packaged desktop.",
+      "expected": "Run `npm run qualify:desktop -- \"$DMG\"` against the actual local candidate path. Verify the real WebView, app permissions from that launcher, bundled resources, sidecar shutdown, local API scope, absence of unwanted plugins and clean detach. A browser test or direct host probe cannot replace this exercise.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.7.json"
+    },
+    {
+      "id": "30.8",
+      "title": "Test the independently built bridge.",
+      "expected": "Run `npm run build:bridge` and `npm run qualify:bridge` in the development configuration. Repeat all existing bridge commands, reconnection, token refresh, changed clip rejection, incompatible version, missing endpoint, already-running app and bridge removal. Separately repeat the real linked workflow from the local image.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.8.json"
+    },
+    {
+      "id": "30.9",
+      "title": "Exercise real integrations.",
+      "expected": "Run the platform’s supervised USB, Akai, GarageBand, MPC 3, inMusic, Studio Instrument Collection, local and API model, Keychain, music engine and integration checks. Reconcile Inspector, Atelier, VST3, Decent Sampler, codec and audio-worker outcomes individually. Record which were physically exercised and which used fixtures. Do not count a device listing, account check or synthetic callback as live execution.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.9.json"
+    },
+    {
+      "id": "30.10",
+      "title": "Stress and recover.",
+      "expected": "Repeat the existing stale-revision, duplicate-prompt, surprise-dialog, missing-patch, killed-render and unplugged-MPK drills. Add every checkpoint and device fault in the matrix. Verify auditable cleanup and the ability to open the next session without restarting the Mac.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.10.json"
+    },
+    {
+      "id": "30.11",
+      "title": "Repeat native audio qualification.",
+      "expected": "Require three fresh sessions with ten independent reconstruction comparisons each against the same candidate and installation. Retain first-attempt results, worst residual, maximum peak difference, alignment, gap, clipping and silence measurements. Apply Phase 29 thresholds. Preserve the original intermittent issue as an investigation until reproduced and explained. A new failure stops acceptance for diagnosis. Keep evidence from failed attempts.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.11.json"
+    },
+    {
+      "id": "30.12",
+      "title": "Local model.",
+      "expected": "Configure a verified local tool-capable profile. Confirm startup produces no unsolicited inference or provider traffic. Run the full sequence below on physical hardware and actual apps.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.12.json"
+    },
+    {
+      "id": "30.13",
+      "title": "Gemini API.",
+      "expected": "With separate authorization, configure the selected API profile and confirm the destination, budget and data boundary. Run the same sequence with a new performance and production. No automatic provider substitution.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.13.json"
+    },
+    {
+      "id": "30.14",
+      "title": "Claude Code through MCP.",
+      "expected": "Use an isolated scoped MCP connection to the same candidate host. Verify the client can submit permitted actions but cannot approve, manage credentials or alter owner policies. Repeat the sequence with a fresh session. Keep owner decisions in Snoop.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.14.json"
+    },
+    {
+      "id": "30.15",
+      "title": "Fix, rebuild and retest.",
+      "expected": "Triage every failure to a named phase and add a regression test. After each candidate-changing fix, rerun the affected checks immediately, then the complete post-implementation matrix on the new final candidate. Never combine old source or DMG evidence with the replacement set.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.15.json"
+    },
+    {
+      "id": "30.16",
+      "title": "Audit the full record.",
+      "expected": "A critical test that failed, was skipped, was simulated instead of run live or lacks approval remains open. If an optional capability was not verified, exclude that claim explicitly. Report separate engineering, local live qualification, owner review and public-release states. The USB route and a missing DIN loop have independent evidence. Retain the legacy DIN release requirement.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.16.json"
+    },
+    {
+      "id": "30.17",
+      "title": "Deliver for review.",
+      "expected": "Present the local app and image, hashes, documented setup, compatibility table, release notes, limitations, reproducible evidence index, rollback instructions and an auditionable test project. Ask the owner to verify the three live runs, editing limitations, heard sound, timing and recovery behavior. Record actual approval, rejection or pending status with a date and candidate digest. Only a reviewed passing local candidate completes Phase 30.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "30.17.json"
+    },
+    {
+      "id": "U01",
+      "phase": "21",
+      "title": "First install, manual launch, skip once, repeated login and automatic New",
+      "expected": "Passive chooser by default. One explicitly enabled automatic start, no unauthorized work.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U01.json"
+    },
+    {
+      "id": "U02",
+      "phase": "21",
+      "title": "Exercise all app combinations, a slow app, denied grant and a disappearing peer",
+      "expected": "Ready only for the entire requested set. Retry once per request.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U02.json"
+    },
+    {
+      "id": "U03",
+      "phase": "22",
+      "title": "Fresh blank and populated projects with repeating or Unicode names",
+      "expected": "One production and distinct verified native documents, no filename collisions or fake notes.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U03.json"
+    },
+    {
+      "id": "U04",
+      "phase": "22",
+      "title": "Fail before and after each save, including an XPJ with missing media",
+      "expected": "Recover exactly once. Preserve unrelated work and never certify a broken package.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U04.json"
+    },
+    {
+      "id": "U05",
+      "phase": "23",
+      "title": "Old binding, disconnected revision, empty link set, malformed record, changed token",
+      "expected": "Non-mutating legacy read, safe migration and revalidation.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U05.json"
+    },
+    {
+      "id": "U06",
+      "phase": "23",
+      "title": "Reordered tracks, moved project, duplicate names, copied volume and two competing writes",
+      "expected": "Correct association or an explicit block. Never update the wrong track.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U06.json"
+    },
+    {
+      "id": "U07",
+      "phase": "24",
+      "title": "Notes, pads, velocity, CC, pitch, sustain, focus change and lock",
+      "expected": "Original event counts preserved, one monitored route and zero stuck notes.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U07.json"
+    },
+    {
+      "id": "U08",
+      "phase": "24",
+      "title": "Physical Play and Stop, native assignment, disconnect, duplicate endpoint and DIN",
+      "expected": "One transport owner, no double dispatch. Separate physical evidence per route.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U08.json"
+    },
+    {
+      "id": "U09",
+      "phase": "25",
+      "title": "Snoop to and from each app plus each pair in both directions",
+      "expected": "Record support per field, direction and version. Exactly one converged change per destination.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U09.json"
+    },
+    {
+      "id": "U10",
+      "phase": "25",
+      "title": "Concurrent same-note edit, stale base, out-of-order update and failed alternative save",
+      "expected": "Preserve each candidate first. Prefer Snoop. Never overwrite on incomplete preservation.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U10.json"
+    },
+    {
+      "id": "U11",
+      "phase": "25",
+      "title": "Unsupported live edit, hidden window or stopped bridge",
+      "expected": "Keep unsupported edits visible. Pause dependent writes. A lost required peer blocks live operation.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U11.json"
+    },
+    {
+      "id": "U12",
+      "phase": "25",
+      "title": "Start, seek, loop, render, long playback, device-rate switch and native jitter",
+      "expected": "Verified digital placement in the Snoop engine. Independent measured native timing status.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U12.json"
+    },
+    {
+      "id": "U13",
+      "phase": "26",
+      "title": "Keyboard, Drummer, AU, MPC drums, unavailable patch and changed plugin",
+      "expected": "Preferred verified playable sound, retained source and refreshed print or clear reason for review.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U13.json"
+    },
+    {
+      "id": "U14",
+      "phase": "27",
+      "title": "Offline, chat-only, cloud, expired credential, unauthorized MCP request",
+      "expected": "No provider call on boot. Last selected profile on prompt, no unauthorized fallback or approval.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U14.json"
+    },
+    {
+      "id": "U15",
+      "phase": "27",
+      "title": "Replay, changed price, revoked or expired rule, denial and model restart",
+      "expected": "No duplicate edit or charge. Stop on scope changes. Previous receipt remains inspectable.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U15.json"
+    },
+    {
+      "id": "U16",
+      "phase": "28",
+      "title": "Terminate after each journal boundary, including during commit",
+      "expected": "Effects reconciled or status unknown. No double apply or invalid manifest.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U16.json"
+    },
+    {
+      "id": "U17",
+      "phase": "28",
+      "title": "Disk full, stale socket, wake from sleep, lost access and missing volume",
+      "expected": "Safe stop, disarm and preserved verified work. Full readiness check on recovery.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U17.json"
+    },
+    {
+      "id": "U18",
+      "phase": "29",
+      "title": "Pre-arm activity, explicit arm, stop transport, long held notes, disarm and crash",
+      "expected": "No pre-arm storage. No unintended post-disarm capture. Recoverable raw source with gap markers.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U18.json"
+    },
+    {
+      "id": "U19",
+      "phase": "29",
+      "title": "Missing or doubled stem, stale print, incorrect channel, nonlinear mix, shifted audio",
+      "expected": "No invalid master receipt. Clear diagnosis and safe recollection path.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U19.json"
+    },
+    {
+      "id": "U20",
+      "phase": "29",
+      "title": "Successful native return, independent waveform check and owner audition",
+      "expected": "Verify original performance, editable MIDI, aligned stems and a measured stereo master.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U20.json"
+    },
+    {
+      "id": "U21",
+      "phase": "30",
+      "title": "Clean build, packaged app, scoped API, bridge, permissions, dependencies",
+      "expected": "Exact tested hashes, full results, named skips, no scope leakage.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U21.json"
+    },
+    {
+      "id": "U22",
+      "phase": "30",
+      "title": "Local model, Gemini and Claude Code end-to-end with physical equipment",
+      "expected": "Three separate complete runs on the same local candidate and matching owner review.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U22.json"
+    },
+    {
+      "id": "U23",
+      "phase": "30",
+      "title": "Supply stale, mixed, missing or local-only evidence to a release check in a test harness",
+      "expected": "Fail closed. A local pass cannot count as public release qualification.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "U23.json"
+    },
+    {
+      "id": "local-A",
+      "title": "Launch with automatic New enabled and GarageBand, LMMS and MPC 3 Beats selected. Withhold one prerequisite on purpose.",
+      "expected": "One launch per selected application, visible wait, no premature production writes or recording.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-A.json"
+    },
+    {
+      "id": "local-B",
+      "title": "Repair the missing prerequisite and retry the same request twice.",
+      "expected": "Exactly one song, three fresh saved documents, settings and identities read back. No existing work changed.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-B.json"
+    },
+    {
+      "id": "local-C",
+      "title": "Arm once, then play eight bars at 120 BPM in 4/4 for 16 seconds with notes in each bar, pads, a controller and bend.",
+      "expected": "Physical input identity, raw capture, original and quantized MIDI, route and stop evidence.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-C.json"
+    },
+    {
+      "id": "local-D",
+      "title": "Follow a track, lock to an app and change focus. Exercise a native edit in each app and a permitted Snoop edit back.",
+      "expected": "Verified return from all peers, unsupported fields labeled accurately, no feedback loop or duplicate monitor.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-D.json"
+    },
+    {
+      "id": "local-E",
+      "title": "Create a same-note conflict, test an unsupported operation, revoke a saved rule and reconnect one peer.",
+      "expected": "Recover both alternatives, Snoop wins after preservation, transfer reviewed independently, revoked rule cannot run.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-E.json"
+    },
+    {
+      "id": "local-F",
+      "title": "Play with a GarageBand sound. Compare native transport and sample-aligned engine playback, then seek, loop and stop.",
+      "expected": "Measured precision report, independent output checks and no stale or doubled source.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-F.json"
+    },
+    {
+      "id": "local-G",
+      "title": "Save the native projects, close under supervision, resume the same song and confirm the identities.",
+      "expected": "Correct project assignment, preserved track choices, no new native documents and capture stays disarmed.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-G.json"
+    },
+    {
+      "id": "local-H",
+      "title": "Return verified contributions from each application. Review and master, then reopen the files.",
+      "expected": "Original and editable MIDI, stems, measured stereo WAV, transfer manifest, approved review digest, audibility and file integrity.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-H.json"
+    },
+    {
+      "id": "local-I",
+      "title": "Inspect the MPC sequence, save and reopen the XPJ with assets. End the session.",
+      "expected": "Physical mapping, audible playback, native persistence, no orphan host or new charges and no unaccounted files.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "local-I.json"
+    },
+    {
+      "id": "api-A",
+      "title": "Launch with automatic New enabled and GarageBand, LMMS and MPC 3 Beats selected. Withhold one prerequisite on purpose.",
+      "expected": "One launch per selected application, visible wait, no premature production writes or recording.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-A.json"
+    },
+    {
+      "id": "api-B",
+      "title": "Repair the missing prerequisite and retry the same request twice.",
+      "expected": "Exactly one song, three fresh saved documents, settings and identities read back. No existing work changed.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-B.json"
+    },
+    {
+      "id": "api-C",
+      "title": "Arm once, then play eight bars at 120 BPM in 4/4 for 16 seconds with notes in each bar, pads, a controller and bend.",
+      "expected": "Physical input identity, raw capture, original and quantized MIDI, route and stop evidence.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-C.json"
+    },
+    {
+      "id": "api-D",
+      "title": "Follow a track, lock to an app and change focus. Exercise a native edit in each app and a permitted Snoop edit back.",
+      "expected": "Verified return from all peers, unsupported fields labeled accurately, no feedback loop or duplicate monitor.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-D.json"
+    },
+    {
+      "id": "api-E",
+      "title": "Create a same-note conflict, test an unsupported operation, revoke a saved rule and reconnect one peer.",
+      "expected": "Recover both alternatives, Snoop wins after preservation, transfer reviewed independently, revoked rule cannot run.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-E.json"
+    },
+    {
+      "id": "api-F",
+      "title": "Play with a GarageBand sound. Compare native transport and sample-aligned engine playback, then seek, loop and stop.",
+      "expected": "Measured precision report, independent output checks and no stale or doubled source.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-F.json"
+    },
+    {
+      "id": "api-G",
+      "title": "Save the native projects, close under supervision, resume the same song and confirm the identities.",
+      "expected": "Correct project assignment, preserved track choices, no new native documents and capture stays disarmed.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-G.json"
+    },
+    {
+      "id": "api-H",
+      "title": "Return verified contributions from each application. Review and master, then reopen the files.",
+      "expected": "Original and editable MIDI, stems, measured stereo WAV, transfer manifest, approved review digest, audibility and file integrity.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-H.json"
+    },
+    {
+      "id": "api-I",
+      "title": "Inspect the MPC sequence, save and reopen the XPJ with assets. End the session.",
+      "expected": "Physical mapping, audible playback, native persistence, no orphan host or new charges and no unaccounted files.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "api-I.json"
+    },
+    {
+      "id": "mcp-A",
+      "title": "Launch with automatic New enabled and GarageBand, LMMS and MPC 3 Beats selected. Withhold one prerequisite on purpose.",
+      "expected": "One launch per selected application, visible wait, no premature production writes or recording.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-A.json"
+    },
+    {
+      "id": "mcp-B",
+      "title": "Repair the missing prerequisite and retry the same request twice.",
+      "expected": "Exactly one song, three fresh saved documents, settings and identities read back. No existing work changed.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-B.json"
+    },
+    {
+      "id": "mcp-C",
+      "title": "Arm once, then play eight bars at 120 BPM in 4/4 for 16 seconds with notes in each bar, pads, a controller and bend.",
+      "expected": "Physical input identity, raw capture, original and quantized MIDI, route and stop evidence.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-C.json"
+    },
+    {
+      "id": "mcp-D",
+      "title": "Follow a track, lock to an app and change focus. Exercise a native edit in each app and a permitted Snoop edit back.",
+      "expected": "Verified return from all peers, unsupported fields labeled accurately, no feedback loop or duplicate monitor.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-D.json"
+    },
+    {
+      "id": "mcp-E",
+      "title": "Create a same-note conflict, test an unsupported operation, revoke a saved rule and reconnect one peer.",
+      "expected": "Recover both alternatives, Snoop wins after preservation, transfer reviewed independently, revoked rule cannot run.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-E.json"
+    },
+    {
+      "id": "mcp-F",
+      "title": "Play with a GarageBand sound. Compare native transport and sample-aligned engine playback, then seek, loop and stop.",
+      "expected": "Measured precision report, independent output checks and no stale or doubled source.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-F.json"
+    },
+    {
+      "id": "mcp-G",
+      "title": "Save the native projects, close under supervision, resume the same song and confirm the identities.",
+      "expected": "Correct project assignment, preserved track choices, no new native documents and capture stays disarmed.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-G.json"
+    },
+    {
+      "id": "mcp-H",
+      "title": "Return verified contributions from each application. Review and master, then reopen the files.",
+      "expected": "Original and editable MIDI, stems, measured stereo WAV, transfer manifest, approved review digest, audibility and file integrity.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-H.json"
+    },
+    {
+      "id": "mcp-I",
+      "title": "Inspect the MPC sequence, save and reopen the XPJ with assets. End the session.",
+      "expected": "Physical mapping, audible playback, native persistence, no orphan host or new charges and no unaccounted files.",
+      "required": "mandatory",
+      "environment": "Apple silicon • macOS 27+ • live",
+      "reviewer": "owner",
+      "evidence": "mcp-I.json"
+    },
+    {
+      "id": "N01",
+      "parent": "21.1",
+      "title": "No profile, offline model or missing MPK",
+      "expected": "Passive startup leaves native documents, capture and model requests untouched.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N01.json"
+    },
+    {
+      "id": "N02",
+      "parent": "21.1",
+      "title": "Unrelated restored document",
+      "expected": "Retain the unrelated open document without saving or replacing it.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N02.json"
+    },
+    {
+      "id": "N03",
+      "parent": "21.8",
+      "title": "A selected peer loses permission",
+      "expected": "Stay in Waiting and revoke live write authority until the entire selection rechecks.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N03.json"
+    },
+    {
+      "id": "N04",
+      "parent": "22.11",
+      "title": "Unknown save acknowledgement",
+      "expected": "Observe the reserved native output before another action. No duplicate counterpart.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N04.json"
+    },
+    {
+      "id": "N05",
+      "parent": "23.5",
+      "title": "Broken XPJ sample or moved package",
+      "expected": "Missing or ambiguous project media requires repair. A matching basename cannot restore authority.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N05.json"
+    },
+    {
+      "id": "N06",
+      "parent": "24.5",
+      "title": "Duplicate MIDI ports or controller assignments",
+      "expected": "Native and Snoop cannot dispatch the same transport button.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N06.json"
+    },
+    {
+      "id": "N07",
+      "parent": "25.3",
+      "title": "Unrepresentable live note expression",
+      "expected": "Preserve the source clip and request a reviewed handoff.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N07.json"
+    },
+    {
+      "id": "N08",
+      "parent": "25.5",
+      "title": "Reconnect after partial fan-out",
+      "expected": "Verify the previous write and deliver only the remaining reviewed changes.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N08.json"
+    },
+    {
+      "id": "N09",
+      "parent": "25.12",
+      "title": "Rate switch during prepared audio",
+      "expected": "Stop the common output and expose the changed clock before restart.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N09.json"
+    },
+    {
+      "id": "N10",
+      "parent": "26.5",
+      "title": "Reimport a revoked stem with changed metadata",
+      "expected": "Reject the stale decoded PCM after an instrument or mixer edit.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N10.json"
+    },
+    {
+      "id": "N11",
+      "parent": "27.4",
+      "title": "Stop or end with a saved rule",
+      "expected": "A fresh edit requires new approval after either explicit action.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N11.json"
+    },
+    {
+      "id": "N12",
+      "parent": "27.7",
+      "title": "Interrupted charge or changed provider",
+      "expected": "Check the original provider job and cost before authorizing a repeat.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N12.json"
+    },
+    {
+      "id": "N13",
+      "parent": "28.4",
+      "title": "Restart immediately after revision publication",
+      "expected": "Finish bookkeeping from the immutable manifest with zero repeated native effects.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N13.json"
+    },
+    {
+      "id": "N14",
+      "parent": "29.4",
+      "title": "Pre-roll, nonzero placement and backward seek",
+      "expected": "Preserve the physical stream. Place editable notes against the correct timeline segment.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N14.json"
+    },
+    {
+      "id": "N15",
+      "parent": "30.3",
+      "title": "Mismatched launch, session or evidence object",
+      "expected": "Reject the local record if the exact desktop launch and independent native identities differ.",
+      "required": "mandatory",
+      "environment": "Isolated disposable project on the frozen local candidate",
+      "reviewer": "owner",
+      "evidence": "N15.json"
+    }
+  ],
+  "extras": [
+    {
+      "id": "DIN",
+      "required": "public release",
+      "expected": "Verify the physical five-pin loop independently. Keep the legacy release gate.",
+      "environment": "Physical DIN interface and isolated five-pin cable",
+      "reviewer": "owner",
+      "evidence": "DIN.json"
+    },
+    {
+      "id": "bridge",
+      "required": "optional by feature",
+      "feature": "live LMMS",
+      "expected": "Verify the separate plugin and native endpoint on the frozen trio candidate.",
+      "environment": "Isolated LMMS with the separately frozen bridge",
+      "reviewer": "owner",
+      "evidence": "bridge.json"
+    },
+    {
+      "id": "public-distribution",
+      "required": "public release",
+      "expected": "Independent signed, notarized final image, release gate and owner authorization.",
+      "environment": "Public release process",
+      "reviewer": "release owner",
+      "evidence": "public-distribution.json"
+    }
+  ],
+  "changeRecord": "2026-12-28. Retained all 147 existing local cases as mandatory. Added individual negative cases. Live LMMS requires the separate bridge. DIN and public distribution keep their independent release gates."
+}

@@ -1,15 +1,19 @@
 import { useState } from "react";
-import { read, reference, type Revision, type Args, type Action, type Part } from "./api";
+import { request, read, reference, type Revision, type Args, type Action, type Part } from "./api";
 
 export type Send = (name: string, args?: Args) => Promise<unknown>;
 type Review = {
   review: string;
-  lanes: { id: string; name: string; kind: string; player?: string }[];
+  lanes: { id: string; name: string; kind: string; player?: string; reason?:string; startFrames?:number; latency?:number; frames?:number }[];
   warning?: string;
+  settings?: { targetLufs: number; ceilingDb: number; fadeOutSeconds: number };
+  excluded?: { part: string; reason: string }[];
+  frames?: number;
 };
 type Receipt = {
   songId: string;
   revision: number;
+  delivery?: string;
   path: string;
   receipt: string;
   sha256: string;
@@ -55,6 +59,18 @@ export function Finish({
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
+            const settings = {
+              targetLufs: Number(f.get("target")),
+              ceilingDb: Number(f.get("peak")),
+              fadeOutSeconds: Number(f.get("fade")),
+            };
+            if (
+              plan.settings &&
+              Object.entries(settings).some(([k, n]) => n !== plan.settings![k as keyof typeof settings])
+            ) {
+              void perform(async () => show(await read<Review>("snoop_master_review", { ...reference(r), settings })));
+              return;
+            }
             void send("master", {
               review: plan.review,
               allowInstrumentRebuild: f.has("allow"),
@@ -70,7 +86,19 @@ export function Finish({
             <small key={l.id}>
               {l.name} · {l.kind === "audio" ? "Saved WAV" : "MIDI"}
               {l.player ? " · " + l.player : ""}
+              {l.reason && <> · {l.reason} · start {l.startFrames} frames · length {l.frames} frames · compensation {l.latency} frames</>}
             </small>
+          ))}
+          {plan.settings && (
+            <p>
+              Reviewed prints · 48 kHz stereo · {plan.frames} frames. Changing settings requests a fresh review before
+              approval.
+            </p>
+          )}
+          {plan.excluded?.map((x) => (
+            <p key={x.part}>
+              {x.part} · excluded · {x.reason}
+            </p>
           ))}
           {plan.warning && (
             <label>
@@ -79,15 +107,39 @@ export function Finish({
           )}
           <label>
             Target loudness (LUFS)
-            <input type="number" name="target" min="-36" max="-6" step="0.1" defaultValue="-16" required />
+            <input
+              type="number"
+              name="target"
+              min="-36"
+              max="-6"
+              step="0.1"
+              defaultValue={plan.settings?.targetLufs ?? -16}
+              required
+            />
           </label>
           <label>
             Peak ceiling (dBTP)
-            <input type="number" name="peak" min="-12" max="-0.1" step="0.1" defaultValue="-1" required />
+            <input
+              type="number"
+              name="peak"
+              min="-12"
+              max="-0.1"
+              step="0.1"
+              defaultValue={plan.settings?.ceilingDb ?? -1}
+              required
+            />
           </label>
           <label>
             Fade out (seconds)
-            <input type="number" name="fade" min="0" max="20" step="0.1" defaultValue="0" required />
+            <input
+              type="number"
+              name="fade"
+              min="0"
+              max="20"
+              step="0.1"
+              defaultValue={plan.settings?.fadeOutSeconds ?? 0}
+              required
+            />
           </label>
           <button className="primary" disabled={busy}>
             Request master
@@ -100,6 +152,27 @@ export function Finish({
             {result.measured.integratedLufs} LUFS · {result.measured.truePeakDbfs} dBTP
           </strong>
           <p>{result.measured.clippedSamples} clipped samples</p>
+          {result.delivery && (
+            <>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void perform(() =>
+                    request("studio", {
+                      action: "previewMaster",
+                      song: r.song.id,
+                      revision: r.revision,
+                      delivery: result.delivery,
+                      sha: result.sha256,
+                    }),
+                  )
+                }
+              >
+                Listen to verified master
+              </button>
+              <button onClick={() => void perform(() => request("studio", { action: "stop" }))}>Stop listening</button>
+            </>
+          )}
           <small>WAV · {result.path}</small>
           <small>Receipt · {result.receipt}</small>
           <small>SHA-256 · {result.sha256}</small>

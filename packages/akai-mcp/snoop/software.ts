@@ -120,9 +120,28 @@ export function mpcEdition(nodes: ax.AxNode[]) {
     .filter((n) => ["AXWindow", "AXStaticText"].includes(n.role))
     .flatMap((n) => [n.title, n.value])
     .filter((x): x is string => typeof x === "string");
-  const beats = captions.some((x) => /^MPC 3 Beats(?:\s+v?3\.[\d.]+)?$/i.test(x));
+  const beats = captions.some((x) => /^MPC 3 Beats(?:\s+v?3\.[\d.]+)?$/i.test(x)) || activationEvidence(nodes).seen;
   const full = captions.some((x) => /^MPC 3 Desktop(?:\s+v?3\.[\d.]+)?$/i.test(x));
   return beats === full ? "unknown" : beats ? "beats" : "desktop";
+}
+function activationEvidence(nodes: ax.AxNode[]) {
+  const values = new Set<string>();
+  const label = /^MPC 3 Beats\s*[-–—·:]?\s*(?:licen[cs]e|activation)?\s*(?:status)?\s*[:=-]?\s*(not activated|inactive|deactivated|expired|activated|active)$/i;
+  for (const node of nodes) {
+    if (!["AXStaticText", "AXTextField", "AXRow"].includes(node.role)) continue;
+    const parts = [node.title, node.description, node.value].filter((value): value is string => typeof value === "string");
+    for (const text of [...parts, parts.join(" ")]) {
+      const match = text.trim().match(label);
+      if (match) values.add(match[1]!.toLowerCase());
+    }
+  }
+  const active = values.has("active") || values.has("activated");
+  const inactive = ["inactive", "not activated", "deactivated", "expired"].some((value) => values.has(value));
+  const activation = active === inactive ? "unknown" as const : active ? "active" as const : "inactive" as const;
+  return { seen: values.size > 0, activation, conflict: active && inactive };
+}
+export function beatsActivation(nodes: ax.AxNode[]) {
+  return activationEvidence(nodes).activation;
 }
 export const profiles = {
   garageband: [
@@ -257,7 +276,9 @@ export function softwareTools(
         const s = await mpc();
         if (!s.mpc3 || !s.running || !s.bundleId || !(await sys.trusted())) return { ...s, edition: "unknown" };
         const tree = await sys.snapshot(s.bundleId, { maxDepth: 10, maxNodes: 2000 });
-        return { ...s, edition: tree.truncated ? "unknown" : mpcEdition(tree.nodes) };
+        const evidence = activationEvidence(tree.nodes);
+        return { ...s, edition: tree.truncated ? "unknown" : mpcEdition(tree.nodes),
+          activation: tree.truncated ? "unknown" : evidence.activation, activationConflict: evidence.conflict };
       },
     ),
     tool(

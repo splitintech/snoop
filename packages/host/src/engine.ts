@@ -28,6 +28,7 @@ type Invocation = { tool: Tool; args: Args };
 const dispatched = (risk: string) => risk === "write" || risk === "destructive";
 
 export class Dispatcher {
+  studio?: import("./studio/coordinator.js").Studio;
   readonly engine: Engine;
   readonly models: StudioModels;
   private connections = new Map<string, string>();
@@ -96,6 +97,7 @@ export class Dispatcher {
               throw new ConnectorError("operation_changed");
             if (t.sourceDigest && (await t.sourceDigest(validated)) !== input.sourceDigest)
               throw new ConnectorError("source_manifest_changed");
+            this.studio?.guard(t);
             await ctx.beforeDispatch!();
             if (t.job) {
               const id = ctx.actionId,
@@ -179,6 +181,7 @@ export class Dispatcher {
     const job = await this.store.transaction((tx) => tx.get<Job>("job", id));
     if (!job || job.state !== "running") return;
     try {
+      this.studio?.guard(tool);
       const value = await tool.run(args);
       job.output = await this.vault.put(owner, "job:" + id, value ?? null, this.now() + day);
       job.state = "succeeded";

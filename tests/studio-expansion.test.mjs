@@ -18,7 +18,13 @@ import {
   capabilities,
   providers,
 } from "../packages/host/dist/generators.js";
-import { exactFrameShift, sampleRestart, compareAttempts, checkStems } from "../packages/host/dist/transfers.js";
+import {
+  exactFrameShift,
+  sampleRestart,
+  delayedRestart,
+  compareAttempts,
+  checkStems,
+} from "../packages/host/dist/transfers.js";
 import {
   chooseMpc,
   mpcEdition,
@@ -281,4 +287,36 @@ test("a stereo dropout following a timing slip stays a failure even after exact 
   early[8194] ^= 1;
   assert.equal(sampleRestart(pcm, early), null);
   assert.equal(sampleRestart(pcm, pcm), null);
+});
+
+test("a late 13-frame dropout followed by a repeated frame blocks the whole stereo render", async (t) => {
+  const dir = await folder(t),
+    ref = join(dir, "clean.wav"),
+    damaged = join(dir, "damaged.wav");
+  const pcm = Buffer.alloc(76000 * 4);
+  for (let n = 23228; n < 71226; n++) pcm.writeUInt32LE(0x14180000 + n, n * 4);
+  const bad = Buffer.from(pcm);
+  bad.fill(0, 56600 * 4, 56613 * 4);
+  pcm.copy(bad, 56614 * 4, 56613 * 4, -4 + pcm.length);
+  const expected = {
+    initialOffsetFrames: 0,
+    firstSilentFrame: 56600,
+    silentFrames: 13,
+    repeatedFrame: 56613,
+    finalOffsetFrames: 1,
+  };
+  assert.deepEqual(delayedRestart(pcm, bad), expected);
+  await writeFile(ref, wave(pcm));
+  await writeFile(damaged, wave(bad));
+  for (const [a, b, affected] of [
+    [ref, damaged, "second"],
+    [damaged, ref, "first"],
+  ]) {
+    const diff = await compareAttempts({ mix: ref, stems: [a] }, { mix: ref, stems: [b] });
+    assert.deepEqual(diff[0].restart, { ...expected, affected });
+  }
+  assert.equal((await checkStems(ref, [damaged], [ref])).issue, "source-dropout");
+  bad[70000 * 4 + 2] ^= 1;
+  assert.equal(delayedRestart(pcm, bad), null);
+  assert.equal(delayedRestart(pcm, pcm), null);
 });

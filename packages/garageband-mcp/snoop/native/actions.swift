@@ -109,6 +109,17 @@ func snoopTrackStates() throws -> [[String: Any]] {
   let selected = (try? header()).flatMap { attr($0, "AXSelectedChildren") as? [AXUIElement] } ?? []
   return try rows().enumerated().map { index, row in
     var out: [String: Any] = ["track": index + 1, "name": trackName(row), "selected": selected.contains { CFEqual($0, row) }]
+    // Read only a visible Library. Never open panels while polling.
+    if selected.count == 1 && CFEqual(selected[0], row),
+       let window = try? tracksWindow(), let panel = kids(window).first(where: { named($0, "library") }) {
+      var path: [String] = []
+      for column in all(panel).filter({ role($0) == "AXList" }) {
+        let chosen = attr(column, "AXSelectedChildren") as? [AXUIElement] ?? []
+        guard chosen.count == 1, let entry = entries(column).first(where: { CFEqual($0.element, chosen[0]) }), !entry.downloadable else { break }
+        path.append(entry.name)
+        if !entry.folder { out["libraryPath"] = path; break }
+      }
+    }
     if let mute = snoopRowSwitch(row, "mute") { out["muted"] = number(mute) == 1 }
     if let solo = snoopRowSwitch(row, "solo") { out["soloed"] = number(solo) == 1 }
     return out

@@ -10,13 +10,31 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Each helper: its Swift source, where the binary goes, its signing identifier, and how to check it.
 const HELPERS = [
+  {
+    name: "packages/ax/bin/studio-midi",
+    sources: [join(root, "packages/ax/native/studio-midi.cpp")],
+    output: join(root, "packages/ax/bin/studio-midi"),
+    identifier: "dev.snoop.studio-midi",
+    compiler: ["clang++", "-std=c++17", "-O2", "-framework", "CoreMIDI", "-framework", "CoreFoundation"],
+    check(output) { return execFileSync(output, ["--probe"], { encoding: "utf8" }).trim(); },
+  },
+  {
+    name: "packages/ax/bin/studio-clock",
+    sources: [join(root, "packages", "ax", "native", "studio-clock.swift")],
+    output: join(root, "packages", "ax", "bin", "studio-clock"),
+    identifier: "dev.snoop.studio-clock",
+    compiler: ["swiftc", "-O", "-swift-version", "5", "-import-objc-header", join(root, "packages/ax/native/studio-clock-exchange.h")],
+    check(output) {
+      return execFileSync(output, ["--probe"], { encoding: "utf8" }).trim();
+    },
+  },
   {
     name: "packages/garageband-mcp/bin/gm-render",
     sources: [join(root, "packages", "garageband-mcp", "snoop", "native", "gm-render.swift")],
@@ -85,11 +103,15 @@ for (const helper of HELPERS) {
       })
     : helper.sources;
   try {
-    execFileSync(
-      "/usr/bin/xcrun",
-      ["swiftc", "-O", "-swift-version", "5", "-target", "arm64-apple-macos14.0", ...sources, "-o", partial],
-      { stdio: "inherit" },
-    );
+    const compiler = helper.compiler ?? ["swiftc", "-O", "-swift-version", "5"];
+    const prefix = root + "=/snoop";
+    const stableNames = compiler[0] === "swiftc"
+      ? ["-module-name", basename(helper.output).replace(/-/g, "_"), "-file-prefix-map", prefix,
+        ...(work ? ["-file-prefix-map", work + "=/snoop/native"] : [])]
+      : ["-ffile-prefix-map=" + prefix];
+    execFileSync("/usr/bin/xcrun", [
+      ...compiler, ...stableNames, "-target", "arm64-apple-macos14.0", ...sources, "-o", partial,
+    ], { stdio: "inherit" });
   } finally {
     if (work) rmSync(work, { recursive: true, force: true });
   }
