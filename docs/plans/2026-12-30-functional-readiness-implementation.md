@@ -59,6 +59,7 @@ Apply Developer ID signing and notarization using the release owner, staple and 
 - Build the candidate from the pinned checkout. `npm run build`.
 - Check the session and qualification contracts. `node --test tests/session.test.mjs tests/qualification-gaps.test.mjs`.
 - Run the documented GarageBand preflight before any separately authorised live run. `npm run qualify:garageband`.
+- Exercise the bundled MCP server against the mounted desktop sidecar. Run `npm run inspector:setup`, then `npm run qualify:desktop -- --inspector [path-to-dmg]`. The probe verifies the default tool inventory and session discovery, inspects a disposable session, and checks that a GarageBand proposal stays pending until the owner cancels it. The engineering preview workflow runs this probe against its own disk image.
 - Evaluate the Phase 9 evidence on the exact candidate. `npm run release:gate`.
 
 ## Recovery and handoff
