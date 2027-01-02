@@ -1,0 +1,27 @@
+name: Portable contracts
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install native MIDI build headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run check:parity
+      - run: npm run check:catalogue
+      - run: npm run check:vendor
+      - run: npm run build
+      - run: npm run check:schemas
+      - name: Exercise revision and release evidence contracts
+        run: node --test tests/session.test.mjs tests/qualification-gaps.test.mjs

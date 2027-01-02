@@ -96,7 +96,9 @@ async function qualifyInspector(node, client, toolbox, request) {
     assert.ok(!result.isError, tool);
     return JSON.parse(result.content.find((item) => item.type === "text").text);
   };
-  const { tools } = invoke("tools/list");
+  const inventory = invoke("tools/list");
+  const tools = Array.isArray(inventory) ? inventory : inventory.tools;
+  assert.ok(Array.isArray(tools), "Inspector did not return a tool inventory");
   const exposed = tools.filter((tool) => tool._meta?.["snoop/toolset"]);
   const core = toolbox.filter((tool) => tool.toolset.endsWith(".core"));
   assert.deepEqual(exposed.map((tool) => tool.name).sort(), core.map((tool) => tool.name).sort());
