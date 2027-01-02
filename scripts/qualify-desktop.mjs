@@ -78,7 +78,8 @@ async function qualifyInspector(node, client, toolbox, request) {
   }), { flag: "wx", mode: 0o600 });
   const invoke = (method, extra = []) => {
     try {
-      const stdout = execFileSync(cli, ["--cli", "--config", config, "--server", "snoop", "--method", method, "--format", "json", ...extra], {
+      // Use the raw MCP response, as in the standalone Inspector qualification.
+      const stdout = execFileSync(cli, ["--cli", "--config", config, "--server", "snoop", "--method", method, ...extra], {
         env: { ...env, PATH: process.env.PATH },
         cwd: scratch,
         encoding: "utf8",
