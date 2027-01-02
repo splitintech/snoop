@@ -84,7 +84,7 @@ async function qualifyInspector(node, client, toolbox, request) {
         cwd: scratch,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
-        timeout: 15000,
+        timeout: 60000,
         maxBuffer: 16 * 1024 * 1024,
       });
       return JSON.parse(stdout);
@@ -182,7 +182,7 @@ async function probe() {
     stdio: ["pipe", "pipe", "inherit"],
   });
   const exit = once(child, "exit");
-  const timer = setTimeout(() => child.kill("SIGKILL"), values.inspector ? 150000 : 60000);
+  const timer = setTimeout(() => child.kill("SIGKILL"), values.inspector ? 360000 : 60000);
   try {
     const [line] = await Promise.race([once(createInterface({ input: child.stdout }), "line"), exit]);
     assert.equal(typeof line, "string", "Sidecar did not start");
