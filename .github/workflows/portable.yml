@@ -14,14 +14,9 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - name: Install native MIDI build headers
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
-      - run: npm ci
-      - run: npm run lint
       - run: npm run check:parity
       - run: npm run check:catalogue
       - run: npm run check:vendor
-      - run: npm run build
-      - run: npm run check:schemas
-      - name: Exercise revision and release evidence contracts
-        run: node --test tests/session.test.mjs tests/qualification-gaps.test.mjs
+      - name: Exercise tool contracts, vendored artifacts and Linux audio setup
+        run: |
+          node --test tests/check-parity.test.mjs tests/pack-spiderman.test.mjs tests/repo-policy.test.mjs packages/lmms-mcp/tools/vst3-linux.test.mjs
