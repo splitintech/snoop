@@ -23,5 +23,6 @@ jobs:
       - run: npm ci
       - run: npm run build:helper
       - run: npm run desktop:build
-      - run: npm run qualify:desktop
+      - run: npm run inspector:setup
+      - run: npm run qualify:desktop -- --inspector
       - run: npm run release:package

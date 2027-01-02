@@ -2,7 +2,7 @@
 import { fingerprint } from "./phase9/source.mjs";
 import { detach, verifyOfflineBundle } from "./phase9/image.mjs";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, readdir, rm, access, writeFile, stat } from "node:fs/promises";
@@ -10,14 +10,22 @@ import { constants } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
+import { parseArgs } from "node:util";
+import { createRevision, demoSong, verifyRevision } from "@snoop/song";
 import { fileURLToPath } from "node:url";
 
 const bundle = fileURLToPath(new URL("../apps/desktop/src-tauri/target/release/bundle/", import.meta.url));
-const images = process.argv[2]
+const { values, positionals } = parseArgs({
+  options: { inspector: { type: "boolean", default: false } },
+  allowPositionals: true,
+});
+assert.ok(positionals.length <= 1, "Pass the path to one local Snoop DMG");
+const [providedImage] = positionals;
+const images = providedImage
   ? []
   : (await readdir(join(bundle, "dmg"))).filter((file) => /^Snoop_.*_aarch64\.dmg$/.test(file));
-if (!process.argv[2]) assert.equal(images.length, 1, "Pass the path to one local Snoop DMG");
-const image = process.argv[2] ? resolve(process.argv[2]) : join(bundle, "dmg", images[0]);
+if (!providedImage) assert.equal(images.length, 1, "Pass the path to one local Snoop DMG");
+const image = providedImage ? resolve(providedImage) : join(bundle, "dmg", images[0]);
 const scratch = await mkdtemp(join(tmpdir(), "snoop-dmg-"));
 const mount = join(scratch, "volume");
 const app = join(mount, "Snoop.app");
@@ -52,6 +60,79 @@ async function documentInventory(folder) {
   }
   await walk(folder, "");
   return documents.sort();
+}
+async function qualifyInspector(node, client, toolbox, request) {
+  const cli = process.env.SNOOP_INSPECTOR_BIN || resolve("scripts/inspector/node_modules/.bin/mcp-inspector");
+  await access(cli, constants.X_OK).catch(() => {
+    throw Error("Run npm run inspector:setup or set SNOOP_INSPECTOR_BIN");
+  });
+  const config = join(scratch, "inspector.json");
+  await writeFile(config, JSON.stringify({
+    mcpServers: {
+      snoop: {
+        command: node,
+        args: [join(resources, "node_modules/@snoop/snoop-mcp/dist/server.js")],
+        env: { ...env, SNOOP_PORT: String(client.port), SNOOP_MCP_TOKEN: client.token },
+      },
+    },
+  }), { flag: "wx", mode: 0o600 });
+  const invoke = (method, extra = []) => {
+    try {
+      // Use the raw MCP response, as in the standalone Inspector qualification.
+      const stdout = execFileSync(cli, ["--cli", "--config", config, "--server", "snoop", "--method", method, ...extra], {
+        env: { ...env, PATH: process.env.PATH },
+        cwd: scratch,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: 60000,
+        maxBuffer: 16 * 1024 * 1024,
+      });
+      return JSON.parse(stdout);
+    } catch (error) {
+      throw Error("Packaged MCP Inspector " + method + " failed (" + (error.code ?? error.signal ?? error.status ?? error.name) + ")");
+    }
+  };
+  const call = (tool, args) => {
+    const result = invoke("tools/call", ["--tool-name", tool, "--tool-args-json", JSON.stringify(args)]);
+    assert.ok(!result.isError, tool);
+    return JSON.parse(result.content.find((item) => item.type === "text").text);
+  };
+  const inventory = invoke("tools/list");
+  const tools = Array.isArray(inventory) ? inventory : inventory.tools;
+  assert.ok(Array.isArray(tools), "Inspector did not return a tool inventory");
+  const exposed = tools.filter((tool) => tool._meta?.["snoop/toolset"]);
+  const core = toolbox.filter((tool) => tool.toolset.endsWith(".core"));
+  assert.deepEqual(exposed.map((tool) => tool.name).sort(), core.map((tool) => tool.name).sort());
+  const session = call("snoop_search_tools", { query: "snoop_session_", limit: 100 });
+  const sessionNames = toolbox.filter((tool) => tool.toolset === "snoop.session").map((tool) => tool.name).sort();
+  assert.deepEqual(session.tools.map((tool) => tool.name).sort(), sessionNames);
+
+  const song = { ...demoSong(), id: "inspector-smoke" };
+  await createRevision({ songsDir: env.SNOOP_SONGS_DIR, song, expectedLatest: null });
+  const source = { songId: song.id, revision: 1 };
+  const read = call("snoop_call_tool", { name: "snoop_session_inspect", arguments: source });
+  assert.equal(read.state, "succeeded");
+  assert.equal(read.result.session, null);
+  assert.deepEqual(read.result.lanes.map((lane) => lane.id), song.parts.map((part) => part.id));
+
+  const proposed = call("snoop_send_to_garageband", source);
+  assert.equal(proposed.state, "awaiting_approval");
+  const preview = await request("actions/" + proposed.id + "/preview");
+  assert.equal(preview.inputDigest, proposed.inputDigest);
+  assert.deepEqual(preview.input.params, source);
+  assert.equal((await request("actions/" + proposed.id + "/cancel", {})).state, "cancelled");
+  const final = call("snoop_status", { id: proposed.id });
+  assert.equal(final.state, "succeeded");
+  assert.equal(final.result.state, "cancelled");
+  assert.ok((await verifyRevision(env.SNOOP_SONGS_DIR, song.id, source.revision)).ok);
+  return {
+    client: "MCP Inspector CLI",
+    exposedTools: tools.length,
+    sessionTools: sessionNames.length,
+    inspectedLanes: read.result.lanes.length,
+    garageBandProposal: final.result.state,
+    originalVerified: true,
+  };
 }
 async function probe() {
   const manual = await readFile(join(resources, "Snoop-Manual.pdf"));
@@ -101,7 +182,7 @@ async function probe() {
     stdio: ["pipe", "pipe", "inherit"],
   });
   const exit = once(child, "exit");
-  const timer = setTimeout(() => child.kill("SIGKILL"), 60000);
+  const timer = setTimeout(() => child.kill("SIGKILL"), values.inspector ? 360000 : 60000);
   try {
     const [line] = await Promise.race([once(createInterface({ input: child.stdout }), "line"), exit]);
     assert.equal(typeof line, "string", "Sidecar did not start");
@@ -195,10 +276,13 @@ async function probe() {
     const after = editorProcesses(), documentsAfter = await documentInventory(env.SNOOP_SONGS_DIR);
     assert.deepEqual(after, before, "Passive startup changed the running editors");
     assert.deepEqual(documentsAfter, documentsBefore, "Passive startup created a document");
+    const inspector = values.inspector ? await qualifyInspector(node, client, tools, request) : undefined;
+    if (inspector) assert.deepEqual(editorProcesses(), before, "Cancelled MCP proposal changed the running editors");
     return {
       passiveStartup: { editorCount: after.length, newProcesses: 0, newDocuments: 0 },
       sourceSha256: manifest.sourceSha256,
       scopeVerified: true,
+      inspector,
       node: manifest.node,
       packages: manifest.modules.length,
       tools: tools.length,
@@ -253,6 +337,11 @@ try {
   run("/usr/bin/hdiutil", ["attach", "-nobrowse", "-readonly", "-mountpoint", mount, image]);
   attached = true;
   run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
+  const signature = spawnSync("/usr/bin/codesign", ["--display", "--verbose=2", app], { encoding: "utf8", timeout: 15000 });
+  assert.equal(signature.status, 0, "Unable to identify the app signature");
+  const signing = /^Signature=adhoc$/m.test(signature.stderr)
+    ? "ad-hoc"
+    : /^Authority=Developer ID Application:/m.test(signature.stderr) ? "developer-id" : "other";
   const identifier = run("/usr/bin/plutil", [
     "-extract",
     "CFBundleIdentifier",
@@ -288,6 +377,7 @@ try {
           .digest("hex"),
         ...result,
         signatureVerified: true,
+        signing,
         offlineBundleVerified: true,
         manualVerified: true,
         webviewReady: true,
